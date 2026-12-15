@@ -1,6 +1,6 @@
 # V1 progress register
 
-**Current phase — implementation active on v1/foundations.** Rigr approved execution. Foreground desktop control is limited to 10 p.m.–3:50 a.m. Pacific time. The installed world remains on Genesis.
+**Current phase · V1 active on the owner’s Windows installation.** The owner authorized this production cutover and the necessary desktop operations. Remaining qualification covers actual Android, physical listening and extended V1 GPU performance. [Production activation](../../../evidence/v1/M10/production-activation.md).
 
 ## Inspection record · 14 December 2026
 
@@ -35,7 +35,7 @@
 | M04 | Development perception and recall qualified | [Evidence](../../../evidence/v1/M04/README.md). Final live-model and Shared Sky checks remain. |
 | M05 | Development archive and roles qualified | [Evidence](../../../evidence/v1/M05/README.md). WATCHTOWER network and multiple-device roles follow in M06. |
 | M06 | Development and isolated clients qualified | [Evidence](../../../evidence/v1/M06/README.md). Native Windows, isolated touch Chrome and directed real-model contact are recorded. Actual private networking and Android are pending. |
-| M07 | Development weather qualified | [Evidence](../../../evidence/v1/M07/README.md). Actual private reference and listening tests remain release checks. |
+| M07 | Development weather qualified | [Evidence](../../../evidence/v1/M07/README.md). The configured owner reference returned current weather during activation. Physical listening remains a separate check. |
 | M08 | Development creation and directed terminal writing qualified | [Evidence](../../../evidence/v1/M08/README.md). A real Qwen document survived restart. Both Foundry delivery interfaces shared a single inventory in isolated HTTPS trials. [M10 evidence](../../../evidence/v1/M10/README.md). |
 | M09 | Companion and placement recovery qualified | Windows Chrome rendered a companion and a resident-made bench before and after restart. An older disposable world with an obstructed cat recovered without moving the bench. [Companion and creation evidence](../../../evidence/v1/M10/companion-collision.md). |
 | M08 addendum | Directed capability qualified and compatible Genesis release deployed | [Live HTTPS, Windows Chrome, Ollama, preservation and activation](../../../evidence/v1/INTERNET-ARCHIVE-001/README.md). No spontaneous Archive use was observed in either bounded trial. Carry the reader and reversible catalog preference into M10 regression. |
@@ -45,7 +45,7 @@
 
 - [Amendment 003](../../design/FOUNDRY-MOBILE-MATERIALS-AMENDMENT-003.md) adds scoped mobile and desktop Foundry deliveries to M06, M08 and M10. The V2 backlog and actual remote Android acceptance stay pending their separate approvals.
 
-- [Foundry starting stock](../../design/FOUNDRY-STOCK-001.md) is queued after the Archive maintenance and World Manager. The requested starting quantities passed additive and duplicate-prevention checks on the shared disposable inventory. The installed world will need a separately authorized V1 inventory deployment.
+- [Foundry starting stock](../../design/FOUNDRY-STOCK-001.md) was delivered to the verified installed V1 world during the authorized cutover. A repeat submission returned the same receipts and left the quantities unchanged.
 
 ## Resume procedure
 
