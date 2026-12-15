@@ -2,7 +2,7 @@
 
 A persistent local world with one autonomous simulated inhabitant. The Windows backend owns the clock, world state and decision schedule. The browser displays the live world and gives Rigr visitor and administrator controls.
 
-The [V1 Foundations plan](docs/program/V1-FOUNDATIONS/PLAN.md) and [progress register](docs/program/V1-FOUNDATIONS/PROGRESS.md) track the proposed expansion. The current application remains Genesis with Windows desktop integration.
+The [V1 Foundations plan](docs/program/V1-FOUNDATIONS/PLAN.md) and [progress register](docs/program/V1-FOUNDATIONS/PROGRESS.md) track the proposed expansion. This compatibility build adds [Internet Archive reading](docs/internet-archive.md) to Genesis with the existing Windows desktop launcher.
 
 ## Launch on Windows
 
@@ -23,7 +23,7 @@ The default world is `data\world.sqlite3`. For a console launch, **Ctrl+C** in t
 
 ## Operating modes
 
-- **Observer** shows activity, the inhabitant’s self-description, recent events and creations. **Follow inhabitant** zooms and follows their position. Select a room or object on the map to inspect it.
+- **Observer** shows activity, the inhabitant’s self-description, recent events and creations. The Internet Archive panel shows reading progress, sources and authored notes. **Follow inhabitant** zooms and follows their position. Select a room or object on the map to inspect it.
 - **Visitor** enters as Rigr at the South Gate. The arrow keys, WASD and the map’s direction pad walk through the paths and rooms. Approach the inhabitant to send a message. In **Interact**, select a nearby object to read from the archive, search the terminal or open shared creations. The world continues its ordinary decision schedule while you visit. Choose **Leave world** to remove your avatar when you are done visiting.
 - **Administrator** pauses or resumes autonomy, runs a single decision while paused, lists local models, and changes decision intervals and inference budgets. It also saves snapshots, restores earlier worlds, shows event history and stops the server. Pause before restoring. The restore operation saves a snapshot of the current state first.
 

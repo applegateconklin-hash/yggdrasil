@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import socket
 import sqlite3
 import threading
@@ -13,8 +14,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from .access import LocalSessions
 from .actions import Rejected
 from .inference import Ollama
+from .internet_archive import Settings as ResearchSettings
 from .knowledge import LocalArchive
 from .simulation import Simulation
 from .store import FileLease, Store
@@ -27,6 +30,7 @@ DESKTOP_PROTOCOL = 1
 LOG = logging.getLogger("yggdrasil")
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
+    "/archive-reader.js": ("archive-reader.js", "text/javascript; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/world.js": ("world.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
@@ -47,6 +51,7 @@ class LocalServer(ThreadingHTTPServer):
 
     def __init__(self, port, simulation, ollama_port=DEFAULT_OLLAMA_PORT):
         self.sim = simulation
+        self.archive_sessions = LocalSessions()
         self.closing = False
         self.ollama_port = ollama_port
         super().__init__(("127.0.0.1", port), LocalHandler)
@@ -132,6 +137,10 @@ class LocalHandler(BaseHTTPRequestHandler):
             LOG.exception("Request failed")
             self.response(500, {"error": "Local operation failed. See the application console."})
 
+    def archive_token(self):
+        raw = self.headers.get("Authorization", "")
+        return raw[7:] if re.fullmatch(r"Bearer [A-Za-z0-9_-]{43}", raw) else None
+
     def handle_get(self, path, query):
         sim = self.server.sim
         if path in ASSETS:
@@ -141,6 +150,11 @@ class LocalHandler(BaseHTTPRequestHandler):
                 self.response(503, {"error": "The browser assets are missing."})
                 return
             self.response(200 if asset else 204, asset.read_bytes() if asset else b"", mime)
+        elif path == "/api/internet-archive":
+            if self.server.archive_sessions.authorize(self.archive_token()) not in {"observer", "admin"}:
+                self.response(403, {"error": "Open an owner research session."})
+                return
+            self.response(200, sim.archive_research())
         elif path == "/api/world":
             self.response(200, sim.static_world())
         elif path == "/api/state":
@@ -175,6 +189,16 @@ class LocalHandler(BaseHTTPRequestHandler):
             raise Rejected("Invalid JSON request.") from None
         if not isinstance(data, dict):
             raise Rejected("Expected a JSON object.")
+        if path == "/api/archive-session":
+            mode = data.get("mode")
+            if mode not in ("observer", "admin", "visitor"):
+                raise Rejected("Open an application viewing mode.")
+            token = self.server.archive_sessions.issue(mode, self.archive_token())
+            self.response(200, {"token": token})
+            return
+        if path == "/api/admin/archive-access" and self.server.archive_sessions.authorize(self.archive_token()) != "admin":
+            self.response(403, {"error": "Switch to Administrator to manage online discovery."})
+            return
         family, _, action = path.removeprefix("/api/").partition("/")
         if not path.startswith("/api/") or family not in {"visitor", "admin"}:
             self.response(404, {"error": "Unknown capability group."})
@@ -193,6 +217,7 @@ def main():
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--ollama-port", type=int, default=DEFAULT_OLLAMA_PORT)
     parser.add_argument("--data", type=Path, default=DEFAULT_WORLD)
+    parser.add_argument("--archive-config", type=Path, help="Private optional Internet Archive budgets and public search keys.")
     parser.add_argument("--open", action=argparse.BooleanOptionalAction, default=False,
                         help="Open the world in the default browser.")
     args = parser.parse_args()
@@ -204,6 +229,8 @@ def main():
             parser.error("Ports must be between 1 and 65535.")
         if not all((PROJECT / "web" / file).is_file() for file, _ in ASSETS.values()):
             raise RuntimeError("Browser assets are missing. Repair the YGGDRASIL project files.")
+        research_file = args.archive_config or PROJECT / "data" / "internet-archive.json"
+        research_settings = ResearchSettings.from_file(research_file) if args.archive_config or research_file.is_file() else None
         with LocalServer(args.port, None, args.ollama_port) as server:
             lock_dir = PROJECT / "data"
             lock_dir.mkdir(exist_ok=True)
@@ -213,7 +240,7 @@ def main():
                 raise RuntimeError("Another YGGDRASIL backend is using this Ollama endpoint.") from exc
             store = Store(args.data)
             try:
-                sim = Simulation(store, Ollama(args.ollama_port), LocalArchive())
+                sim = Simulation(store, Ollama(args.ollama_port), LocalArchive(), research_settings=research_settings)
             except BaseException:
                 store.close()
                 raise

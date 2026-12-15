@@ -1,10 +1,11 @@
+import {archiveReading} from "/archive-reader.js";
 import {worldRenderer} from "/world.js";
 
 const $ = id => document.getElementById(id);
 const icons = {moving: "›", reading: "▤", researching: "⌕", writing: "✎", resting: "☾",
   conversing: "❞", creating: "✦", reflecting: "◇", idle: "·", exploring: "◉"};
 const modes = {
-  observer: [["resident", "Identity"], ["events", "Events"], ["creations", "Creations"], ["object", "Inspect"]],
+  observer: [["resident", "Identity"], ["research", "Internet Archive"], ["events", "Events"], ["creations", "Creations"], ["object", "Inspect"]],
   visitor: [["talk", "Conversation"], ["object", "Interact"], ["creations", "Shared"]],
   admin: [["admin", "Controls"], ["events", "History"], ["creations", "Creations"]],
 };
@@ -15,6 +16,7 @@ let selection, inventory, objectResult, toastTimer, signature, archivedEvents = 
 let moreCreations = true;
 let talkingDraft = "", keys = new Set(), pad = null, moveInFlight = false, changedVisitor = 0;
 let lastMessageCount = 0, stopped = false;
+let researchReport, researchPending, archiveSession;
 
 function node(tag, value, className) {
   const element = document.createElement(tag);
@@ -88,6 +90,7 @@ function changeTab(next) {
     else item.removeAttribute("aria-current");
   }
   paintPanel();
+  if (next === "research" || next === "admin") run(loadResearch);
 }
 function changeMode(next) {
   mode = next;
@@ -157,17 +160,18 @@ function paintPanel() {
   const relevant = {
     resident: () => [identity, simulation.relationship, events.filter(e => e.origin === "inhabitant").slice(0, 3)],
     events: () => [events, archivedEvents],
+    research: () => researchReport,
     creations: () => [creations, olderCreations, moreCreations],
     talk: () => [messages, visitor.active, findVisitorPlace(visitor), close, identity?.name, status.paused],
     object: () => [selection, objectResult, findVisitorPlace(visitor)],
-    admin: () => [config, status.paused, status.busy, status.step_pending, status.error, backups, inventory],
+    admin: () => [config, status.paused, status.busy, status.step_pending, status.error, backups, inventory, researchReport?.enabled],
   }[tab]();
   const next = JSON.stringify([mode, tab, relevant]);
   if (signature === next) return;
   signature = next;
   ({
     resident: showResident, events: showEvents, creations: showCreations, talk: showTalk,
-    object: showObject, admin: showAdmin,
+    research: () => render(archiveReading(researchReport)), object: showObject, admin: showAdmin,
   })[tab]();
 }
 function showResident() {
@@ -356,6 +360,51 @@ async function loadModels() {
   inventory = await api("models");
   paintPanel();
 }
+async function archiveRequest(path, data, retry = true) {
+  const role = mode;
+  if (role !== "admin" && role !== "observer") return;
+  if (archiveSession?.role !== role) {
+    const opened = await fetch("/api/archive-session", {
+      method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({mode: role}),
+    });
+    const result = await opened.json();
+    if (!opened.ok) throw new Error(result.error ?? "Could not open the reading panel.");
+    archiveSession = {role, token: result.token};
+  }
+  if (role !== mode) return;
+  const headers = {Authorization: "Bearer " + archiveSession.token};
+  const settings = data === undefined ? {headers} : {
+    method: "POST", headers: {...headers, "Content-Type": "application/json"}, body: JSON.stringify(data),
+  };
+  const response = await fetch("/api/" + path, settings);
+  if (response.status === 403 && retry && role === mode) {
+    archiveSession = undefined;
+    return archiveRequest(path, data, false);
+  }
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error ?? "Internet Archive is unavailable.");
+  return result;
+}
+
+async function loadResearch() {
+  if (researchPending || !(mode === "admin" || (mode === "observer" && tab === "research"))) return;
+  const role = mode;
+  researchPending = true;
+  try {
+    const report = await archiveRequest("internet-archive");
+    if (mode === role) {
+      researchReport = report;
+      paintPanel();
+    }
+  } finally {
+    researchPending = false;
+  }
+}
+
+setInterval(() => {
+  if (!stopped && simulation && (tab === "research" || tab === "admin")) run(loadResearch);
+}, 4500);
+
 function showAdmin() {
   const {config, status, backups} = simulation;
   const controls = group(
@@ -388,6 +437,14 @@ function showAdmin() {
   const children = [title("Simulation"), controls, statusLine,
     button("Refresh model list", loadModels, "subtle"), title("Local inference"),
     append(form, append(node("label", "Ollama model"), model), grid, apply)];
+  if (researchReport) {
+    const enabled = researchReport.enabled;
+    children.push(title("Internet Archive"), muted(enabled ? "Read-only online discovery is enabled." : "Online discovery is disabled."),
+      button(enabled ? "Disable online discovery" : "Enable online discovery", async () => {
+        await archiveRequest("admin/archive-access", {enabled: !enabled});
+        await loadResearch();
+      }));
+  }
   if (backups.length) {
     const selector = node("select");
     for (const id of backups) {

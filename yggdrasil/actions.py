@@ -3,6 +3,7 @@
 import math
 from dataclasses import dataclass
 
+from .internet_archive import ArchiveError
 from .world import OBJECTS, PLACES, route
 
 
@@ -34,7 +35,7 @@ def close_to_resident(state):
     return math.hypot(place["x"] - visitor["x"], place["y"] - visitor["y"]) <= 135
 
 
-def offer(state, db, store, archive):
+def offer(state, db, store, archive, research=None):
     if state["identity"] is None:
         return {"awaken": "Choose your own name (title) and describe yourself as you are now (body)."}
     place = state["place"]
@@ -73,16 +74,20 @@ def offer(state, db, store, archive):
     for key, obj in OBJECTS.items():
         if obj["place"] == place:
             choices[f"inspect:{key}"] = f"Look closely at the {obj['name']}."
+    if research is not None:
+        choices.update(research.choices(state, db))
     return choices
 
 
 FIELDS = {
+    "topic": {"type": "string"},
     "choice": {"type": "string"}, "title": {"type": "string"}, "body": {"type": "string"},
     "folder": {"type": "string"}, "shared": {"type": "boolean"},
     "category": {"enum": ["self", "interest", "preference", "goal", "project", "relationship"]},
     "evidence": {"type": "integer"},
 }
 REQUIRED = {
+    "ia_search": {"topic"}, "ia_note": {"title", "body"}, "ia_recommend": {"title", "body"},
     "awaken": {"title", "body"}, "search": {"body"}, "write": {"title", "body"},
     "craft": {"title", "body"}, "reflect": {"title", "body"}, "remember": {"body", "evidence"},
     "profile": {"title", "body", "category", "evidence"}, "speak": {"body"}, "reply": {"body"},
@@ -117,6 +122,7 @@ class Actions:
     def __init__(self, store, archive):
         self.store = store
         self.archive = archive
+        self.research = None
 
     def execute(self, db, state, data, decision, metrics):
         duplicate = db.execute("SELECT event_id FROM decisions WHERE id=?", (decision,)).fetchone()
@@ -125,13 +131,19 @@ class Actions:
         if not isinstance(data, dict):
             raise Rejected("The action must be an object.")
         choice = text(data, "choice", 100)
-        if choice not in offer(state, db, self.store, self.archive):
+        if choice not in offer(state, db, self.store, self.archive, self.research):
             raise Rejected("Action or target is no longer available.")
         kind, _, target = choice.partition(":")
         required = REQUIRED.get(kind, set())
         optional = OPTIONAL.get(kind, set())
         if not required <= data.keys() or data.keys() - {"choice"} - required - optional:
             raise Rejected("Unexpected or missing action fields.")
+        if kind.startswith("ia_"):
+            try:
+                event, summary = self.research.act(db, self.store, state, kind, target, data, decision, metrics)
+            except ArchiveError as exc:
+                raise Rejected(str(exc)) from exc
+            return Outcome(event, summary)
         if "shared" in data and type(data["shared"]) is not bool:
             raise Rejected("Shared must be a boolean.")
         name = text(data, "title", 48 if kind == "awaken" else 100, "title" in required)
@@ -148,6 +160,10 @@ class Actions:
                 raise Rejected("Evidence must identify an observed event.")
         event_details = {"choice": choice, "decision": decision, "model": state["config"]["model"],
                          "metrics": metrics}
+        if self.research and kind in {"reflect", "remember"}:
+            source = self.research.current_source(db, state)
+            if source:
+                event_details["reading_source"] = source
         result = getattr(self, f"act_{kind}")(db, state, target, name, body, folder, data)
         summary, memory = result
         if kind == "profile":
