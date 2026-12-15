@@ -66,7 +66,7 @@ class LiveQualification:
             expect(page.locator("#connection")).to_have_text("Local world online")
             if visitor:
                 page.get_by_role("button", name="Visitor", exact=True).click()
-                expect(page.get_by_role("heading", name="Birch Crossing", exact=True)).to_be_visible()
+                expect(page.get_by_role("heading", name="Birch Crossing", exact=True, level=1)).to_be_visible()
                 page.wait_for_timeout(350)
             else:
                 expect(page.locator("#resident-name")).not_to_have_text("Awaiting awakening")

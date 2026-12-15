@@ -1,11 +1,13 @@
 """Versioned SQLite storage and explicit world snapshots."""
 
 import json
+import math
 import os
 import re
 import sqlite3
 import threading
 import uuid
+from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,6 +18,10 @@ DEFAULTS = {
     "context": 4096, "tokens": 640, "paused": False,
 }
 REQUIRED_TABLES = {"world", "events", "memories", "artifacts", "messages", "decisions"}
+COMMON_WORDS = set(("about after again and are before but can could did does from have here how "
+                    "into its just may more not now one only out said see she some than that the their "
+                    "them then there these they this those through told too use very was were what "
+                    "when where which who will with would you your").split())
 SCHEMA = """
 CREATE TABLE world (id INTEGER PRIMARY KEY CHECK(id = 1), state TEXT NOT NULL CHECK(json_valid(state)));
 CREATE TABLE events (
@@ -146,14 +152,27 @@ class Store:
     def remember(self, db, event, kind, content):
         db.execute("INSERT INTO memories(event_id, kind, content) VALUES(?,?,?)", (event, kind, content))
 
-    def recall(self, db, topic):
+    def recall(self, db, topic, cue=""):
         candidates = list(db.execute("SELECT * FROM memories ORDER BY id DESC LIMIT 128"))
-        tokens = set(re.findall(r"\w{3,}", topic.casefold()))
+        def keywords(value):
+            return set(re.findall(r"\w{3,}", value.casefold())) - COMMON_WORDS
+
+        primary = keywords(cue)
+        secondary = keywords(topic) - primary
+        indexed = [(row, keywords(row["content"])) for row in candidates]
+        frequencies = Counter(term for _, words in indexed for term in words)
+
+        def score(item):
+            _, words = item
+            signal = sum(math.log1p(len(indexed) / frequencies[word]) for word in words & primary)
+            context = sum(math.log1p(len(indexed) / frequencies[word]) for word in words & secondary)
+            return (bool(signal), signal, context)
+
+        relevant = sorted(indexed[4:], key=score, reverse=True)[:4]
         recent = candidates[:4]
-        relevant = sorted(candidates[4:], key=lambda row: len(tokens.intersection(
-            re.findall(r"\w{3,}", row["content"].casefold()))), reverse=True)
+        result = [row for row, _ in relevant] + recent if primary else recent + [row for row, _ in relevant]
         return [{"event_id": row["event_id"], "kind": row["kind"], "content": row["content"][:420]}
-                for row in [*recent, *relevant[:4]]]
+                for row in result]
 
     def artifacts(self, db, shared_only=False, limit=48, before=None, kind=None):
         return [dict(row) for row in db.execute(

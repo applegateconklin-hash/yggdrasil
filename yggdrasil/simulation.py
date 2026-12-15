@@ -24,6 +24,8 @@ For fresh awakening, choose your own name and write a brief first-person descrip
 For writing or replies, use the offered action to author the complete text directly. Keep answers concise.
 When you choose to follow through on an idea or a spoken commitment, use the corresponding world action.
 Use shared=true when you choose to make a document accessible to visitors.
+When answering about an earlier interaction, look in recalled memory and use relevant recorded details.
+Separate what you observed, what the visitor told you, and what you imagine.
 For profile or remember use an event_id from observed events or memory; distinguish interpretations from facts."""
 
 RANGES = {"interval": (2, 600), "timeout": (5, 300), "retries": (0, 2),
@@ -112,8 +114,9 @@ class Simulation:
             "last_activity": {key: state["activity"][key] for key in ("kind", "label", "results")
                               if key in state["activity"]},
             "current_reading_or_document": content, "recent_events": events,
-            "recalled_memory": [{**item, "content": item["content"][:300]}
-                                for item in self.store.recall(db, topic)], "choices": choices,
+            "recalled_memory": [{**item, "content": item["content"][:360]} for item in self.store.recall(
+                db, topic, cue=pending["body"] if pending else "")],
+            "choices": choices,
         }, ensure_ascii=False, separators=(",", ":"))
 
     def scheduler(self):

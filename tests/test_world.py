@@ -151,6 +151,20 @@ class WorldTests(unittest.TestCase):
             self.assertIn("quartz lupine", {item["content"] for item in found})
             self.assertNotIn("Observation number 0", {item["content"] for item in found})
 
+    def test_memory_retrieval_prioritizes_the_pending_conversation(self):
+        self.decide()
+        with self.store.transaction() as db:
+            world = self.store.state(db)
+            source = self.store.event(db, world, "visitor", "say", "Rigr spoke.")
+            self.store.remember(db, source, "conversation", "Rigr said: I keep a small paper boat called Apricot Finch.")
+            for _ in range(12):
+                event = self.store.event(db, world, "inhabitant", "inspect", "Looked about the crossing.")
+                self.store.remember(db, event, "experience", "I walked through Birch Crossing and worked on a sketch.")
+            recalled = self.store.recall(db, "Birch Crossing and the shared sketch",
+                                         cue="What was the name of the little paper boat I told you I keep?")
+        self.assertEqual(recalled[0]["event_id"], source)
+        self.assertIn("Apricot Finch", recalled[0]["content"])
+
     def test_pause_resume_step_and_inference_failure(self):
         self.decide()
         self.assertTrue(self.sim.snapshot()["status"]["paused"])
