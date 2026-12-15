@@ -50,10 +50,15 @@ class NetworkTests(unittest.TestCase):
         expected = (ID, "reading.txt")
         storage = "https://dn760109.eu.archive.org/0/items/" + ID + "/reading.txt"
         self.assertEqual(target(storage, download=expected).hostname, "dn760109.eu.archive.org")
+        canadian_storage = storage.replace("dn760109.eu.", "dn790002.ca.")
+        self.assertEqual(target(canadian_storage, download=expected).hostname, "dn790002.ca.archive.org")
+        with self.assertRaises(ArchiveError):
+            target("https://dn790002.ca.archive.org/metadata/" + ID, same_api=("/metadata/" + ID, ""))
         for url in (
             storage.replace("https", "http"), storage.replace("/0/items", "/0/else"),
             storage + "?key=secret", storage.replace("reading.txt", "other.txt"),
             storage.replace("reading.txt", "%FF.txt"), storage.replace(".org", ".org.evil.test"),
+            canadian_storage.replace("dn790002", "unapproved"), canadian_storage.replace(ID, "different-item"),
             "https://127.0.0.1/download/public-fixture/reading.txt",
             "https://archive.org@127.0.0.1/download/public-fixture/reading.txt",
             "https://archive.org:443/download/public-fixture/reading.txt",

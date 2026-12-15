@@ -18,7 +18,7 @@ from urllib.parse import quote, unquote, urlencode, urljoin, urlsplit
 
 ORIGIN = "https://archive.org"
 ITEM = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", re.ASCII)
-DOWNLOAD_HOST = re.compile(r"(?:ia[0-9]{3,9}|dn[0-9]{3,9})\.(?:us|eu)\.archive\.org", re.ASCII)
+DOWNLOAD_HOST = re.compile(r"(?:ia[0-9]{3,9}|dn[0-9]{3,9})\.(?:us|eu|ca)\.archive\.org", re.ASCII)
 FILENAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9 ._(),'-]{0,174}\.txt", re.ASCII | re.IGNORECASE)
 PUBLIC_TERM = re.compile(r"[A-Za-z0-9][A-Za-z0-9 .,'-]{0,79}", re.ASCII)
 MODEL_HEADER = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/-]{0,180}", re.ASCII)
