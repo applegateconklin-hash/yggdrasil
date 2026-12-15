@@ -3,8 +3,8 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from tests.support import MockProvider, until
-from yggdrasil import companion
-from yggdrasil.actions import finish
+from yggdrasil import companion, making
+from yggdrasil.actions import Rejected, finish
 from yggdrasil.knowledge import LocalArchive
 from yggdrasil.memory import known_evidence
 from yggdrasil.simulation import Simulation
@@ -16,7 +16,7 @@ class CompanionTests(unittest.TestCase):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.path = Path(directory.name) / "companion.sqlite3"
-        store = Store(self.path)
+        store = Store(self.path, terrain_seed=1138)
         with store.transaction() as db:
             state = store.state(db)
             state["config"].update(paused=True, retries=0)
@@ -82,6 +82,52 @@ class CompanionTests(unittest.TestCase):
             companion.tick(self.sim.pet, start + .3, (578, 399), self.sim.habitat.clear, {"wet": False})
             self.assertNotEqual((self.sim.pet["x"], self.sim.pet["y"]), before)
         self.assertEqual(len(self.provider.calls), 3)
+
+    def test_owner_and_resident_cannot_cover_the_cat_with_a_bench(self):
+        placement = {"parcel": "garden", "kind": "bench", "x": 198, "y": 626}
+        with self.assertRaisesRegex(Rejected, "cat's space"):
+            self.sim.steward("place", placement)
+        self.relocate_fixture("garden")
+        self.step({"choice": "adopt", "title": "Sorrel"})
+        with self.assertRaisesRegex(Rejected, "cat's space"):
+            self.sim.steward("place", placement)
+        with self.sim.store.transaction() as db:
+            state = self.sim.store.state(db)
+            event = self.sim.store.event(db, state, "fixture", "make", "Made an unplaced fixture bench.")
+            bench = making.make_item(db, event, self.sim.store.resident_id, "bench", "bench", "Bench", radius=21)
+        result = self.step({"choice": f"place_piece:{bench}", "x": placement["x"], "y": placement["y"]})
+        self.assertEqual(result["events"][0]["kind"], "rejected")
+        self.assertIn("cat's space", result["events"][0]["summary"])
+        self.assertFalse(result["world_items"])
+        self.assertEqual((result["companion"]["x"], result["companion"]["y"]), companion.OPPORTUNITY)
+
+    def test_legacy_cat_overlap_can_exit_without_crossing_the_bench(self):
+        self.relocate_fixture("garden")
+        self.step({"choice": "adopt", "title": "Sorrel"})
+        self.step({"choice": "meet_companion:follow"})
+        with self.sim.condition, self.sim.store.transaction() as db:
+            state = self.sim.store.state(db)
+            event = self.sim.store.event(db, state, "fixture", "place", "An older world placed this bench.")
+            making.make_item(db, event, self.sim.store.resident_id, "bench", "bench", "Bench",
+                             spot=(198, 626), radius=21)
+            pet = self.sim.pet
+            start = (pet["x"], pet["y"])
+
+            def clearance(a, b):
+                return self.sim.habitat.clear(a, b) and not making.blocked(db, a, b, allow_exit=True)
+
+            self.assertFalse(clearance(start, start))
+            self.assertFalse(clearance(start, (178, 639)))
+            companion.tick(pet, state["tick"] + 1, (178, 639), clearance, {"wet": False})
+            self.assertEqual((pet["x"], pet["y"]), start)
+            self.assertEqual(pet["state"], "following")
+            companion.tick(pet, pet["end"], (178, 639), clearance, {"wet": False})
+            moved = (pet["x"], pet["y"])
+            self.assertTrue(clearance(moved, moved))
+            self.assertFalse(clearance(moved, start))
+            self.assertTrue(pet["following"])
+            self.assertEqual(pet["name"], "Sorrel")
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM world_items").fetchone()[0], 1)
 
     def test_synthetic_actor_cannot_read_resident_memory_or_control_companion(self):
         self.relocate_fixture("garden")

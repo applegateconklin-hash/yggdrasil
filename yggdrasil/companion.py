@@ -96,6 +96,18 @@ def pose(record, when):
     return tuple(path[-1])
 
 
+def escape_target(origin, clearance):
+    # Older worlds can contain objects placed on a cat. Find a clear point
+    # that the cat can reach by walking outward from the old footprint.
+    directions = ((1, 0), (0, -1), (-1, 0), (0, 1), (1, -1), (-1, -1), (-1, 1), (1, 1))
+    for offset in (24, 40, 64):
+        for dx, dy in directions:
+            target = origin[0] + dx * offset, origin[1] + dy * offset
+            if clearance(target, target) and clearance(origin, target):
+                return target
+    return None
+
+
 def tick(record, now, resident_position, clearance, sky):
     if record is None:
         return
@@ -118,7 +130,12 @@ def tick(record, now, resident_position, clearance, sky):
         return
     record["turn"] += 1
     rng = Random(f"{record['id']}:{record['turn']}")
-    if record["following"]:
+    if not clearance(previous, previous):
+        target = escape_target(previous, clearance)
+        if target is None:
+            record["state"], record["next_at"] = "rest", now + 3
+            return
+    elif record["following"]:
         if dist(previous, resident_position) < 42:
             record["state"], record["next_at"] = "rest", now + 1.8
             return

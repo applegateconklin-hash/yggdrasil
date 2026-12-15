@@ -586,7 +586,8 @@ class Actions:
             making.make_item(db, event, resident, target, asset, target.replace("_", " ").title(), radius=radius)
         elif kind == "plant":
             resource, asset, radius = making.PLANTS[target]
-            spot = making.placement(db, self.habitat, (data["x"], data["y"]), radius, place_id=place, near=here)
+            spot = making.placement(db, self.habitat, (data["x"], data["y"]), radius,
+                                    place_id=place, near=here, pet=companion.read(db, resident))
             making.increment(db, resident, resource, -1)
             making.make_item(db, event, resident, target, asset, target.title(), spot=spot, radius=radius)
         elif kind == "place_piece":
@@ -594,7 +595,7 @@ class Actions:
             if item["x"] is not None and math.dist(here, (item["x"], item["y"])) > 80:
                 raise making.MakingRejected("Move closer to the object before relocating it.")
             spot = making.placement(db, self.habitat, (data["x"], data["y"]), item["radius"],
-                                    place_id=place, near=here, omit=target)
+                                    place_id=place, near=here, omit=target, pet=companion.read(db, resident))
             db.execute("UPDATE world_items SET x=?,y=?,updated_event=? WHERE id=?", (*spot, event, target))
         elif kind == "tend":
             db.execute("UPDATE world_items SET growth=MIN(growth+1,3),"

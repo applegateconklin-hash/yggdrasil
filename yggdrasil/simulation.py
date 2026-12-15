@@ -136,7 +136,7 @@ class Simulation:
                         with self.store.lock:
                             db = self.store.db
                             def pet_clear(a, b):
-                                return self.habitat.clear(a, b) and not making.blocked(db, a, b)
+                                return self.habitat.clear(a, b) and not making.blocked(db, a, b, allow_exit=True)
                             companion.tick(self.pet, state["tick"], resident_position(state), pet_clear, sky)
                     self.ecology_update = now + (2 if state["config"].get("quiet") else .5)
                     if now - self.ecology_checkpoint >= 5:
@@ -240,7 +240,7 @@ class Simulation:
             "companion": companion.public(self.pet) if companion.nearby(state, self.pet) else None,
             "cat_nearby_for_adoption": companion.opportunity(state, self.pet),
             "inventory": foundry.visible_inventory(db, self.store.resident_id, state["place"]),
-            "working_parcel_spots": making.suggested_spots(db, self.habitat, state),
+            "working_parcel_spots": making.suggested_spots(db, self.habitat, state, self.pet),
             "nearby_made_objects": [dict(row) for row in making.nearby_items(db, state)],
             "departure": departure,
             "messages": [{**item, "body": item["body"][:350],
@@ -793,7 +793,8 @@ class Simulation:
                     kind, asset, radius = "gift", "gift", 0
                 else:
                     raise Rejected("Choose a supported item.")
-                spot = making.placement(db, self.habitat, (data.get("x"), data.get("y")), radius, place_id=site)
+                spot = making.placement(db, self.habitat, (data.get("x"), data.get("y")), radius,
+                                        place_id=site, pet=self.pet)
                 event = self.store.event(db, state, "owner", action, "The owner changed the world in a designated parcel.",
                                          actor=visitor, parcel=site, coordinates=spot, object_kind=kind)
                 identifier = making.make_item(db, event, visitor, kind, asset, title or kind.replace("_", " ").title(),

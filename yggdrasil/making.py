@@ -2,6 +2,7 @@
 
 import math
 
+from .companion import OPPORTUNITY
 from .ecology import distance_to_line
 from .world import PLACES, resident_position, visitor_place
 
@@ -28,6 +29,7 @@ PARCELS = {
 }
 BUILDING_KINDS = ("greenhouse", "observatory", "studio")
 MAX_PIECES = 128
+COLLISION_MARGIN = 3
 
 
 class MakingRejected(ValueError):
@@ -99,7 +101,7 @@ def owned_items(db, actor):
         "SELECT id,kind,title,x,y FROM world_items WHERE actor=? ORDER BY updated_event DESC LIMIT 32", (actor,))]
 
 
-def blocked(db, a, b, omit=None):
+def blocked(db, a, b, omit=None, *, allow_exit=False):
     reach = 30
     x1, x2 = sorted((a[0], b[0]))
     y1, y2 = sorted((a[1], b[1]))
@@ -107,16 +109,24 @@ def blocked(db, a, b, omit=None):
         "SELECT id,x,y,radius FROM world_items WHERE radius>0 AND x BETWEEN ? AND ? AND y BETWEEN ? AND ?",
         (x1 - reach, x2 + reach, y1 - reach, y2 + reach)
     ):
-        if itm["id"] != omit and distance_to_line(itm["x"], itm["y"], a, b) < itm["radius"] + 3:
-            return True
+        center = (itm["x"], itm["y"])
+        limit = itm["radius"] + COLLISION_MARGIN
+        if itm["id"] == omit or distance_to_line(*center, a, b) >= limit:
+            continue
+        if allow_exit and math.dist(a, center) < limit:
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            if (dx or dy) and dx * (a[0] - center[0]) + dy * (a[1] - center[1]) >= 0:
+                continue
+        return True
     return False
 
 
-def placement(db, habitat, spot, radius, *, place_id, near=None, omit=None):
+def placement(db, habitat, spot, radius, *, place_id, near=None, omit=None, pet=None):
     x, y = spot
     if (type(x) not in (int, float) or type(y) not in (int, float)
             or not math.isfinite(x) or not math.isfinite(y)):
         raise MakingRejected("Placement needs finite world coordinates.")
+    x, y = spot = (round(x, 1), round(y, 1))
     target = PARCELS.get(place_id)
     if target is None or not (target[0] + radius <= x <= target[2] - radius
                               and target[1] + radius <= y <= target[3] - radius):
@@ -127,6 +137,9 @@ def placement(db, habitat, spot, radius, *, place_id, near=None, omit=None):
         raise MakingRejected("Keep objects clear of existing habitat.")
     if blocked(db, spot, spot, omit):
         raise MakingRejected("There is already an object at that site.")
+    cat = (pet["x"], pet["y"]) if pet is not None else OPPORTUNITY
+    if radius > 0 and math.dist(spot, cat) < radius + COLLISION_MARGIN:
+        raise MakingRejected("Keep the cat's space clear.")
     clearance = radius + 24
     if any(distance_to_line(x, y, a, b) < clearance for a, b in (
         ((204, 579), (331, 579)), ((256, 474), (256, 622)), ((-370, 1030), (-370, 1080))
@@ -138,7 +151,7 @@ def placement(db, habitat, spot, radius, *, place_id, near=None, omit=None):
                   "AND ((x-?)*(x-?)+(y-?)*(y-?))<((radius+?)*(radius+?)) LIMIT 1",
                   (omit or "", x, x, y, y, radius + 12, radius + 12)).fetchone():
         raise MakingRejected("Keep a little space between placed objects.")
-    return round(x, 1), round(y, 1)
+    return spot
 
 
 def make_item(db, event, actor, kind, asset, title, *, body="", spot=None, radius=0):
@@ -175,7 +188,7 @@ def nearby_items(conn, state):
                            ORDER BY updated_event DESC LIMIT 6""", (x-130, x+130, y-130, y+130, x, x, y, y)).fetchall()
 
 
-def suggested_spots(db, habitat, state):
+def suggested_spots(db, habitat, state, pet=None):
     place = state["place"]
     if place not in PARCELS:
         return []
@@ -184,7 +197,7 @@ def suggested_spots(db, habitat, state):
     for dx, dy in ((-58, 47), (-68, 35), (54, 48), (62, -35), (-60, -44),
                    (45, -54), (51, 18), (-63, 8)):
         try:
-            xx, yy = placement(db, habitat, (x + dx, y + dy), 18, place_id=place, near=(x, y))
+            xx, yy = placement(db, habitat, (x + dx, y + dy), 18, place_id=place, near=(x, y), pet=pet)
         except MakingRejected:
             continue
         options.append({"x": xx, "y": yy})
