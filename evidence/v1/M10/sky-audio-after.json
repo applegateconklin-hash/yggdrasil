@@ -1,0 +1,26 @@
+{
+  "source_commit": "50a0dd2f28c731242bfdbf544ffa7ad8b54cf3ba",
+  "working_tree_dirty_at_start": false,
+  "measurement": "Windows Chrome headless Web Audio analyser before a zero-gain speaker output",
+  "checks": {
+    "silent_until_enabled": true,
+    "dry_rms": 0,
+    "rain_changes_map_pixels": true,
+    "rain_at_40_percent_rms": 0.004853380866813766,
+    "rain_at_20_percent_rms": 0.002534125605912055,
+    "volume_output_ratio": 1.9152092759297106,
+    "muted_rms": 0,
+    "terminal_and_resident_observation_match_rain": true,
+    "paused_journey_inside_rms": 0.002437361330503725,
+    "paused_journey_to_indoor_ratio": 0.9618155172803664,
+    "ecology_received_same_rain": true,
+    "rain_outside_rms": 0.011772656762316541,
+    "footsteps_during_journey": 10,
+    "footsteps_stopped_after_arrival": true,
+    "outdoor_to_indoor_ratio": 4.645648477270114,
+    "volume_retained_and_muted_on_reload": true
+  },
+  "qualification_completed": true,
+  "page_errors": [],
+  "elapsed_seconds": 21.38
+}

@@ -1,0 +1,18 @@
+{
+  "source_commit": "4e3a97cc59b7cff6db71e59b96aa653a0aeb9c1c",
+  "working_tree_dirty_at_start": true,
+  "measurement": "Windows Chrome headless Web Audio analyser before a zero-gain speaker output",
+  "checks": {
+    "silent_until_enabled": true,
+    "dry_rms": 0,
+    "rain_changes_map_pixels": true,
+    "rain_at_40_percent_rms": 0.005032831824548902,
+    "rain_at_20_percent_rms": 0.0024932795844976956,
+    "volume_output_ratio": 2.0185589517682723,
+    "muted_rms": 0,
+    "terminal_and_resident_observation_match_rain": true,
+    "paused_journey_inside_rms": 0.011927447708554001,
+    "paused_journey_to_indoor_ratio": 4.783838837294673
+  },
+  "elapsed_seconds": 13.05
+}

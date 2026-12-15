@@ -1,0 +1,26 @@
+{
+  "source_commit": "50a0dd2f28c731242bfdbf544ffa7ad8b54cf3ba",
+  "working_tree_dirty_at_start": false,
+  "elapsed_seconds": 2.39,
+  "reference": "Zurich public fixture",
+  "source": "Open-Meteo weather model",
+  "status": "current",
+  "sample_utc": "2026-12-15T07:15:00+00:00",
+  "retrieved_utc": "2026-12-15T07:24:42+00:00",
+  "forecast_points": 12,
+  "civil": "2026-12-15T08:24:42+01:00",
+  "sun_source": "provider",
+  "conditions": {
+    "temperature_c": 6.0,
+    "rain_mm": 0.0,
+    "snow_cm": 0.0,
+    "cloud_pct": 33,
+    "wind_kmh": 1.6,
+    "wind_degrees": 153,
+    "visibility_m": 1480.0,
+    "code": 1
+  },
+  "manual_rain_visible": true,
+  "audio_controls_operational": true,
+  "page_errors": []
+}

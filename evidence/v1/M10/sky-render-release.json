@@ -1,0 +1,57 @@
+{
+  "source_commit": "50a0dd2f28c731242bfdbf544ffa7ad8b54cf3ba",
+  "working_tree_dirty_at_start": false,
+  "input": "Chrome input events on a headless Windows browser with deterministic cognition",
+  "frame_metric": "Renderer draw callback cadence, with missed frames estimated against a blank-page baseline",
+  "target_seconds_per_viewport": 60,
+  "desktop": {
+    "viewport": {
+      "width": 1440,
+      "height": 990
+    },
+    "touch_emulated": false,
+    "device_pixel_ratio": 1,
+    "elapsed_seconds": 60.005,
+    "swipes": 23,
+    "new_terrain_chunks": 57,
+    "draw_calls": 9901,
+    "draws_per_second": 165.0,
+    "frame_interval_p95_ms": 6.1,
+    "draw_callback_p95_ms": 1.1,
+    "idle_callback_hz": 163.93,
+    "estimated_missed_idle_cadence_frames": 0,
+    "completed_state_responses": 66,
+    "response_gap_p95_ms": 908.8,
+    "response_gap_max_ms": 909.0,
+    "decoded_snapshot_median_bytes": 11947.5,
+    "decoded_snapshot_max_bytes": 12384,
+    "ecology_transitions": 468,
+    "ecology_peak_update_ms": 0.431,
+    "page_errors": []
+  },
+  "touch_emulated": {
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "touch_emulated": true,
+    "device_pixel_ratio": 2,
+    "elapsed_seconds": 60.009,
+    "swipes": 23,
+    "new_terrain_chunks": 57,
+    "draw_calls": 9902,
+    "draws_per_second": 165.01,
+    "frame_interval_p95_ms": 6.1,
+    "draw_callback_p95_ms": 1,
+    "idle_callback_hz": 163.93,
+    "estimated_missed_idle_cadence_frames": 0,
+    "completed_state_responses": 66,
+    "response_gap_p95_ms": 908.8,
+    "response_gap_max_ms": 951.8,
+    "decoded_snapshot_median_bytes": 12591.0,
+    "decoded_snapshot_max_bytes": 13240,
+    "ecology_transitions": 475,
+    "ecology_peak_update_ms": 0.436,
+    "page_errors": []
+  }
+}
