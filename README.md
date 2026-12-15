@@ -24,7 +24,7 @@ The default world is `data\world.sqlite3`. Explicitly initialize an empty defaul
 ## Operating modes
 
 - **Observer** shows activity, the inhabitant’s self-description, recent events and creations. **Follow inhabitant** zooms and follows their position. Select a room or object on the map to inspect it.
-- **Visitor** enters as Rigr at the South Gate. The arrow keys, WASD and the map’s direction pad walk through the paths and rooms. Approach the inhabitant to send a message. In **Interact**, select a nearby object to read from the archive, search the terminal or open shared creations. The world continues its ordinary decision schedule while you visit. Choose **Leave world** to remove your avatar when you are done visiting.
+- **Visitor** enters as Rigr at the South Gate. Use the arrow keys, WASD or the map’s direction pad to move. Approach the inhabitant to send a message. In **Interact**, select a nearby object to read from the archive, search the terminal or open shared creations. The world continues its ordinary decision schedule while you visit. Choose **I have to go** in Conversation to leave and return to Observer.
 - **Administrator** pauses or resumes autonomy, runs a single decision while paused, lists local models, and changes decision intervals and inference budgets. Use [World Manager](docs/world-manager.md) for checkpoints, restart, separate worlds, fresh awakening, and switching. Use [Foundry](docs/foundry.md) for material deliveries. Device approvals and shutdown remain under administrator controls.
 
 See [Architecture and persistence](docs/architecture.md), [World and actions](docs/world.md), [local and private access](docs/watchtower.md), [Internet Archive reading](docs/internet-archive.md), and [Isolation](docs/isolation.md).
@@ -42,11 +42,12 @@ For browser qualification with an existing Chrome installation, install the opti
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install playwright==1.66.0
 .venv\Scripts\python.exe -m tools.browser_qualify --output evidence/runs/new-browser
+.venv\Scripts\python.exe -m tools.render_qualify evidence/runs/new-render
 .venv\Scripts\python.exe -m tools.world_manager_qualify evidence/runs/new-world-manager
 .venv\Scripts\python.exe -m tools.live_qualify --browser --output evidence/runs/new-live
 ```
 
-Run the smoke and live qualification sequentially. Both run on isolated SQLite worlds and use the existing Ollama endpoint. The deterministic browser check uses a mock provider. The live check reports which actions the model chose in its bounded scenarios. Output directories must be new. The [M10 integration evidence](evidence/v1/M10/README.md) records the V1 candidate. The native-window test uses the optional Pillow dependency and a disposable endpoint. Run `.venv\Scripts\python.exe -m tools.windows_shortcut_qualify evidence/runs/new-native-window` during an authorized desktop window.
+Run the smoke and live qualification sequentially. Both run on isolated SQLite worlds and use the existing Ollama endpoint. The live check reports which actions the model chose in its bounded scenarios. The browser and renderer checks use deterministic providers. The renderer check measures a 60-second pan per viewport using desktop and touch-emulated Chrome. Output directories must be new. The [M10 integration evidence](evidence/v1/M10/README.md) records the V1 candidate. The native-window test uses the optional Pillow dependency and a disposable endpoint. Run `.venv\Scripts\python.exe -m tools.windows_shortcut_qualify evidence/runs/new-native-window` during an authorized desktop window.
 
 The unattended runner records sampled timings, activity, host and provider diagnostics, SQLite integrity, and an owned-process restart check. Both real-model runners accept `--ollama-port` to select a compatible local endpoint. Use the endpoint only when it is available for exclusive qualification.
 

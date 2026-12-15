@@ -18,7 +18,7 @@ The desktop defaults match Genesis. The backend uses port 8765, Ollama uses port
 }
 ```
 
-Accepted keys are `port`, `ollama_port`, `world` and `start_ollama`. Standard-port launches may start Ollama by default. On another Ollama port, start the endpoint yourself or explicitly set `start_ollama` to `true`. A separate world path gets its own browser profile and backend logs. Switch worlds or ports after stopping the existing YGGDRASIL backend.
+The local launch keys are `port`, `ollama_port`, `world`, `start_ollama` and optional `world_id`. The standard Ollama port enables startup by default. On another Ollama port, start the endpoint yourself or explicitly set `start_ollama` to `true`. A separate base world path gets its own browser profile and backend logs. Use **Administrator → World Manager** to select worlds within the current installation. Stop the backend before changing its ports or base database path. Optional `watchtower_origin` and `watchtower_port` configure the separately approved private listener. [WATCHTOWER setup](watchtower.md).
 
 | Result | What to do |
 | --- | --- |
