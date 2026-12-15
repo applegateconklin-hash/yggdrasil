@@ -1,0 +1,18 @@
+{
+  "qualified_runtime": "eb280bfa2ea7e8e809795716b841cf71997c7381",
+  "staged_at_utc": "2026-12-15T22:01:08.820940+00:00",
+  "recovered_at_utc": "2026-12-15T22:22:12.992777+00:00",
+  "physical_android_disposition": "BLOCKED",
+  "physical_pairing_requests_at_cutoff": 0,
+  "physical_control_grants_at_cutoff": 0,
+  "verified_backup": true,
+  "matched_preexisting_world_records": true,
+  "previous_installation_restored": true,
+  "registered_worlds_and_checkpoints_preserved": true,
+  "existing_phone_grants_preserved": true,
+  "private_routes_restored": true,
+  "production_ready": true,
+  "production_autonomy_restored": true,
+  "production_model_profile_refreshed": true,
+  "production_actions_observed_after_recovery": 2
+}
