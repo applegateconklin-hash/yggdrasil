@@ -51,11 +51,11 @@ The design tip `d61fbffe0524f860c0d4d07a45873f037458c6a9` was a direct child of 
 | M03 | M01–02 | Persistent vegetation, wildlife and independent tick with a common environment contract |
 | M04 | M00, M01, M03 | MIMIR local perception, bounded history recall, provenance and voluntary identity evolution |
 | M05 | M00, M04 | Enforced roles, silent Personal Archive and read-only verification |
-| M06 | M01, M04–05 | WATCHTOWER, paired mobile access, correspondence, live conversation pacing and farewell, foreground notices and device tests |
+| M06 | M01, M04–05 | WATCHTOWER, paired mobile access, correspondence, live conversation pacing and farewell, foreground notices, scoped mobile Foundry delivery and device tests |
 | M07 | M03–04, viewer | Shared Sky, simulated and manual alternatives, forecast, clock, lighting and optional audio |
-| M08 | M01, M04–05, correspondence interfaces | Books, progress, revisions, projects, gifts, planting, crafting and proposal queue |
+| M08 | M01, M04–05, correspondence interfaces | Books, progress, revisions, projects, gifts, planting, crafting, proposal queue and shared Administrator Foundry deliveries |
 | M09 | M03–04, M08 | Optional companion, actor isolation and shared scheduler checks |
-| M10 | All integrated code | Final migration rehearsal, World Manager and cutover recovery, live Windows and Android evidence, endurance, operating guides and release verdict |
+| M10 | All integrated code | Final migration rehearsal, World Manager and cutover recovery, desktop and mobile Foundry regression, live Windows and Android evidence, endurance, operating guides and release verdict |
 
 Work in this order. If a network, physical device, provider or GPU run is blocked, mark that gate and proceed with independent work. A blocked phone check does not hold up M07–M09. At each step implement, run full regressions and focused checks, fix, retest, sanitize evidence, commit and update the register. Record partial work accurately. Only close a milestone when its gates pass.
 
@@ -64,6 +64,10 @@ Work in this order. If a network, physical device, provider or GPU run is blocke
 [Conversation Amendment 001](../../design/watchtower/CONVERSATION-AMENDMENT-001.md) applies in M06. The desktop and Android clients share durable physical conversation history and an expanded conversation view. Only the visitor session controls in-world presence. Track live turn state separately from general decisions and asynchronous mail. Implement a configurable 90-second default reply grace period, bounded typing presence, message idempotency keys and a participant/session revision for invalidating stale conversational proposals. Keep typing content on the device.
 
 The **I have to go** command atomically records one neutral departure, clears embodied presence and live turn state, and returns control to Observer promptly. A lost connection expires to unavailable presence without recording an explicit departure. The action must preserve unresolved correspondence, history, Vesper's state and the independent environment. The M06 checks run again against the final revision in M10.
+
+## Foundry material deliveries
+
+[Foundry Mobile Materials Amendment 003](../../design/FOUNDRY-MOBILE-MATERIALS-AMENDMENT-003.md) adds one owner delivery workflow across desktop Administrator and a dedicated paired mobile capability. M06 covers authenticated access with narrowly scoped permission and isolation tests. M08 reuses the same inventory and stewardship records for both clients, supports the approved starting stock and verifies transactional receipts. M10 reruns delivery and authorization regressions on the integrated candidate. Actual remote Android operation stays pending while private connectivity is disabled. The V2 section is a future design backlog.
 
 ## Administrator World Manager
 

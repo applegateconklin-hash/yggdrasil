@@ -80,6 +80,7 @@ One consistent snapshot drives lighting, weather cues, plants, wildlife, ambient
 
 ## M08 · Knowledge and creation (section 12)
 
+- In both desktop and mobile Administrator surfaces, allow the owner to view actual Foundry material quantities and units, then confirm delivery of a supported material, a positive amount and an optional note. Use one transactional inventory and durable receipt and delivery history. Validate authorization, selected world identity, material type, limits and idempotency. Use supported correspondence for an explicit note, and expose supplies through ordinary discovery and stock inspection. Reuse the same action for eligible material requests.
 - Carry the [owner’s Foundry stock request](../../design/FOUNDRY-STOCK-001.md) into stewardship and final qualification. Apply it as an additive, idempotent delivery to the verified world when the inventory release is available.
 
 Broaden original or licensed local works across science, engineering, history, philosophy, art, music, nature, literature, practical skills and additional topics. Preserve existing IDs. Include meaningful text, source, license and attribution per work. Support browsing, search, paging, notes, bookmarks, progress, revisiting, collections, drafts, document revisions, books, stories, art and selected sharing. Providers return bounded data through a fixed interface.

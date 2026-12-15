@@ -43,6 +43,8 @@
 
 ## Follow-up delivery
 
+- [Amendment 003](../../design/FOUNDRY-MOBILE-MATERIALS-AMENDMENT-003.md) adds scoped mobile and desktop Foundry deliveries to M06, M08 and M10. The V2 backlog and actual remote Android acceptance stay pending their separate approvals.
+
 - [Foundry starting stock](../../design/FOUNDRY-STOCK-001.md) is queued after the Archive maintenance and World Manager. The request has no effect on the installed world until a verified inventory deployment can accept it.
 
 ## Resume procedure
