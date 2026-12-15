@@ -175,6 +175,8 @@ def run_qualification(job, provider, service, provider_port, app_port, args, roo
     stage = root / args.phase
     module = "tools.smoke" if args.phase == "endurance" else "tools.live_qualify"
     flags = ["--seconds", str(args.seconds)] if args.phase == "endurance" else ["--browser"]
+    if args.endurance_directory:
+        flags.extend(["--endurance-directory", args.endurance_directory.resolve()])
     argv = [sys.executable, "-m", module, "--output", stage, "--port", app_port, "--ollama-port", provider_port,
             "--cpu-threads", CPU_THREADS, "--decision-timeout", DECISION_TIMEOUT, *flags]
     ceiling = args.seconds + 180 if args.phase == "endurance" else 1800
@@ -199,7 +201,8 @@ def run_qualification(job, provider, service, provider_port, app_port, args, roo
             return driver.returncode
         finally:
             if driver.poll() is None:
-                world = stage / "world.sqlite3"
+                profile = stage / "profile" if args.endurance_directory else stage
+                world = profile / "world.sqlite3"
                 try:
                     ready = request(app_port, "/api/ready")
                     if (ready.get("application") == "YGGDRASIL" and ready["world"] == world_key(world)
@@ -215,9 +218,12 @@ def main():
     parser.add_argument("output", type=Path, help="New private qualification directory.")
     parser.add_argument("phase", choices=("endurance", "directed"))
     parser.add_argument("--seconds", type=int, default=1800, help="Requested endurance measurement in seconds.")
+    parser.add_argument("--endurance-directory", type=Path, help="Clone this completed run for the directed phase.")
     args = parser.parse_args()
     if os.name != "nt" or not 30 <= args.seconds <= 7200:
         parser.error("This qualifier requires Windows and a 30–7200 second endurance measurement.")
+    if args.endurance_directory and args.phase != "directed":
+        parser.error("Use an endurance directory only for directed qualification.")
     root = args.output.resolve()
     root.mkdir(parents=True)
     if command(["git", "status", "--porcelain"]):

@@ -10,6 +10,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from tests.support import until
+from tools.preserve import capture
 from tools.smoke import command, request, start_server, stop_server, wait_for_server
 from yggdrasil.ecology import habitat_for
 from yggdrasil.simulation import RANGES
@@ -29,12 +30,13 @@ DOCUMENT_REQUEST = (
 
 class LiveQualification:
     def __init__(self, port, output, browser, *, ollama_port=11434, cpu_threads=None,
-                 decision_timeout=DEFAULTS["timeout"]):
+                 decision_timeout=DEFAULTS["timeout"], endurance=None):
         self.port, self.output, self.browser_available = port, output, browser
         self.ollama_port = ollama_port
         self.cpu_threads = cpu_threads
         self.decision_wait = decision_timeout + 5
         self.autonomy_wait = 150 if cpu_threads is None else 4 * decision_timeout
+        self.endurance = endurance
         self.report = {"source_commit": command(["git", "rev-parse", "HEAD"]),
                        "working_tree_dirty_at_start": bool(command(["git", "status", "--porcelain"])),
                        "cpu_threads": cpu_threads, "decision_timeout_seconds": decision_timeout,
@@ -100,7 +102,10 @@ class LiveQualification:
 
     def pause(self):
         self.post("admin/pause")
-        until(lambda: not self.get()["status"]["busy"], timeout=self.decision_wait)
+        def ready():
+            self.renew_presence()
+            return not self.get()["status"]["busy"]
+        until(ready, timeout=self.decision_wait)
 
     def step(self):
         baseline = self.get()["events"][0]["id"]
@@ -251,16 +256,23 @@ class LiveQualification:
             first = until(lambda: self.get()["identity"], timeout=self.decision_wait)
             self.check("real_self_selected_identity", bool(first["name"]), f"First self-selected name: {first['name']}.")
             self.screenshot("observer")
-            baseline = self.get()["events"][0]["id"]
-            def independent_activity():
-                state = self.get()
-                after = [e for e in state["events"] if e["id"] > baseline and e["origin"] == "inhabitant"]
-                return after if len(after) >= 3 else False
-            autonomous = until(independent_activity, timeout=self.autonomy_wait)
-            self.report["decisions"].extend(reversed(autonomous))
-            self.check("three_independent_world_actions", True)
-            if self.browser_available:
-                self.check("browser_closed_backend_continued", True)
+            if self.endurance:
+                self.check("tested_endurance_identity_reopened",
+                           (first["id"], first["name"]) == (self.endurance["identity"]["id"],
+                                                           self.endurance["identity"]["name"]))
+                self.check("three_independent_world_actions", True,
+                           "Observed in the completed unattended run before cloning this disposable world.")
+            else:
+                baseline = self.get()["events"][0]["id"]
+                def independent_activity():
+                    state = self.get()
+                    after = [e for e in state["events"] if e["id"] > baseline and e["origin"] == "inhabitant"]
+                    return after if len(after) >= 3 else False
+                autonomous = until(independent_activity, timeout=self.autonomy_wait)
+                self.report["decisions"].extend(reversed(autonomous))
+                self.check("three_independent_world_actions", True)
+                if self.browser_available:
+                    self.check("browser_closed_backend_continued", True)
             self.pause()
             self.first_contact()
             self.library()
@@ -315,6 +327,26 @@ class LiveQualification:
             json.dumps(self.report, indent=2, ensure_ascii=False), encoding="utf-8")
 
 
+def copy_qualified_endurance(directory, output):
+    summary = json.loads((directory / "summary.json").read_text(encoding="utf-8-sig"))
+    trees = command(["git", "rev-parse", "HEAD:yggdrasil", "HEAD:web"]).splitlines()
+    restart_checks = summary.get("restart_checks", {})
+    measured = summary.get("durable_counts", {})
+    if (not summary.get("measurement_completed") or summary.get("runtime_seconds", 0) < 1800
+            or summary.get("working_tree_dirty_at_start") or summary.get("working_tree_dirty_at_finish")
+            or summary.get("source_commit") != summary.get("source_commit_at_finish")
+            or summary.get("runtime_trees") != trees or summary.get("model") != "qwen3.8:27b"
+            or summary.get("decision_counts", {}).get("awaken") != 1 or summary.get("completed_decisions", 0) < 4
+            or measured.get("visits") != 0 or measured.get("messages") != 0
+            or not restart_checks or not all(restart_checks.values())):
+        raise RuntimeError("Select a completed, unattended Qwen endurance run on these runtime trees.")
+    manifest = capture(directory / "world.sqlite3", output, resident=summary["name"])
+    return output / "world.sqlite3", {
+        "source_commit": summary["source_commit"], "runtime_seconds": summary["runtime_seconds"],
+        "completed_decisions": summary["completed_decisions"], "identity": manifest["resident"],
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
@@ -322,6 +354,7 @@ def main():
     parser.add_argument("--ollama-port", type=int, default=11434)
     parser.add_argument("--cpu-threads", type=int)
     parser.add_argument("--decision-timeout", type=int, default=DEFAULTS["timeout"])
+    parser.add_argument("--endurance-directory", type=Path, help="Clone a completed disposable endurance run for directed interaction.")
     parser.add_argument("--browser", action="store_true")
     args = parser.parse_args()
     if any(not 1 <= port <= 65535 for port in (args.port, args.ollama_port)) or args.port == args.ollama_port:
@@ -330,7 +363,11 @@ def main():
     if not timeout_min <= args.decision_timeout <= timeout_max:
         parser.error(f"Decision timeout must be between {timeout_min} and {timeout_max} seconds.")
     args.output.mkdir(parents=True, exist_ok=False)
-    profile = (args.output / "world.sqlite3").resolve()
+    endurance = None
+    if args.endurance_directory:
+        profile, endurance = copy_qualified_endurance(args.endurance_directory.resolve(), args.output / "profile")
+    else:
+        profile = (args.output / "world.sqlite3").resolve()
     # A shorter qualification cadence still leaves the resident in control of its choices.
     store = Store(profile)
     try:
@@ -341,7 +378,10 @@ def main():
     finally:
         store.close()
     qualification = LiveQualification(args.port, args.output, args.browser, ollama_port=args.ollama_port,
-                                       cpu_threads=args.cpu_threads, decision_timeout=args.decision_timeout)
+                                       cpu_threads=args.cpu_threads, decision_timeout=args.decision_timeout,
+                                       endurance=endurance)
+    if endurance:
+        qualification.report["continued_endurance"] = endurance
     started = time.monotonic()
     try:
         with (args.output / "server.log").open("w", encoding="utf-8") as log:
