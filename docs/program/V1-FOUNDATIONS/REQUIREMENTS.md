@@ -84,6 +84,12 @@ Broaden original or licensed local works across science, engineering, history, p
 
 Support voluntary planting, tending, collecting, crafting a bench or birdhouse, placing or moving permitted objects, notes and authored gifts. Represent inventory inputs, ownership, provenance, footprints, placement and durable project steps. Owner actions include gifts, notes, approved text additions, planting and small permitted changes. Discover changes locally. Route larger building requests to a review queue with explicit decisions and no code or automatic construction.
 
+### Internet Archive Addendum 001
+
+[Internet Archive Addendum 001](../../design/INTERNET-ARCHIVE-001.md) takes immediate priority following the M09 checkpoint. Allow deliberate searches by public subject, author or title at The Archive and home terminal. Let the resident inspect actual search results and bibliographic metadata, choose an eligible book, read bounded passages, turn pages, resume, bookmark, abandon, keep a reading list or bookshelf, author linked notes and recommend sources. Preserve the eight offline Genesis texts.
+
+Persist IDs, title, author, publication information, attribution, rights, source URL, position, history, bookmarks, notes and recommendations. Observer views identify actual fetched activity and show previously discovered books, progress and notes. Read public-domain or appropriately licensed plain text only. Credentials, lending bypass, unrestricted browsing, uploads, shell commands and private query data are outside the capability.
+
 ## M09 · Companionship (section 13)
 
 Offer optional cat adoption as the initial species. Preserve stable identity, optional naming, interaction history, familiarity, following, rest, indoor and outdoor movement with lightweight behavior. No penalties, forced care or distress. Prepare actor-scoped memories, preferences, goals, belongings, relationships, perception and shared action arbitration. Exercise isolation with synthetic IDs only. Keep exactly one autonomous inhabitant.

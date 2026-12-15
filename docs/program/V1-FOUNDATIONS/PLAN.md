@@ -71,6 +71,12 @@ The **I have to go** command atomically records one neutral departure, clears em
 
 The preservation and rollback checks extend M00. The controls use the Administrator boundary from M05. Implementation and end-to-end desktop qualification complete in the M10 integration sequence after the active development milestones. Existing production maintenance authority is unchanged.
 
+## Immediate Internet Archive delivery
+
+[Internet Archive Addendum 001](../../design/INTERNET-ARCHIVE-001.md) advances the external knowledge portion of M08. Finish the current milestone at a safe checkpoint, implement and qualify shared provider code, and then resume M10 and the World Manager work. Prepare a compatible Genesis branch if the same provider and reading interface can extend schema 1 without changing older records. Keep the owner backend on its current deployment until an authorized maintenance window.
+
+Use Internet Archive's Advanced Search, read-only item metadata and verified public plain-text downloads. The application maps model-selected search keys to public bibliographic terms. It never compiles queries from conversation, journals or other world data. Fetch on a bounded background queue and keep progress, notes and citations transactional and local. Separate fetched passages from resident interpretation.
+
 ## Release strategy
 
 Use a separate V1 development worktree and branch off the reviewed planning commit. Keep the installation checkout and shortcut stable during development. Publish reviewed, scoped commits to the existing origin. Reserve the tested runtime commit for qualification and add evidence in a subsequent documentation commit. Verify the runtime diff, remote hash and clean status before handoff. Keep a release candidate on its branch if mandatory gates are blocked. Coordinate any main-branch update affecting the installed runtime with [controlled activation](PRESERVATION.md). A qualified release can remain staged pending that window.

@@ -17,6 +17,8 @@
 
 - Fetched design revision `d0adc317682c21b5deaa601b7e74dcb730a262a7` and incorporated [World Manager Amendment 002](../../design/WORLD-MANAGER-AMENDMENT-002.md) into M00, M10 and the Administrator interface scope. M08 continues in the same worktree. No production reset, restart, migration or selection is authorized.
 
+- The owner requested immediate [Internet Archive delivery](../../design/INTERNET-ARCHIVE-001.md). M09 was checkpointed. The addendum advances the external library work before M10, without superseding World Manager Amendment 002 or permitting production downtime.
+
 ## Private networking decision
 
 - The owner directed that private networking remain disabled for now and the remaining milestones continue. Treat actual Android access over the private network as unverified and rerun it only after separate authorization. Isolated HTTPS and touch-layout evidence remain available.
@@ -36,6 +38,7 @@
 | M07 | Development weather qualified | [Evidence](../../../evidence/v1/M07/README.md). Actual private reference and listening tests remain release checks. |
 | M08 | Development creation qualified | [Evidence](../../../evidence/v1/M08/README.md). Final real-model and production separation checks remain. |
 | M09 | Development checkpoint qualified | [Evidence](../../../evidence/v1/M09/README.md). Optional companion, durable movement and actor isolation tested. |
+| M08 addendum | Immediate implementation | K2 public Archive provider and compatible rollout. |
 | M10 | Pending integration | F1–F3, R1 and all [mandatory checks](ACCEPTANCE.md) on the candidate |
 
 ## Resume procedure
