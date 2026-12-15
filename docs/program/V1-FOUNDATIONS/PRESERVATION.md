@@ -51,3 +51,8 @@ python -m tools.preserve rollback evidence/runs/private/baseline/world.sqlite3 e
 ```
 
 Treat a directory without a completed manifest as an incomplete operation. Retain failed outputs locally for diagnosis. The commands stage verified databases. Actual release switching and post-switch reconciliation still require the maintenance procedure above.
+
+
+## Worlds and checkpoint selection
+
+World Manager Amendment 002 adds a local registry for independent named worlds and named checkpoints. Registry metadata records the expected world identity and verified selection. Stage a candidate off the selected path, verify it, and keep the previous selection and recoverable database until activation succeeds. When a switch requires closing an active scheduler, stop it durably before opening its replacement. Recover the verified previous selection after a failed cutover. A fresh start is a new lineage and an archive of the former world. A checkpoint restore remains on the same lineage and preserves a verified pre-restore state. Rehearse all operations on disposable data before offering a production maintenance window.

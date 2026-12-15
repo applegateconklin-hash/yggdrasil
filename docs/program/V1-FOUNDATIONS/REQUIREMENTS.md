@@ -6,6 +6,14 @@ This register maps the owner’s program sections to the [plan](PLAN.md) and [ac
 
 One existing resident continues with the same history, possessions, relationships, chosen identity and settings. Follow [preservation](PRESERVATION.md). Retain the one-click Windows experience, local model switching, browser-independent operation, observer, visitor, administration, desktop diagnostics and recovery. No model downloads, paid services, cloud fallback, startup task, privileged changes or unrelated edits. Keep the machine available for CAD, slicing, printing and other owner activity.
 
+### World Manager Amendment 002
+
+[World Manager Amendment 002](../../design/WORLD-MANAGER-AMENDMENT-002.md) adds local Administrator controls across M00, the M05 interface and M10. Restart reopens the same selected backend world with the same identity and records. Save checkpoint creates a named verified SQLite snapshot. Restore previews the checkpoint date and resident, requires confirmation, refuses other lineages and keeps a verified pre-restore checkpoint.
+
+Start fresh confirms a new independent awakening and lets the administrator reuse the terrain seed or generate or select another. Archive the previous complete world intact. Create another world starts a separate named lineage with independent storage and no imported memories or inherited identity. No confirmation dialog requires a reason, and no operation automatically purges a saved world.
+
+List available and archived worlds with label, resident when available, creation date, last activity and selection. Validate integrity, identity and lineage before switching. Stop the previous simulation cleanly and prove one active model scheduler. Persist selection atomically and retain the prior selection after a failed cutover. The installed Vesper world remains the default until explicit owner selection. Keep backend reconnect, the Windows shortcut and existing recovery paths functional. Visitors, the inhabitant and remote clients cannot operate the manager.
+
 ## M01 · MIDGARD (sections 2, 5, 14)
 
 - Build approximately 160 × 160 tile equivalents. Report terrain coverage against 35% meadow, 30% woods, 15% developed, 10% river and banks, 10% clearings and future land. Classify each primary tile once and track paths and detail as overlays. Document deviations for access and composition.

@@ -55,7 +55,7 @@ The design tip `d61fbffe0524f860c0d4d07a45873f037458c6a9` was a direct child of 
 | M07 | M03–04, viewer | Shared Sky, simulated and manual alternatives, forecast, clock, lighting and optional audio |
 | M08 | M01, M04–05, correspondence interfaces | Books, progress, revisions, projects, gifts, planting, crafting and proposal queue |
 | M09 | M03–04, M08 | Optional companion, actor isolation and shared scheduler checks |
-| M10 | All integrated code | Final migration rehearsal, regression, live Windows and Android evidence, endurance, operating guides and release verdict |
+| M10 | All integrated code | Final migration rehearsal, World Manager and cutover recovery, live Windows and Android evidence, endurance, operating guides and release verdict |
 
 Work in this order. If a network, physical device, provider or GPU run is blocked, mark that gate and proceed with independent work. A blocked phone check does not hold up M07–M09. At each step implement, run full regressions and focused checks, fix, retest, sanitize evidence, commit and update the register. Record partial work accurately. Only close a milestone when its gates pass.
 
@@ -64,6 +64,12 @@ Work in this order. If a network, physical device, provider or GPU run is blocke
 [Conversation Amendment 001](../../design/watchtower/CONVERSATION-AMENDMENT-001.md) applies in M06. The desktop and Android clients share durable physical conversation history and an expanded conversation view. Only the visitor session controls in-world presence. Track live turn state separately from general decisions and asynchronous mail. Implement a configurable 90-second default reply grace period, bounded typing presence, message idempotency keys and a participant/session revision for invalidating stale conversational proposals. Keep typing content on the device.
 
 The **I have to go** command atomically records one neutral departure, clears embodied presence and live turn state, and returns control to Observer promptly. A lost connection expires to unavailable presence without recording an explicit departure. The action must preserve unresolved correspondence, history, Vesper's state and the independent environment. The M06 checks run again against the final revision in M10.
+
+## Administrator World Manager
+
+[World Manager Amendment 002](../../design/WORLD-MANAGER-AMENDMENT-002.md) extends the preservation path with named checkpoint metadata, multiple verified lineages, visible selected-world state and local Administrator controls. Use local selection metadata and an atomic activation record. Treat restart, rollback and fresh awakening as distinct operations. Stage new databases separately, verify identities and require confirmation for rollback and fresh awakening. Preserve archived worlds and restore selection safely if verification or startup fails. Maintain a single inference scheduler during restart and switch, and have the desktop launcher reconnect to the verified selected world.
+
+The preservation and rollback checks extend M00. The controls use the Administrator boundary from M05. Implementation and end-to-end desktop qualification complete in the M10 integration sequence after the active development milestones. Existing production maintenance authority is unchanged.
 
 ## Release strategy
 

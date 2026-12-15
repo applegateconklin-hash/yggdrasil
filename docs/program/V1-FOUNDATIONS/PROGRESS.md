@@ -15,6 +15,8 @@
 
 - Fetched design revision `2a41eb56ecbf9b0612e369c2f1576d64fd5ae3c0` and incorporated [Conversation Amendment 001](../../design/watchtower/CONVERSATION-AMENDMENT-001.md) in the plan and M06 scope. M10 retains regression and physical qualification for those behaviors. M05 implementation continues in this worktree.
 
+- Fetched design revision `d0adc317682c21b5deaa601b7e74dcb730a262a7` and incorporated [World Manager Amendment 002](../../design/WORLD-MANAGER-AMENDMENT-002.md) into M00, M10 and the Administrator interface scope. M08 continues in the same worktree. No production reset, restart, migration or selection is authorized.
+
 ## Private networking decision
 
 - The owner directed that private networking remain disabled for now and the remaining milestones continue. Treat actual Android access over the private network as unverified and rerun it only after separate authorization. Isolated HTTPS and touch-layout evidence remain available.
