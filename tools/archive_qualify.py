@@ -20,7 +20,7 @@ from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
 
 
-PUBLIC_TITLE = ("title", "Pride and Prejudice, a play founded on Jane Austen's novel")
+PUBLIC_TITLE = ("title", "The Writings of Henry David Thoreau")
 PUBLIC_FIXTURE = Settings(extra=(PUBLIC_TITLE,))
 
 
