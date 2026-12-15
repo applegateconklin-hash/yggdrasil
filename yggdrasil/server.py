@@ -453,7 +453,11 @@ class WatchtowerHandler(LocalHandler):
         if self.headers.get("Host") != urlsplit(access.origin).netloc:
             return False
         if self.headers.get("Sec-Fetch-Site") not in {None, "same-origin", "none"}:
-            return False
+            # A shared link may open the static app shell. Data and actions
+            # still require requests from the app itself.
+            return (not post and self.path == "/"
+                    and self.headers.get("Sec-Fetch-Mode") == "navigate"
+                    and self.headers.get("Sec-Fetch-Dest") == "document")
         return not post or (self.headers.get("Origin") == access.origin
                             and self.headers.get_content_type() == "application/json")
 

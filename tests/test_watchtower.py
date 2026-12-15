@@ -49,7 +49,10 @@ class WatchtowerTests(unittest.TestCase):
             connection.request("GET" if payload is None else "POST", path,
                          None if payload is None else json.dumps(payload), default | (headers or {}))
             with connection.getresponse() as response:
-                return response.status, json.load(response), response.headers
+                body = response.read()
+                if response.headers.get_content_type() == "application/json":
+                    body = json.loads(body)
+                return response.status, body, response.headers
 
     def pair(self, modes):
         code = self.access.challenge(modes)["code"]
@@ -70,6 +73,20 @@ class WatchtowerTests(unittest.TestCase):
         self.assertTrue(credentials.startswith(COOKIE + "="))
         self.assertEqual(self.request("/api/pair/activate", {}, headers)[0], 400)
         return {"Cookie": credentials.split(";", 1)[0], "X-Yggdrasil-CSRF": issued["csrf"]}, approval["id"]
+
+    def test_shared_link_opens_shell_without_cross_site_api_access(self):
+        navigation = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate",
+                      "Sec-Fetch-Dest": "document"}
+        status, body, headers = self.request("/", headers=navigation)
+        self.assertEqual(status, 200)
+        self.assertIn(b"Pair WATCHTOWER", body)
+        self.assertIsNone(headers.get("Set-Cookie"))
+        self.assertEqual(self.request("/", headers=navigation | {"Host": "other.example"})[0], 403)
+        self.assertEqual(self.request("/", headers=navigation | {"Sec-Fetch-Dest": "iframe"})[0], 403)
+        self.assertEqual(self.request("/", headers=navigation | {"Sec-Fetch-Mode": "cors"})[0], 403)
+        self.assertEqual(self.request("/api/client", headers=navigation)[0], 403)
+        self.assertEqual(self.request("/api/state", headers=navigation)[0], 403)
+        self.assertEqual(self.request("/api/pair", {}, navigation)[0], 403)
 
     def test_role_boundaries_and_revocation(self):
         self.assertEqual(self.request("/api/state")[0], 401)
