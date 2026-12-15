@@ -1,0 +1,15 @@
+{
+  "visible_world": true,
+  "artwork_preview": true,
+  "silent_personal_archive": true,
+  "expanded_region_camera": true,
+  "visitor_navigation": true,
+  "contextual_interaction_ui": true,
+  "catalog_reading_and_shared_document": true,
+  "browser_closed_backend_continued": true,
+  "wildlife_advanced_without_viewers": true,
+  "small_screen_no_horizontal_overflow": true,
+  "page_errors": [],
+  "source_commit": "4fea3d2ca18a3750d628428d908beb6d1916cbe9",
+  "working_tree_dirty_at_start": false
+}
