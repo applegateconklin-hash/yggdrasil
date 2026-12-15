@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 from tools.preserve import capture, connect_readonly, legacy_rows
 from yggdrasil.migrations import STEPS, upgrade, version
+from yggdrasil.research import initialize as initialize_research
 from yggdrasil.store import SCHEMA, Store, seed
 
 
@@ -52,6 +53,8 @@ class PreservationTests(unittest.TestCase):
             self.assertEqual(manifest["legacy_tables"], expected)
             self.assertEqual(manifest["resident"]["id"], "resident-fixture")
             self.assertEqual(manifest["event_high_water"], 9)
+        for directory in (baseline, self.root / "upgrade", self.root / "rollback"):
+            self.assertEqual({path.name for path in directory.iterdir()}, {"manifest.json", "world.sqlite3"})
         with closing(connect_readonly(self.root / "rollback" / "world.sqlite3")) as db:
             self.assertEqual(db.execute("SELECT body FROM artifacts").fetchone()[0], "Committed second draft")
         recovered = Store(self.root / "upgrade" / "world.sqlite3", create=False, expected_world=b["world_id"])
@@ -78,6 +81,28 @@ class PreservationTests(unittest.TestCase):
             self.assertEqual(db.execute("SELECT * FROM world_metadata").fetchone(), lineage)
             self.assertEqual(list(db.execute("SELECT * FROM schema_migrations")), ledger)
             self.assertEqual(legacy_rows(db), original)
+
+    def test_extant_archive_rows_must_survive_staging(self):
+        with closing(self.legacy_connection()) as source, source:
+            initialize_research(source)
+            source.execute("INSERT INTO ia_books(id,info,updated) VALUES ('fixture','{}',0)")
+            source.execute("INSERT INTO ia_notes(event,book,page,title,body) "
+                           "VALUES (9,'fixture',0,'Original','Archive-born note')")
+        baseline = self.root / "baseline"
+        original = capture(self.source, baseline)
+        self.assertEqual(original["application_tables"]["ia_notes"]["count"], 1)
+        migrated = capture(baseline / "world.sqlite3", self.root / "upgraded", operation="upgrade")
+        self.assertEqual(migrated["application_tables"]["ia_notes"], original["application_tables"]["ia_notes"])
+
+        def drop_note(db):
+            initialize_research(db)
+            db.execute("DELETE FROM ia_notes")
+
+        with patch.dict(STEPS, {10: drop_note}), self.assertRaisesRegex(RuntimeError, "all existing application records"):
+            capture(baseline / "world.sqlite3", self.root / "invalid", operation="upgrade")
+        self.assertFalse((self.root / "invalid" / "manifest.json").exists())
+        with closing(connect_readonly(baseline / "world.sqlite3")) as source:
+            self.assertEqual(source.execute("SELECT body FROM ia_notes").fetchone()[0], "Archive-born note")
 
     def test_supported_intermediate_version_can_be_copied_and_upgraded(self):
         with closing(self.legacy_connection()) as db, db:

@@ -1,6 +1,6 @@
 # M00 preservation and M10 release procedure
 
-**Proposed procedure.** Planning identified a candidate database by file presence and launcher defaults. It did not open the owner database, establish a backup or verify a resident. Those are M00 tasks. Never identify the owner world by a name alone. The older smoke evidence also contains a disposable resident called Vesper.
+Identify the original world by its verified launcher path, database and resident ID. A display name alone is insufficient because a disposable trial may use the same name. [M00 rehearsal evidence](../../../evidence/v1/M00/README.md).
 
 ## Baseline without interrupting the owner
 
@@ -50,7 +50,19 @@ python -m tools.preserve upgrade evidence/runs/private/baseline/world.sqlite3 ev
 python -m tools.preserve rollback evidence/runs/private/baseline/world.sqlite3 evidence/runs/private/recovered
 ```
 
-Treat a directory without a completed manifest as an incomplete operation. Retain failed outputs locally for diagnosis. The commands stage verified databases. Actual release switching and post-switch reconciliation still require the maintenance procedure above.
+Treat a directory without a completed manifest as an incomplete operation. Retain failed outputs locally for diagnosis. Completed backups are standalone SQLite files. The manifest fingerprints all existing application rows, including Archive books, cached passages, bookmarks and reading notes.
+
+### Select or recover a Windows release
+
+Use this tool during the approved maintenance window after making the fresh backup. Create a second Windows shortcut pointing to the staged runtime's `Launch-Yggdrasil.pyw` and its own configuration and database. Use the current application and Ollama ports. Pause the source world, end the active visitor session, let pending Archive requests finish and verify both backends are stopped. Keep the original runtime and database in place. Use a new private journal directory outside either runtime.
+
+```powershell
+python -m tools.release_switch prepare <private-journal-directory> <current-shortcut.lnk> <staged-shortcut.lnk>
+python -m tools.release_switch status <private-journal-directory>
+python -m tools.release_switch activate <private-journal-directory>
+```
+
+These commands leave start and shutdown under Administrator control. Open the selected shortcut and verify readiness, lineage and preservation while paused. If selection is interrupted, inspect `status`, stop the selected backend within the maintenance window and run `recover`. For a deliberate reversal, stop both backends and run `rollback`. If either release contains newer world records, keep both pairs and use the owner reconciliation procedure above. [Windows cutover qualification](../../../evidence/v1/M10/release-cutover.md).
 
 
 ## Worlds and checkpoint selection

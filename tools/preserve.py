@@ -29,6 +29,35 @@ def legacy_rows(db):
     return result
 
 
+def application_rows(db, tables=None, *, through_schema=None, through_event=None):
+    """Fingerprint complete application rows and column layouts."""
+    available = {row[0] for row in db.execute(
+        "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*'"
+    )}
+    selected = available if tables is None else set(tables)
+    if not selected <= available:
+        raise RuntimeError("Migration removed an existing application table.")
+    fingerprints = {}
+    for name in sorted(selected):
+        quoted = '"' + name.replace('"', '""') + '"'
+        columns = [column[0] for column in db.execute(f"SELECT * FROM {quoted} LIMIT 0").description]
+        order = ", ".join(f"{position} COLLATE BINARY" for position in range(1, len(columns) + 1))
+        predicate, params = "", ()
+        if name == "schema_migrations" and through_schema is not None:
+            predicate, params = " WHERE version <= ?", (through_schema,)
+        elif name == "events" and through_event is not None:
+            predicate, params = " WHERE id <= ?", (through_event,)
+        digest = hashlib.sha256()
+        count = 0
+        for row in db.execute(f"SELECT * FROM {quoted}{predicate} ORDER BY {order}", params):
+            encoded = json.dumps(tuple(row), ensure_ascii=True, separators=(",", ":"),
+                                 default=lambda value: {"blob_hex": value.hex()})
+            digest.update(encoded.encode("ascii") + b"\n")
+            count += 1
+        fingerprints[name] = {"count": count, "columns": columns, "sha256": digest.hexdigest()}
+    return fingerprints
+
+
 def file_digest(path):
     with path.open("rb") as handle:
         return hashlib.file_digest(handle, "sha256").hexdigest()
@@ -44,10 +73,12 @@ def copy_world(source, target, *, seconds=15):
 
     with closing(connect_readonly(source)) as origin, closing(sqlite3.connect(target)) as destination:
         origin.backup(destination, pages=32, progress=watch, sleep=0.025)
+        if destination.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
+            raise RuntimeError("Could not seal a standalone SQLite snapshot.")
     with closing(connect_readonly(target)) as db:
         current = version(db)
         state = verify(db, expected=current, full=True)
-        return state, legacy_rows(db), current
+        return state, legacy_rows(db), application_rows(db), current
 
 
 def capture(source, directory, *, resident=None, operation="baseline"):
@@ -68,8 +99,9 @@ def capture(source, directory, *, resident=None, operation="baseline"):
     directory = Path(directory).resolve()
     directory.mkdir(parents=True, exist_ok=False)
     temporary = directory / "staging.pending"
-    state, original, previous = copy_world(source, temporary)
-    if reference and (original != reference["legacy_tables"] or previous != reference["verified_schema"]):
+    state, original, before, previous = copy_world(source, temporary)
+    if reference and (original != reference["legacy_tables"] or previous != reference["verified_schema"]
+                      or ("application_tables" in reference and before != reference["application_tables"])):
         raise RuntimeError("Snapshot records do not match their verified manifest.")
     identity = state["identity"]
     if resident is not None and (not identity or identity["name"] != resident):
@@ -77,13 +109,14 @@ def capture(source, directory, *, resident=None, operation="baseline"):
     if operation == "upgrade":
         with closing(sqlite3.connect(temporary)) as db:
             upgrade(db)
-            if legacy_rows(db) != original:
-                raise RuntimeError("Migration changed original records.")
     with closing(connect_readonly(temporary)) as db:
         final = version(db)
         verify(db, expected=final, full=True)
         if legacy_rows(db) != original:
             raise RuntimeError("Verification did not reproduce the original records.")
+        if application_rows(db, before, through_schema=previous) != before:
+            raise RuntimeError("Verification did not reproduce all existing application records.")
+        after = application_rows(db)
         head = db.execute("SELECT max(id) FROM events").fetchone()[0]
         lineage = db.execute("SELECT world_id FROM world_metadata").fetchone()[0] if final >= 2 else None
     manifest = {
@@ -91,7 +124,7 @@ def capture(source, directory, *, resident=None, operation="baseline"):
         "source_path_hash": hashlib.sha256(str(source).encode()).hexdigest(),
         "source_schema": previous, "verified_schema": final,
         "resident": {key: identity[key] for key in ("id", "name")} if identity else None,
-        "backup_sha256": file_digest(temporary), "legacy_tables": original,
+        "backup_sha256": file_digest(temporary), "legacy_tables": original, "application_tables": after,
         "event_high_water": head, "world_id": lineage,
     }
     # File creation is confined to the fresh directory. A missing manifest signals incomplete output.
