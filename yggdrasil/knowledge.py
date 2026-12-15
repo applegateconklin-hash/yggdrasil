@@ -2,6 +2,7 @@
 
 import re
 from dataclasses import asdict, dataclass
+from random import shuffle
 from typing import Protocol
 
 from .library_texts import ADDITIONS
@@ -50,6 +51,7 @@ EXTRA = [Reading(key, title, subject, content.strip(), "Original MIDGARD library
          for key, title, subject, content in ADDITIONS]
 BUILTIN = {work.id: work for work in (*COLLECTION, *EXTRA)}
 CATALOG_PAGE = 8
+STORED_WORK_LIMIT = 240
 
 
 def initialize(db):
@@ -71,6 +73,29 @@ def pages(work):
     return [part.strip() for part in re.split(r"\n\s*\n", work["body"]) if part.strip()] or [work["body"]]
 
 
+def discovery_order(catalog, read_ids):
+    subjects = {}
+    for book in catalog:
+        shelf = book["subject"].partition(" · ")[0].strip().casefold()
+        unread, familiar = subjects.setdefault(shelf, ([], []))
+        (familiar if book["id"] in read_ids else unread).append(book["id"])
+    for unread, familiar in subjects.values():
+        shuffle(unread)
+        shuffle(familiar)
+
+    order = []
+    while subjects:
+        shelves = list(subjects)
+        shuffle(shelves)
+        shelves.sort(key=lambda shelf: not subjects[shelf][0])
+        for shelf in shelves:
+            unread, familiar = subjects[shelf]
+            order.append((unread or familiar).pop())
+            if not unread and not familiar:
+                del subjects[shelf]
+    return order
+
+
 class LocalArchive:
     def __init__(self, store=None):
         self.store = store
@@ -83,11 +108,18 @@ class LocalArchive:
         if self.store:
             with self.store.lock:
                 material.extend(Reading(**dict(row)) for row in self.store.db.execute(
-                    "SELECT id,title,subject,body,provenance,license FROM library_works ORDER BY rowid DESC LIMIT 240"))
+                    "SELECT id,title,subject,body,provenance,license FROM library_works ORDER BY rowid DESC LIMIT ?",
+                    (STORED_WORK_LIMIT,)))
         return material
 
     def browse(self):
-        return [reading.summary() for reading in self.records()]
+        catalog = [reading.summary() for reading in BUILTIN.values()]
+        if self.store:
+            with self.store.lock:
+                catalog.extend(dict(row) for row in self.store.db.execute(
+                    "SELECT id,title,subject FROM library_works ORDER BY rowid DESC LIMIT ?",
+                    (STORED_WORK_LIMIT,)))
+        return catalog
 
     def search(self, query):
         words = set(re.findall(r"\w+", query.casefold()))

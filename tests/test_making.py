@@ -1,11 +1,14 @@
+from contextlib import closing
 from pathlib import Path
+from random import Random
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from tests.support import MockProvider, until
 from yggdrasil.actions import Rejected, finish
 from yggdrasil.archive import browse
-from yggdrasil.knowledge import LocalArchive
+from yggdrasil.knowledge import CATALOG_PAGE, LocalArchive
 from yggdrasil import making
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
@@ -51,6 +54,7 @@ class MakingTests(unittest.TestCase):
                          "Nature", "Philosophy"} <= {book["subject"] for book in catalog})
         self.step({"choice": "browse"})
         self.step({"choice": "catalog_next"})
+        self.step({"choice": "search", "body": "Reading a Riverbank"})
         start = self.step({"choice": "read:book-river-lines"})
         self.assertGreater(start["activity"]["pages"], 2)
         self.assertEqual(start["activity"]["page"], 0)
@@ -82,6 +86,57 @@ class MakingTests(unittest.TestCase):
             self.assertEqual(self.sim.store.db.execute("SELECT page,bookmark FROM reading_progress").fetchone()[1], 1)
             self.assertEqual(self.sim.store.db.execute("SELECT resource,page FROM reading_notes").fetchone()[0],
                              "book-river-lines")
+
+    def test_catalog_shuffles_only_on_open_and_keeps_reading_progress(self):
+        key = "book-river-lines"
+        self.step({"choice": "search", "body": "Reading a Riverbank"})
+        self.step({"choice": f"read:{key}"})
+        self.step({"choice": f"next_page:{key}"})
+        self.step({"choice": f"bookmark:{key}"})
+        for index in range(CATALOG_PAGE + 1):
+            self.sim.steward("library", {"title": f"Introductory Workshop Study {index}",
+                "subject": "Imported shelf · Study " + str(index), "body": "A short workshop study.",
+                "provenance": "Owner test fixture", "license": "Original fixture text"})
+        all_ids = {book["id"] for book in self.sim.archive.browse()}
+
+        with patch("yggdrasil.knowledge.shuffle", side_effect=Random(22).shuffle) as shuffle:
+            first = self.step({"choice": "browse"})["activity"]["results"]
+            first_ids = [book["id"] for book in first]
+            self.assertEqual(len(first_ids), CATALOG_PAGE)
+            self.assertNotIn(key, first_ids)
+            self.assertEqual(len({book["subject"].partition(" · ")[0] for book in first}), CATALOG_PAGE)
+            calls_at_open = shuffle.call_count
+            self.assertGreater(calls_at_open, 0)
+
+            visited = list(first_ids)
+            self.step({"choice": "idle"})
+            for _ in range(CATALOG_PAGE, len(all_ids), CATALOG_PAGE):
+                page = self.step({"choice": "catalog_next"})["activity"]["results"]
+                visited.extend(book["id"] for book in page)
+            self.assertEqual(len(visited), len(all_ids))
+            self.assertEqual(set(visited), all_ids)
+
+            found = self.step({"choice": "search", "body": "Reading a Riverbank"})["activity"]["results"]
+            self.assertIn(key, {book["id"] for book in found})
+            resumed = self.step({"choice": f"read:{key}"})["activity"]
+            self.assertEqual(resumed["page"], 1)
+            self.step({"choice": f"next_page:{key}"})
+            bookmarked = self.step({"choice": f"open_bookmark:{key}"})["activity"]
+            self.assertEqual(bookmarked["page"], 1)
+            self.assertEqual(shuffle.call_count, calls_at_open)
+
+            reopened = self.step({"choice": "browse"})["activity"]["results"]
+            self.assertNotEqual([book["id"] for book in reopened], first_ids)
+            self.assertGreater(shuffle.call_count, calls_at_open)
+            favorite = self.step({"choice": f"read:{key}"})["activity"]
+            self.assertEqual((favorite["resource"], favorite["page"]), (key, 1))
+
+        self.sim.stop()
+        with closing(Store(self.path, create=False)) as reopened_store:
+            self.assertEqual(reopened_store.state(reopened_store.db)["catalog_order"][:CATALOG_PAGE],
+                             [book["id"] for book in reopened])
+            self.assertEqual(tuple(reopened_store.db.execute(
+                "SELECT page,bookmark FROM reading_progress WHERE resource=?", (key,)).fetchone()), (1, 1))
 
     def test_crafting_place_plant_gift_proposal_and_restart(self):
         gift = self.steward("gift", kind="wood", units=3)

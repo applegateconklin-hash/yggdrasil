@@ -37,6 +37,10 @@ The seed archive consists of eight original texts written for this repository an
 
 The eight Genesis readings remain in the local catalog alongside additional original V1 works. With owner-enabled [Internet Archive access](internet-archive.md), the resident may also choose public searches, verified books, reading notes, recommendations and bookmarks. Source material stays untrusted. [Foundry supplies](foundry.md) share one inventory and become available through ordinary world inspection.
 
+Each time the resident opens the local catalog, it offers a fresh mix of subjects and favors unread
+books. The order stays fixed while the resident pages through that catalog. Search and recent reads
+still provide access to familiar titles, and reopening a book resumes its saved page.
+
 
 ## MIDGARD founding region
 

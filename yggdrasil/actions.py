@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from . import companion, foundry, mail, making
 from .internet_archive import ArchiveError
-from .knowledge import CATALOG_PAGE, pages
+from .knowledge import CATALOG_PAGE, discovery_order, pages
 from .memory import known_evidence
 from .perception import visible_habitat, visible_visitor
 from .world import OBJECTS, PLACES, available_places, resident_position, route
@@ -30,6 +30,12 @@ def finish(state, kind, label, seconds=0, **details):
 
 def close_to_resident(state):
     return state["identity"] is not None and visible_visitor(state)
+
+
+def opened_catalog(state, archive):
+    catalog = {book["id"]: book for book in archive.browse()}
+    ordered = [catalog.pop(key) for key in state.get("catalog_order", ()) if key in catalog]
+    return [*ordered, *catalog.values()]
 
 
 def offer(state, db, store, archive, habitat=None, presence=None, research=None):
@@ -66,10 +72,11 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None)
             if row["received"] is not None:
                 choices[f"mail_reply:{key}"] = "Write a reply at the terminal (body and mail_kind)."
     if place in {"home", "library"} and (research is None or research.offline_collection(db, state)):
-        choices["browse"] = "Browse the complete offline catalog at the terminal or archive shelves."
+        choices["browse"] = "Open the offline catalog with a fresh mix of subjects and a preference for unread books."
         choices["search"] = "Search full text and topics at the terminal or archive shelves (body is the query)."
-        catalog = archive.browse()
-        bounds = min(len(catalog) - 1, state.get("catalog_offset", 0))
+        catalog = opened_catalog(state, archive)
+        last_page = max(0, (len(catalog) - 1) // CATALOG_PAGE * CATALOG_PAGE)
+        bounds = min(last_page, state.get("catalog_offset", 0))
         offered = state["activity"].get("results", [])[:CATALOG_PAGE]
         recent = set(state["recent_readings"])
         books = {book["id"]: book for book in (*offered, *catalog[bounds:bounds + CATALOG_PAGE],
@@ -421,14 +428,22 @@ class Actions:
         return f"Settled down to rest at {where}.", None
 
     def act_browse(self, db, state, target, title, body, folder, data):
+        read_ids = set(state["recent_readings"])
+        read_ids.update(row["resource"] for row in db.execute(
+            "SELECT resource FROM reading_progress WHERE actor=?", (self.store.resident_id,)))
+        catalog = self.archive.browse()
+        state["catalog_order"] = discovery_order(catalog, read_ids)
         state["catalog_offset"] = 0
-        finish(state, "reading", "Browsing the archive catalog", 3, results=self.archive.browse()[:CATALOG_PAGE])
+        summaries = {book["id"]: book for book in catalog}
+        first_page = [summaries[key] for key in state["catalog_order"][:CATALOG_PAGE]]
+        finish(state, "reading", "Browsing the archive catalog", 3, results=first_page)
         return "Browsed the archive catalog.", None
 
     def act_catalog_next(self, db, state, target, title, body, folder, data):
         offset = state.get("catalog_offset", 0) + CATALOG_PAGE
         state["catalog_offset"] = offset
-        finish(state, "reading", "Browsing the next catalog page", 3, results=self.archive.browse()[offset:offset+CATALOG_PAGE])
+        finish(state, "reading", "Browsing the next catalog page", 3,
+               results=opened_catalog(state, self.archive)[offset:offset + CATALOG_PAGE])
         return "Browsed the next catalog page.", None
 
     def act_search(self, db, state, target, title, body, folder, data):
