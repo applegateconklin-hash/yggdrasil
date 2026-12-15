@@ -53,6 +53,7 @@ def offer(state, db, store, archive, habitat=None, presence=None):
         choices["rest"] = "Take a longer rest at the local resting place."
     if place == "home":
         resident = state["identity"]["id"]
+        choices["forecast"] = "Read the world weather and short forecast on the home terminal."
         choices["mail_send"] = ("Use the home terminal to send the owner an independent note, question, "
                                 "resource request, suggestion, invitation or shared artifact. Use body and mail_kind.")
         for row in db.execute("SELECT id,received FROM mail WHERE recipient=? ORDER BY received IS NULL DESC, id DESC LIMIT 6",
@@ -131,6 +132,7 @@ class Actions:
         self.archive = archive
         self.habitat = habitat
         self.presence = presence
+        self.sky = None
 
     def execute(self, db, state, data, decision, metrics):
         duplicate = db.execute("SELECT event_id FROM decisions WHERE id=?", (decision,)).fetchone()
@@ -347,6 +349,14 @@ class Actions:
     def act_reply(self, db, state, target, title, body, folder, data):
         _, memory = self.act_speak(db, state, target, title, body, folder, data)
         return "Replied to Rigr.", memory
+
+    def act_forecast(self, db, state, target, title, body, folder, data):
+        if self.sky is None:
+            raise Rejected("The weather screen is unavailable.")
+        report = self.sky.view(state)
+        finish(state, "weather", "Checking the terminal forecast", 3, weather=report)
+        return "Consulted the Shared Sky terminal.", ("discovery", f"Terminal conditions: {report['label']}. "
+                                                     f"Source: {report['source']} ({report['status']}).")
 
     def act_farewell(self, db, state, target, title, body, folder, data):
         return "Left a farewell in the conversation history.", ("conversation", f"I left a farewell: {body}")

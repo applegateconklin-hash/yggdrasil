@@ -1,3 +1,4 @@
+import {paintSky} from "/sky.js";
 import { drawAsset } from "/art.js";
 
 const WIDTH = 1156, HEIGHT = 800;
@@ -296,7 +297,7 @@ function terrainPainter(region, fetchChunk) {
     pending.delete(key);
   }
 
-  function scenery(ctx, bounds, zoom) {
+  function scenery(ctx, bounds, zoom, sky, tick) {
     const [x0, y0, x1, y1] = bounds;
     const items = [];
     for (let cy = Math.max(0, Math.floor((y0 - top - 90) / span));
@@ -311,7 +312,12 @@ function terrainPainter(region, fetchChunk) {
       }
     }
     items.sort((a, b) => a.y - b.y);
-    for (const item of items) paintCachedAsset(ctx, item.asset, item.x, item.y, item.variant, item.scale);
+    const breeze = Math.min(1.8, (sky?.conditions.wind_kmh ?? 0) / 24);
+    for (const item of items) {
+      const sway = item.radius && ["deciduous", "willow", "birch", "evergreen"].includes(item.asset)
+        ? Math.sin(tick * .8 + item.x + item.y) * breeze * 1.2 : 0;
+      paintCachedAsset(ctx, item.asset, item.x + sway, item.y, item.variant, item.scale);
+    }
   }
 
   function ground(ctx, bounds) {
@@ -471,7 +477,7 @@ export function worldRenderer(canvas, world, select, unfollow, fetchChunk) {
     ctx.setTransform(z, 0, 0, z, transform[1], transform[2]);
     paintTerrain.ground(ctx, bounds);
     ctx.drawImage(scenic, 0, 0);
-    paintTerrain.scenery(ctx, bounds, z);
+    paintTerrain.scenery(ctx, bounds, z, state?.sky, tick);
     if (state?.wildlife) wildlife(ctx, state.wildlife, tick, status.paused, bounds);
     for (const [key, item] of Object.entries(world.objects)) {
       const [x, y] = item.xy, chosen = selected === key;
@@ -492,6 +498,8 @@ export function worldRenderer(canvas, world, select, unfollow, fetchChunk) {
         false, icon, walking, -separation, Boolean(separation));
     }
     if (visitor) actor(ctx, visitor, state.visitor.name, true, "", false, separation);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    paintSky(ctx, WIDTH, HEIGHT, state?.sky, tick, status.paused || reduced.matches);
     requestAnimationFrame(draw);
   }
   requestAnimationFrame(draw);

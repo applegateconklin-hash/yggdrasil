@@ -28,7 +28,7 @@
       <div>
         <h1>Birch Crossing</h1>
       </div>
-      <div class="world-clock"><span>WORLD TIME</span><strong id="clock">Day 01 · 08:00</strong></div>
+      <div class="world-clock"><span>WORLD TIME</span><strong id="clock">Day 01 · 08:00</strong><span id="sky-state">Sky connecting</span></div>
     </div>
     <div class="layout">
       <section class="map-card" aria-label="Live world map">
@@ -54,6 +54,10 @@
         <div class="map-footer">
           <div class="legend"><span><i class="resident-dot"></i> Inhabitant</span><span><i class="visitor-dot"></i> Rigr</span></div>
           <span id="map-hint">Select a place or object to inspect</span>
+          <div class="audio-controls">
+            <button class="subtle" id="sky-audio" type="button" aria-pressed="false">Enable sound</button>
+            <label>Volume <input id="sky-volume" type="range" min="0" max="65" value="22"></label>
+          </div>
         </div>
       </section>
       <aside class="sidebar" aria-label="World activity and controls">

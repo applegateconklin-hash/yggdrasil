@@ -15,6 +15,10 @@
 
 - Fetched design revision `2a41eb56ecbf9b0612e369c2f1576d64fd5ae3c0` and incorporated [Conversation Amendment 001](../../design/watchtower/CONVERSATION-AMENDMENT-001.md) in the plan and M06 scope. M10 retains regression and physical qualification for those behaviors. M05 implementation continues in this worktree.
 
+## Private networking decision
+
+- The owner directed that private networking remain disabled for now and the remaining milestones continue. Treat actual Android access over the private network as unverified and rerun it only after separate authorization. Isolated HTTPS and touch-layout evidence remain available.
+
 ## Milestones
 
 | Step | State | Next proof or dependency |
@@ -27,8 +31,8 @@
 | M04 | Development perception and recall qualified | [Evidence](../../../evidence/v1/M04/README.md). Final live-model and Shared Sky checks remain. |
 | M05 | Development archive and roles qualified | [Evidence](../../../evidence/v1/M05/README.md). WATCHTOWER network and multiple-device roles follow in M06. |
 | M06 | Development qualified; physical gates pending | [Evidence](../../../evidence/v1/M06/README.md). Q1–Q4 and P1 have deterministic or browser evidence. Actual private network, physical Windows/Android and real-model observations are outstanding. |
-| M07 | In development | S1 weather modes, source, timing, audio and failure behavior |
-| M08 | Pending knowledge and ownership interfaces | K1 creation, books, projects and proposals |
+| M07 | Development weather qualified | [Evidence](../../../evidence/v1/M07/README.md). Actual private reference and listening tests remain release checks. |
+| M08 | In development | K1 creation, books, projects and proposals |
 | M09 | Pending M08 | A1 optional companion and actor isolation |
 | M10 | Pending integration | F1–F3, R1 and all [mandatory checks](ACCEPTANCE.md) on the candidate |
 

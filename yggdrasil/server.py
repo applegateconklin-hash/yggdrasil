@@ -23,6 +23,7 @@ from .inference import Ollama
 from .knowledge import LocalArchive
 from .migrations import CURRENT_VERSION, valid_world_id
 from .simulation import Simulation
+from .sky import SkySettings
 from .store import FileLease, Store
 from .terrain import CHUNK, SIZE
 from .watchtower import COOKIE, TOKEN, DeviceAccess, safe_origin
@@ -35,6 +36,7 @@ DESKTOP_PROTOCOL = 2
 LOG = logging.getLogger("yggdrasil")
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
+    "/sky.js": ("sky.js", "text/javascript; charset=utf-8"),
     "/watchtower.js": ("watchtower.js", "text/javascript; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
     "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),
@@ -474,6 +476,7 @@ def main():
     initialization.add_argument("--initialize-world", action="store_true",
                                 help="Permit an empty default deployment to create a world.")
     parser.add_argument("--world-id", help="Require an existing world with this stable deployment identity.")
+    parser.add_argument("--sky-config", type=Path, help="Private optional Shared Sky reference settings.")
     parser.add_argument("--watchtower-origin", help="Enable the restricted listener for this preapproved HTTPS origin.")
     parser.add_argument("--watchtower-port", type=int, default=8777, help="Private proxy target on 127.0.0.1.")
     parser.add_argument("--open", action=argparse.BooleanOptionalAction, default=False,
@@ -493,6 +496,8 @@ def main():
             safe_origin(args.watchtower_origin)
             if not 1 <= args.watchtower_port <= 65535 or args.watchtower_port in {args.port, args.ollama_port}:
                 parser.error("The private proxy target must use a different port.")
+        sky_file = args.sky_config or PROJECT / "data" / "sky.json"
+        sky_settings = SkySettings.from_file(sky_file) if args.sky_config or sky_file.is_file() else None
         with ExitStack() as runtime:
             server = runtime.enter_context(LocalServer(args.port, None, args.ollama_port))
             lock_dir = endpoint_lease_dir(PROJECT)
@@ -510,7 +515,7 @@ def main():
             )
             store = Store(args.data, create=create, expected_world=args.world_id)
             try:
-                sim = Simulation(store, Ollama(args.ollama_port), LocalArchive())
+                sim = Simulation(store, Ollama(args.ollama_port), LocalArchive(), sky_settings=sky_settings)
             except BaseException:
                 store.close()
                 raise

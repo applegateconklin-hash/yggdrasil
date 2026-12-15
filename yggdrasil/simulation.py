@@ -12,6 +12,7 @@ from .conversation import KEY, Presence, page as conversation_page, pending_turn
 from .ecology import Ecology, LIMITS, habitat_for, initial_wildlife
 from .inference import InferenceError, MalformedOutput, permitted_model
 from .perception import describe
+from .sky import Sky, config_update
 from .store import utc
 from .terrain import region_manifest, terrain_chunk
 from .world import OBJECTS, PLACES, PATHS, resident_position, visitor_place
@@ -42,7 +43,8 @@ RANGES = {"reply_grace": (10, 300), "interval": (2, 600), "timeout": (5, 300), "
 
 
 class Simulation:
-    def __init__(self, store, provider, archive, *, clock=time.monotonic):
+    def __init__(self, store, provider, archive, *, clock=time.monotonic, sky_settings=None,
+                 sky_factory=Sky):
         self.store, self.provider, self.archive = store, provider, archive
         self.clock = clock
         self.presence = Presence(clock)
@@ -64,6 +66,10 @@ class Simulation:
         with store.transaction() as db:
             state = store.state(db)
             self.load_ecology(db)
+            self.sky = sky_factory(self.region_seed, sky_settings,
+                                   store.path.resolve().parent / ".shared-sky" / (store.world_id + ".json"))
+            self.actions.sky = self.sky
+            self.sky.choose(state["config"].get("sky_mode", "independent"))
             state["visitor"]["active"] = False
             db.execute("UPDATE visits SET ended='connection_lost' WHERE ended IS NULL")
             prior = db.execute("SELECT id,witnessed,farewell_message FROM visits ORDER BY entered_event DESC LIMIT 1").fetchone()
@@ -107,7 +113,7 @@ class Simulation:
                     visitor = state["visitor"]
                     if visitor["active"]:
                         actors.append((visitor["x"], visitor["y"]))
-                    self.ecology.tick(state["tick"], actors)
+                    self.ecology.tick(state["tick"], actors, sky=self.sky.view(state))
                     self.ecology_update = now + (2 if state["config"].get("quiet") else .5)
                     if now - self.ecology_checkpoint >= 5:
                         with self.store.transaction() as db:
@@ -190,8 +196,14 @@ class Simulation:
             "SELECT id AS event_id, summary FROM events WHERE origin='inhabitant' OR "
             "kind='resident_arrived' OR (origin='visitor' AND kind='say') ORDER BY id DESC LIMIT 5")]
         scene = describe(state, self.habitat, self.ecology.animals)
+        sky = self.sky.view(state)
+        sky_observed = {key: sky[key] for key in ("civil", "daylight", "season", "label", "conditions", "status", "source")}
+        if state["activity"]["kind"] == "weather":
+            report = state["activity"].get("weather", sky)
+            content = {"title": "Terminal weather report", "status": report["status"], "source": report["source"],
+                       "conditions": report["conditions"], "forecast": report["forecast"][:3]}
         observation = {
-            "identity": profile, **scene, "visitor_nearby": close_to_resident(state),
+            "identity": profile, **scene, "visitor_nearby": close_to_resident(state), "sky_outside": sky_observed,
             "departure": departure,
             "messages": [{**item, "body": item["body"][:350],
                           "basis": "communicated" if item["speaker"] == "visitor" else "authored"}
@@ -335,6 +347,7 @@ class Simulation:
         with self.condition, self.store.lock:
             db = self.store.db
             state = self.world(db)
+            state["sky"] = self.sky.view(state)
             state["visitor"] = state["visitor"].copy()
             if self.presence.visit and not self.presence.alive():
                 state["visitor"]["active"] = False
@@ -366,6 +379,7 @@ class Simulation:
                     "writing": "Writing", "reading": "Reading", "creating": "Creating",
                     "reflecting": "Reflecting", "researching": "Researching", "resting": "Resting",
                     "moving": "Walking", "exploring": "Exploring", "conversing": "In conversation",
+                "weather": "Checking the weather",
                 }.get(kind, "Taking a quiet moment")
                 if state["identity"]:
                     state["identity"] = {"name": state["identity"]["name"]}
@@ -377,6 +391,9 @@ class Simulation:
             if mode != "admin":
                 state.pop("config", None)
                 state["status"]["error"] = None
+            if mode == "admin":
+                state["sky_reference_configured"] = self.sky.settings is not None
+                state["sky_manual"] = state["config"].get("sky_manual", {})
             state["wildlife"] = json.loads(json.dumps(self.ecology.animals))
             state["ecology"] = {"populations": self.populations.copy(), "transitions": self.ecology.transitions,
                                 "worker_alive": self.environment.is_alive(),
@@ -671,6 +688,9 @@ class Simulation:
                     self.phase, self.error = "ready", None
                     self.failures = 0
                     self.next_due = self.clock()
+                elif command == "sky":
+                    state["config"] = config_update(state["config"], state["tick"], data, self.sky.settings is not None)
+                    self.sky.choose(state["config"]["sky_mode"])
                 elif command == "ecology":
                     self.configure_ecology(data, state["tick"])
                     self.save_ecology(db)
@@ -683,6 +703,8 @@ class Simulation:
                     self.paused = state["config"]["paused"] = True
                     state["visitor"]["active"] = False
                     self.presence.clear()
+                    self.sky.seed = self.region_seed
+                    self.sky.choose(state["config"].get("sky_mode", "independent"))
                     db.execute("UPDATE visits SET ended='connection_lost' WHERE ended IS NULL")
                     self.step_pending = False
                 elif command not in {"backup", "shutdown"}:
@@ -714,6 +736,7 @@ class Simulation:
             self.stopping = True
             self.condition.notify_all()
         self.provider.cancel()
+        self.sky.close()
         self.worker.join(timeout=8)
         self.environment.join(timeout=5)
         with self.condition, self.store.transaction() as db:

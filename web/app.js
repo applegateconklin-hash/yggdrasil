@@ -1,13 +1,14 @@
 import {worldRenderer} from "/world.js";
 import {createConversation} from "/conversation.js";
 import {createMail} from "/mail.js";
+import {createAmbientAudio} from "/sky.js";
 import {createWatchtowerDialog} from "/watchtower.js";
 
 const $ = id => document.getElementById(id);
 const icons = {moving: "›", reading: "▤", researching: "⌕", writing: "✎", resting: "☾",
   conversing: "❞", creating: "✦", reflecting: "◇", idle: "·", exploring: "◉"};
 const modes = {
-  observer: [["resident", "Identity"], ["archive", "Personal Archive"], ["events", "Events"], ["creations", "Creations"], ["object", "Inspect"]],
+  observer: [["resident", "Identity"], ["archive", "Personal Archive"], ["sky", "Sky"], ["events", "Events"], ["creations", "Creations"], ["object", "Inspect"]],
   visitor: [["talk", "Conversation"], ["object", "Interact"], ["creations", "Shared"]],
   mail: [["mail", "Correspondence"]],
   admin: [["admin", "Controls"], ["events", "History"], ["creations", "Creations"]],
@@ -22,6 +23,8 @@ let stopped = false;
 let sessionToken, openingSession, viewRevision = 0, changingMode = false;
 let client, refreshingClient;
 const pairing = createWatchtowerDialog(message => toast(message));
+const skyAudio = createAmbientAudio({control: $("sky-audio"), slider: $("sky-volume"), report: message => toast(message)});
+setInterval(() => { if (world && simulation) skyAudio(simulation, world, mode); }, 270);
 let deviceState, deviceCode;
 let archiveOptions = {section: "writings", q: "", category: "", from: "", to: ""};
 let archiveResults, archiveSerial = 0;
@@ -98,7 +101,7 @@ async function syncClient() {
       selection = undefined;
       if ($("reader").open) $("reader").close();
       for (const id of ["reading-body", "reading-title", "reading-source", "reading-type", "resident-name",
-        "location", "activity", "phase", "monogram", "diagnostic", "mail-unread"]) $(id).textContent = "";
+        "location", "activity", "phase", "monogram", "diagnostic", "mail-unread", "clock", "sky-state"]) $(id).textContent = "";
       talk.reset();
       mail.reset();
       $("dpad").hidden = true;
@@ -250,10 +253,13 @@ function paintPresence() {
     alert ? "!" : (icons[activity.kind] ?? "◇");
   $("diagnostic").hidden = !status.error;
   $("diagnostic").textContent = status.error ?? "";
-  const minutes = 480 + Math.floor(tick / 3);
-  const pad = number => String(number).padStart(2, "0");
-  $("clock").textContent = "Day " + pad(1 + Math.floor(minutes / 1440)) + " · " +
-    pad(Math.floor(minutes / 60) % 24) + ":" + pad(minutes % 60);
+  const sky = simulation.sky;
+  if (sky) {
+    const days = 1 + Math.floor((sky.clock_epoch - Date.UTC(2000, 2, 20) / 1000) / 86400);
+    const date = sky.mode === "shared" ? sky.civil.slice(0, 10) : "Day " + String(days).padStart(2, "0");
+    $("clock").textContent = date + " · " + sky.civil.slice(11, 16);
+    $("sky-state").textContent = [sky.label, sky.status].filter(Boolean).join(" · ");
+  }
   $("mail-unread").textContent = simulation.mail_unread > 99 ? "99+" : String(simulation.mail_unread ?? "");
   $("mail-unread").hidden = !simulation.mail_unread;
   $("dpad").hidden = mode !== "visitor" || !simulation.controls_visit;
@@ -267,6 +273,7 @@ function paintPanel() {
   const relevant = {
     resident: () => [identity, simulation.relationship, events.filter(e => e.origin === "inhabitant").slice(0, 3)],
     events: () => [events, archivedEvents],
+    sky: () => [simulation.sky?.status, simulation.sky?.label, simulation.sky?.conditions, simulation.sky?.forecast],
     archive: () => [archiveResults, archiveOptions],
     creations: () => [creations, olderCreations, moreCreations],
     mail: () => [identity?.name, simulation.mail_unread],
@@ -279,7 +286,7 @@ function paintPanel() {
   signature = next;
   ({
     resident: showResident, archive: showArchive, events: showEvents, creations: showCreations, talk: showTalk,
-    object: showObject, admin: showAdmin, mail: showMail,
+    object: showObject, admin: showAdmin, mail: showMail, sky: showSky,
   })[tab]();
 }
 function showResident() {
@@ -370,6 +377,32 @@ function showArchive() {
   if (archiveResults?.next) children.push(button("Older matches", () => loadArchive(archiveResults.next)));
   if (records.length) children.push(button("Newest matches", () => loadArchive()));
   render(...children);
+}
+
+function showSky() {
+  const sky = simulation.sky;
+  if (!sky) { render(title("Sky"), muted("Weather is unavailable.")); return; }
+  const values = sky.conditions;
+  const read = (key, label) => values[key] == null ? null : node("li", label + " " + values[key] + sky.units[key]);
+  const data = [read("temperature_c", "Temperature"), read("cloud_pct", "Cloud cover"),
+    read("wind_kmh", "Wind"), read("visibility_m", "Visibility"), read("rain_mm", "Rain"), read("snow_cm", "Snow")]
+    .filter(Boolean);
+  const sunrise = sky.sunrise?.slice(11, 16) ?? "—", sunset = sky.sunset?.slice(11, 16) ?? "—";
+  const sections = [title(sky.label), muted(sky.source + " · " + sky.status), append(node("ul", undefined, "sky-readings"), ...data),
+    muted([sky.season, "Moon " + sky.moon.name, "Sunrise " + sunrise, "Sunset " + sunset].join(" · "))];
+  if (sky.sample) sections.push(muted("Sample " + new Date(sky.sample).toLocaleString()));
+  if (sky.retrieved) sections.push(muted("Retrieved " + new Date(sky.retrieved).toLocaleString()));
+  if (sky.forecast.length) sections.push(title("Next hours"), list(sky.forecast.slice(0, 8), hour =>
+    node("li", [hour.civil.slice(11, 16), hour.temperature_c == null ? "—" : hour.temperature_c + "°C",
+      hour.rain_mm == null ? "Unknown precipitation" : hour.rain_mm + " mm rain"].join(" · ")), ""));
+  if (sky.mode === "shared" && sky.source === "Open-Meteo weather model") {
+    const attribution = node("a", "Weather data by Open-Meteo");
+    attribution.href = "https://open-meteo.com/";
+    attribution.rel = "noopener noreferrer";
+    attribution.target = "_blank";
+    sections.push(attribution);
+  }
+  render(...sections);
 }
 
 function eventList(events) {
@@ -563,6 +596,64 @@ function deviceControls() {
   return block;
 }
 
+function skyControls() {
+  const previous = document.getElementById("sky-settings");
+  const control = node("section");
+  const form = node("form", undefined, "fields");
+  form.id = "sky-settings";
+  const sky = simulation.sky;
+  const chooser = node("select");
+  chooser.name = "mode";
+  for (const [key, label] of [["independent", "Independent weather"], ["manual", "Manual experiment"],
+    ["shared", "Shared Sky"]]) {
+    const option = node("option", label);
+    option.value = key;
+    option.disabled = key === "shared" && !simulation.sky_reference_configured;
+    chooser.append(option);
+  }
+  chooser.value = sky.mode;
+  const speed = field("Simulation speed", "speed", simulation.config.sky_speed ?? 1);
+  speed.lastChild.min = 1; speed.lastChild.max = 120;
+  const presets = simulation.sky_manual;
+  const inputs = [
+    ["Temperature °C", "temperature_c", 14, -100, 70], ["Rain mm", "rain_mm", 0, 0, 1000],
+    ["Snow cm", "snow_cm", 0, 0, 300], ["Cloud cover %", "cloud_pct", 20, 0, 100],
+    ["Wind km/h", "wind_kmh", 8, 0, 500], ["Wind heading °", "wind_degrees", 0, 0, 360],
+    ["Visibility m", "visibility_m", 30000, 0, 200000],
+  ].map(([label, name, fallback, min, max]) => {
+    const wrapper = field(label, name, presets[name] ?? fallback);
+    wrapper.lastChild.min = min;
+    wrapper.lastChild.max = max;
+    wrapper.lastChild.step = "any";
+    return wrapper;
+  });
+  const manual = append(node("div", undefined, "grid-fields"), ...inputs);
+  const update = () => { manual.hidden = chooser.value !== "manual"; speed.hidden = chooser.value === "shared"; };
+  chooser.addEventListener("change", update);
+  const apply = node("button", "Apply sky settings");
+  apply.type = "submit";
+  form.append(append(node("label", "Weather mode"), chooser), speed, manual, apply);
+  if (previous?.dataset.modified) {
+    for (const [name, value] of new FormData(previous)) if (form.elements[name]) form.elements[name].value = value;
+    form.dataset.modified = "yes";
+  }
+  update();
+  form.addEventListener("input", () => { form.dataset.modified = "yes"; });
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(form));
+    const manualValues = Object.fromEntries(inputs.map(wrapper => [wrapper.lastChild.name, Number(data[wrapper.lastChild.name])]));
+    manualValues.code = manualValues.snow_cm > 0 ? 71 : manualValues.rain_mm > 0 ? 61 : manualValues.visibility_m < 1000 ?
+      45 : manualValues.cloud_pct > 85 ? 3 : manualValues.cloud_pct > 25 ? 2 : 0;
+    delete form.dataset.modified;
+    run(async () => { await post("admin/sky", {mode: data.mode, speed: Number(data.speed), manual: manualValues});
+      toast("Sky settings saved."); }, apply);
+  });
+  control.append(title("Shared Sky"), muted(simulation.sky_reference_configured ? "Private weather reference available."
+    : "Shared Sky needs a private weather reference. Independent and manual weather work offline."), form);
+  return control;
+}
+
 function showAdmin() {
   const {config, status, backups} = simulation;
   const controls = group(
@@ -627,6 +718,7 @@ function showAdmin() {
         toast(quiet ? "Quiet mode enabled." : "Normal activity restored.");
       }), wildlifeForm);
   }
+  children.push(skyControls());
   children.push(deviceControls());
   if (backups.length) {
     const selector = node("select");

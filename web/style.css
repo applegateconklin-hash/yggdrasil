@@ -183,3 +183,8 @@ dialog h2 { font: 1.9rem Georgia, serif; }
 .mail-panel .letter { border-top: 1px solid var(--line); padding: .75rem 0; }
 .mail-panel .letter h4 { margin: 0; }
 .mail-body { white-space: pre-wrap; }
+
+.audio-controls { display: flex; gap: .65rem; flex-wrap: wrap; align-items: center; }
+.audio-controls label { display: flex; gap: .4rem; align-items: center; }
+.audio-controls input { width: 4.5rem; margin: 0; }
+.sky-readings { display: grid; gap: .22rem; padding-inline-start: 1.25rem; }
