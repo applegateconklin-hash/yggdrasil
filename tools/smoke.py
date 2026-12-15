@@ -8,6 +8,7 @@ import sqlite3
 import subprocess
 import sys
 import time
+from contextlib import closing
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import Request, urlopen
@@ -25,7 +26,7 @@ def request(port, path, body=None):
 
 def command(args):
     try:
-        process = subprocess.run(args, capture_output=True, text=True, check=True, timeout=8,
+        process = subprocess.run(args, cwd=ROOT, capture_output=True, text=True, check=True, timeout=8,
                                  creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         return process.stdout.strip()
     except (OSError, subprocess.SubprocessError) as exc:
@@ -66,6 +67,8 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
+    revision = command(["git", "rev-parse", "HEAD"])
+    dirty = bool(command(["git", "status", "--porcelain"]))
     world = (args.output / "world.sqlite3").resolve()
     with (args.output / "server.log").open("w", encoding="utf-8") as server_log, (
             args.output / "samples.jsonl").open("w", encoding="utf-8") as samples:
@@ -92,7 +95,7 @@ def main():
             runtime = time.monotonic() - start
         finally:
             stop_server(args.port, process)
-    with sqlite3.connect(world) as db:
+    with closing(sqlite3.connect(world)) as db:
         db.row_factory = sqlite3.Row
         events = [dict(row) | {"details": json.loads(row["details"])}
                   for row in db.execute("SELECT * FROM events ORDER BY id")]
@@ -101,7 +104,7 @@ def main():
     counts = collections.Counter(event["kind"] for event in events if event["origin"] == "inhabitant")
     failures = collections.Counter(event["kind"] for event in events
                                    if event["kind"] in ("rejected", "malformed", "inference_error", "internal_error"))
-    summary = {"source_commit_at_run_end": command(["git", "rev-parse", "HEAD"]), "runtime_seconds": round(runtime, 2),
+    summary = {"source_commit": revision, "working_tree_dirty_at_start": dirty, "runtime_seconds": round(runtime, 2),
                "host": os.name, "model": initial["config"]["model"], "name": (state["identity"] or {}).get("name"),
                "decision_counts": dict(counts), "completed_decisions": sum(counts.values()),
                "failure_counts": dict(failures), "world_ended_at": state["place"], "integrity": integrity,

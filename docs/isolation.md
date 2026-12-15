@@ -1,0 +1,15 @@
+# Local isolation
+
+The inhabitant acts through an allowlist. It proposes one JSON action and the simulation checks the choice, target, current location, visitor presence, required fields, types and length limits before execution. Resource IDs are looked up within application records. Model-authored strings are stored as text in SQLite and displayed as text nodes in the browser.
+
+The browser server binds to 127.0.0.1 and validates the HTTP Host. Mutations require the application origin and JSON. A restrictive Content Security Policy blocks framing, foreign scripts and resource fetches through this UI. The operating modes are owner views on one local application. This release relies on local OS account trust for people and processes with loopback access. Every same-origin local owner has administrator access.
+
+The Ollama client connects directly to 127.0.0.1, refuses unregistered and cloud-tagged model names and checks for local manifest data before sending observations. YGGDRASIL does not use HTTP proxies or follow redirects and offers no model downloads or inference fallback. The backend holds an endpoint lease within this checkout to prevent two Genesis instances from generating concurrently against the same port. Other applications can still use the running Ollama service independently.
+
+No resident capability reaches the OS shell, host paths, command execution, network, credentials, accounts or application configuration. The owner-facing launch and qualification scripts are outside the resident action interface. The application accesses only its known page assets and the owner’s chosen database and snapshot paths. Application data, including journals and messages, remains readable to the OS account that owns those files.
+
+Only the final decision payload is parsed, with server-side validation and transaction rollback on rejection. Separate model reasoning returned by Ollama is discarded. Decision events contain the observable action, relevant references and numeric inference metrics. Journals are authored text. This experimental simulation does not establish subjective experience.
+
+## Release limits
+
+One resident and one fixed owner identity are supported. Atlas layout and terminal tools are local, and crafted objects are persistent records rather than movable physics bodies. Memory ranking uses a bounded recent window. The interface offers no filtering or browsing of the full internal memory record. Backups live alongside the local world unless manually copied. Behavior varies with model and context. Qualifying a bounded run provides release evidence within that run’s observed conditions.

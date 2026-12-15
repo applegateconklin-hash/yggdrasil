@@ -61,10 +61,6 @@ def route(start, finish):
     return route(start, "crossroads")[:-1] + route("crossroads", finish)
 
 
-def nearby_places(place):
-    return [end for end, _, _ in PATHS] if place == "crossroads" else ["crossroads"]
-
-
 def visitor_place(x, y):
     for name, place in PLACES.items():
         left, top, right, bottom = place["bounds"]

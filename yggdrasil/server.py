@@ -157,7 +157,8 @@ def main():
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--ollama-port", type=int, default=11434)
     parser.add_argument("--data", type=Path, default=PROJECT / "data" / "world.sqlite3")
-    parser.add_argument("--open", action="store_true", help="Open the world in the default browser.")
+    parser.add_argument("--open", action=argparse.BooleanOptionalAction, default=False,
+                        help="Open the world in the default browser.")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     sim = None

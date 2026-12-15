@@ -6,7 +6,7 @@ import threading
 import time
 import uuid
 
-from .actions import Actions, Rejected, close_to_resident, offer, schema, text
+from .actions import Actions, Rejected, close_to_resident, finish, offer, schema, text
 from .inference import InferenceError, MalformedOutput, permitted_model
 from .world import OBJECTS, PLACES, PATHS, visitor_place, walkable
 
@@ -22,6 +22,7 @@ A pending greeting or question is an opportunity to respond, while you keep your
 Your choices do not require the visitor to be here. If someone is nearby you may start a conversation.
 For fresh awakening, choose your own name and write a brief first-person description of yourself as you are now.
 For writing or replies, use the offered action to author the complete text directly. Keep answers concise.
+When you choose to follow through on an idea or a spoken commitment, use the corresponding world action.
 Use shared=true when you choose to make a document accessible to visitors.
 For profile or remember use an event_id from observed events or memory; distinguish interpretations from facts."""
 
@@ -68,6 +69,16 @@ class Simulation:
     def reanchor(self, value):
         self.anchor_tick, self.anchor_time = value, self.clock()
 
+    def finish_movement(self, db, state):
+        activity = state["activity"]
+        if activity["kind"] == "moving" and state["tick"] >= activity["until"]:
+            place = state["place"]
+            arrival = f"Arrived at {PLACES[place]['name']}."
+            finish(state, "arrived", arrival)
+            event = self.store.event(db, state, "world", "resident_arrived", arrival, place=place)
+            self.store.remember(db, event, "experience", arrival)
+            self.store.save(db, state)
+
     def observation(self, db, state, choices):
         identity = state["identity"]
         messages = [dict(row) for row in db.execute(
@@ -90,7 +101,7 @@ class Simulation:
             for key in ("interest", "preference", "goal", "project", "relationship"):
                 profile[key] = [{**item, "body": item["body"][:140]} for item in identity[key][:2]]
         events = [dict(row) for row in db.execute(
-            "SELECT id AS event_id, summary FROM events WHERE origin IN ('inhabitant','visitor') "
+            "SELECT id AS event_id, summary FROM events WHERE origin IN ('inhabitant','visitor','world') "
             "ORDER BY id DESC LIMIT 5")]
         return json.dumps({
             "identity": profile, "location": PLACES[state["place"]]["name"],
@@ -116,10 +127,11 @@ class Simulation:
                     waiting = self.next_due - self.clock()
                     manual = self.step_pending
                     ready = manual or (not self.paused and max(remaining, waiting) <= 0)
+                    if manual and remaining > 0:
+                        self.reanchor(state["activity"]["until"])
+                        state["tick"] = self.tick()
+                    self.finish_movement(db, state)
                     if ready:
-                        if manual and remaining > 0:
-                            self.reanchor(state["activity"]["until"])
-                            state["tick"] = self.tick()
                         self.step_pending = False
                         choices = offer(state, db, self.store, self.archive)
                         observation = self.observation(db, state, choices)

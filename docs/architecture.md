@@ -1,0 +1,53 @@
+# Architecture and persistence
+
+## Runtime
+
+The standard-library Python backend runs a decision worker independently of the HTTP server. The browser uses same-origin JSON snapshots at approximately 900 ms intervals as its live synchronization transport. It interpolates resident movement along the accepted route and issues validated visitor direction requests. Polling keeps the initial Windows launch dependency-free. A later renderer can use the same world geometry, object IDs, authoritative state and validated command interface.
+
+| Responsibility | Implementation |
+| --- | --- |
+| World geometry and entities | `world.py` defines places, routes, walkable geometry and stable object IDs |
+| Simulation and cognition | `simulation.py` maintains the clock, observations, scheduling and owner interventions |
+| Local inference | `inference.py` requests a structured action from Ollama and discards any separate thinking field |
+| Action validation and execution | `actions.py` builds currently available choices and revalidates each proposal before applying it |
+| Persistence | `store.py` owns transactions, identity, memories, event history, creations, recovery and snapshots |
+| Knowledge | `knowledge.py` implements `KnowledgeProvider` and the local archive |
+| Human and administrative interfaces | `server.py` serves the loopback JSON API and static browser assets |
+| Presentation | `web/` renders the state in a top-down Canvas map with HTML controls and reading views |
+
+A decision observes one point-in-time scene. It receives available action forms, recent relevant activity, the current readable work when applicable, the latest conversation and current profile entries. Memory retrieval ranks a window of 128 candidates by lexical overlap with the current context and retains four recent plus up to four older candidates. These bounds apply to prompts while SQLite retains the records. Events, sourced experiences and interpretations are distinguishable. A profile update records the referenced event and the event that made the change.
+
+Each cycle proposes one JSON action, validates it against current state, and writes the accepted outcome in one transaction. Inference runs outside that transaction, so viewing and visitor movement remain available while the model is busy. Pausing or changing configuration invalidates any response from the prior operating state. Invalid shapes and rejected actions receive only the configured number of retries. Connection failures enter a backoff of up to three minutes. Idle and rest extend the next eligible decision time. A pending conversation is offered alongside other available activities.
+
+The main runtime uses Ollama’s structured chat and local model inventory. [Ollama chat API](https://docs.ollama.com/api/chat) and [structured outputs](https://docs.ollama.com/capabilities/structured-outputs).
+
+## Local JSON contract
+
+| Endpoint | Purpose |
+| --- | --- |
+| GET /api/world | Static geometry, locations, objects and reading catalog |
+| GET /api/state | Live clock, actors, current activity, configuration and recent records |
+| GET /api/events?before=ID | Page of events with their origin and structured details |
+| GET /api/creations and /api/creations/ID | Creation list and individual records. Supports a visitor-access view |
+| GET /api/models | Loopback Ollama status and local model inventory |
+| POST /api/visitor/enter, leave, move, say, object | Owner-controlled visitor operations |
+| POST /api/admin/pause, resume, step, configure, backup, restore, shutdown | Owner administrative operations |
+
+The map coordinate space is 1156 × 800. A move activity has start and end world ticks and a path of coordinates. A completed route emits a world arrival event. A paused world holds the simulation clock. Single-step advances an unfinished activity to its end before requesting one new decision. Visitor movement remains available while paused.
+
+## Database
+
+The default database is `data/world.sqlite3`. SQLite runs in WAL mode with full synchronous commits and foreign keys on. Schema version 1 is registered through `PRAGMA user_version`. Startup creates only a new database. A database with an unknown schema or failed integrity check stops startup and is left in place.
+
+| Record | Data |
+| --- | --- |
+| `world` | World tick, settings, current activity, resident position, profile, visitor and relationship state |
+| `events` | Ordered outcomes, timestamps, actor origin, summaries and structured details |
+| `memories` | Observed experiences, discoveries, conversations and authored interpretations linked to events |
+| `artifacts` | Documents, journals and described objects with stable IDs, ownership by the single resident, folder and sharing state |
+| `messages` | Both speakers’ messages, pending state and reply linkage |
+| `decisions` | Unique IDs for successfully committed model decisions |
+
+The backend checkpoints the clock during operation and persists every committed action or intervention. On restart the visitor begins outside the world. Identity, position, unfinished activity and pending messages are recovered from SQLite. Time starts from the saved tick with no catch-up. An abrupt exit can lose up to the last unsaved clock checkpoint and any uncommitted decision. A graceful shutdown closes generation, persists the current world and releases the database and endpoint leases.
+
+Snapshot files are created under the database’s `backups` directory using the SQLite backup API. After integrity checks they become visible in the Administrator panel. Restoring replaces the world transactionally from the chosen snapshot and leaves it paused. The current world is separately snapshotted first, so restoring remains reversible. Copy named snapshot files for external backups. If copying the working database manually, stop the backend first.

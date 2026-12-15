@@ -158,7 +158,7 @@ function paintPanel() {
     resident: () => [identity, simulation.relationship, events.filter(e => e.origin === "inhabitant").slice(0, 3)],
     events: () => [events, archivedEvents],
     creations: () => [creations, olderCreations, moreCreations],
-    talk: () => [messages, visitor.active, close, identity?.name, status.paused],
+    talk: () => [messages, visitor.active, findVisitorPlace(visitor), close, identity?.name, status.paused],
     object: () => [selection, objectResult, findVisitorPlace(visitor)],
     admin: () => [config, status.paused, status.busy, status.step_pending, status.error, backups, inventory],
   }[tab]();

@@ -3,7 +3,7 @@
 import math
 from dataclasses import dataclass
 
-from .world import OBJECTS, PLACES, nearby_places, route
+from .world import OBJECTS, PLACES, route
 
 
 class Rejected(ValueError):
@@ -38,7 +38,8 @@ def offer(state, db, store, archive):
     if state["identity"] is None:
         return {"awaken": "Choose your own name (title) and describe yourself as you are now (body)."}
     place = state["place"]
-    choices = {f"move:{key}": f"Walk to {PLACES[key]['name']}." for key in nearby_places(place)}
+    choices = {f"move:{key}": f"Walk to {destination['name']}. {destination['description']}"
+               for key, destination in PLACES.items() if key != place}
     choices.update({
         "idle": "Wait and do nothing for a little while.",
         "reflect": "Write a private journal entry (title, body).",
@@ -51,7 +52,8 @@ def offer(state, db, store, archive):
         pending = db.execute("SELECT id FROM messages WHERE pending=1 ORDER BY id LIMIT 1").fetchone()
         if pending:
             choices[f"reply:{pending['id']}"] = "Reply to the waiting visitor message (body)."
-        choices["speak"] = "Start a conversation with nearby Rigr (body)."
+        else:
+            choices["speak"] = "Start a conversation with nearby Rigr (body)."
     if place in {"home", "garden"}:
         choices["rest"] = "Take a longer rest at the bed or bench."
     if place in {"home", "library"}:
@@ -140,7 +142,7 @@ class Actions:
         if "evidence" in required:
             if type(evidence) is not int or not 0 < evidence < 2**63:
                 raise Rejected("Evidence must identify an observed event.")
-            observed = db.execute("SELECT kind FROM events WHERE id=? AND origin IN ('inhabitant','visitor')",
+            observed = db.execute("SELECT kind FROM events WHERE id=? AND origin IN ('inhabitant','visitor','world')",
                                   (evidence,)).fetchone()
             if not observed:
                 raise Rejected("Evidence must identify an observed event.")
