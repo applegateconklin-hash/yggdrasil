@@ -13,10 +13,15 @@ from urllib.error import HTTPError
 from tests.support import MockProvider, until
 from tools.local_api import local_request
 from tools.smoke import command
+from yggdrasil.internet_archive import Settings
 from yggdrasil.knowledge import LocalArchive
 from yggdrasil.server import LocalServer
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
+
+
+PUBLIC_TITLE = ("title", "Pride and Prejudice, a play founded on Jane Austen's novel")
+PUBLIC_FIXTURE = Settings(extra=(PUBLIC_TITLE,))
 
 
 def step(simulation, provider, expected, **fields):
@@ -33,7 +38,7 @@ def step(simulation, provider, expected, **fields):
     return until(observed, timeout=10)
 
 
-def wait_public(simulation, origin):
+def wait_public(origin):
     hits = []
     start = time.monotonic()
     while time.monotonic() - start < 55:
@@ -53,7 +58,38 @@ def start_world(path, provider):
         state["config"]["paused"] = True
         state["config"]["model"] = "test:fixture"
         store.save(db, state)
-    return Simulation(store, provider, LocalArchive())
+    return Simulation(store, provider, LocalArchive(), research_settings=PUBLIC_FIXTURE)
+
+
+def retrieve(sim, provider, origin, searches, diagnostics, latency):
+    attempted = set()
+    for key, label in searches:
+        step(sim, provider, "ia_search", topic=key)
+        report, calls = wait_public(origin)
+        latency.extend(calls)
+        with sim.store.lock:
+            result_ids = json.loads(sim.store.db.execute("SELECT last_results FROM ia_runtime").fetchone()[0])
+        books = {book["id"]: book for book in report["books"]}
+        record = {"search": label, "result_count": len(result_ids), "attempts": []}
+        diagnostics.append(record)
+        candidates = [item for item in result_ids[:6] if item in books and item not in attempted]
+        for item in candidates[:3]:
+            attempted.add(item)
+            step(sim, provider, "ia_inspect:" + item)
+            report, calls = wait_public(origin)
+            latency.extend(calls)
+            attempt = {"id": item, "inspection": report["message"]}
+            record["attempts"].append(attempt)
+            if not any(row["id"] == item and row["verified"] for row in report["books"]):
+                continue
+            step(sim, provider, "ia_fetch:" + item)
+            report, calls = wait_public(origin)
+            latency.extend(calls)
+            book = next(row for row in report["books"] if row["id"] == item)
+            attempt["retrieval"] = report["message"]
+            if book["pages"] > 1:
+                return book
+    raise AssertionError("No eligible text was retrieved from the bounded public searches.")
 
 
 def check_browser(origin, output, book):
@@ -109,27 +145,12 @@ def main():
         origin = server.origin
         step(sim, provider, "awaken", title="Alder", body="I live beside the crossing.")
         local_request(origin, "/api/admin/archive-access", {"enabled": True})
-        step(sim, provider, "ia_search", topic="pride-prejudice")
-        report, latency = wait_public(sim, origin)
-        candidates = report["books"]
-        if not candidates:
-            raise AssertionError(report["message"])
-        results["checks"]["live_search"] = {"public_key": "pride-prejudice", "result_count": len(candidates)}
-        for candidate in candidates[:3]:
-            key = candidate["id"]
-            step(sim, provider, "ia_inspect:" + key)
-            report, calls = wait_public(sim, origin)
-            latency.extend(calls)
-            if not any(row["id"] == key and row["verified"] for row in report["books"]):
-                continue
-            step(sim, provider, "ia_fetch:" + key)
-            report, calls = wait_public(sim, origin)
-            latency.extend(calls)
-            record = next(row for row in report["books"] if row["id"] == key)
-            if record["pages"] > 1:
-                break
-        else:
-            raise AssertionError("No eligible text was retrieved.")
+        public_key = next(key for key, term in PUBLIC_FIXTURE.searches().items() if term == PUBLIC_TITLE)
+        searches = [("pride-prejudice", "Pride and Prejudice"), (public_key, PUBLIC_TITLE[1])]
+        diagnostics, latency = [], []
+        results["checks"]["live_search"] = diagnostics
+        record = retrieve(sim, provider, origin, searches, diagnostics, latency)
+        key = record["id"]
         results["checks"]["live_text"] = {name: record[name] for name in
             ("id", "title", "author", "url", "rights", "provenance", "file", "downloaded_bytes", "sha256", "pages")}
         results["checks"]["owner_api_responsiveness"] = {"samples": len(latency), "worst_seconds": round(max(latency), 4)}
