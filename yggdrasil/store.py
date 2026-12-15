@@ -1,12 +1,13 @@
 """Versioned SQLite storage and explicit world snapshots."""
 
+import csv
 import json
 import os
 import re
 import sqlite3
 import threading
 import uuid
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -152,6 +153,20 @@ class Store:
         rows = db.execute("SELECT * FROM events WHERE (? IS NULL OR id < ?) ORDER BY id DESC LIMIT ?",
                           (before, before, limit))
         return [dict(row) | {"details": json.loads(row["details"])} for row in rows]
+
+    def write_action_log(self, output):
+        writer = csv.writer(output)
+        writer.writerow(("id", "utc", "tick", "origin", "kind", "summary", "details"))
+        # A separate WAL reader sees one consistent history without locking
+        # the simulation's connection during a potentially large export.
+        with closing(sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
+            rows = db.execute("SELECT id, utc, tick, origin, kind, summary, details "
+                              "FROM events WHERE origin = 'inhabitant' ORDER BY id")
+            for row in rows:
+                writer.writerow("'" + value if isinstance(value, str)
+                                and (value.startswith(("\t", "\r", "\n"))
+                                     or value.lstrip().startswith(("=", "+", "-", "@", "＝", "＋", "－", "＠")))
+                                else value for value in row)
 
     def remember(self, db, event, kind, content, *, actor=None):
         memory_id = db.execute("INSERT INTO memories(event_id, kind, content) VALUES(?,?,?)",

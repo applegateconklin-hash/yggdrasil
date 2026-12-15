@@ -134,7 +134,7 @@ async function syncClient() {
   }
 }
 
-async function api(path, data, retry = true) {
+async function api(path, data, retry = true, download = false) {
   const remote = client?.transport === "private";
   if (remote && !client.paired) throw new Error("Pair this device on the Windows host.");
   if (!remote && !sessionToken) {
@@ -150,16 +150,16 @@ async function api(path, data, retry = true) {
     options.body = JSON.stringify(data);
   }
   const response = await fetch("/api/" + path, options);
-  const result = await response.json();
+  const result = response.ok && download ? await response.blob() : await response.json();
   if (revision !== viewRevision) throw new Error("The viewing mode changed.");
   if (remote && (response.status === 401 || (response.status === 403 && data !== undefined)) && retry) {
     refreshingClient ??= syncClient().finally(() => { refreshingClient = undefined; });
     await refreshingClient;
-    if (response.status === 401 && client.paired && revision === viewRevision) return api(path, data, false);
+    if (response.status === 401 && client.paired && revision === viewRevision) return api(path, data, false, download);
   }
   if (!remote && response.status === 401 && retry && !changingMode && token === sessionToken) {
     sessionToken = undefined;
-    return api(path, data, false);
+    return api(path, data, false, download);
   }
   if (!response.ok) throw new Error(result.error ?? "Local request failed.");
   return result;
@@ -440,10 +440,23 @@ function eventList(events) {
       new Date(event.utc).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}),
     event.origin === "admin" ? "admin" : "")), "No events recorded.");
 }
+async function exportActionLog() {
+  const csv = await api("events/export", undefined, true, true);
+  const url = URL.createObjectURL(csv);
+  const link = node("a");
+  link.href = url;
+  link.download = "yggdrasil-actions.csv";
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
 function showEvents() {
   const events = [...new Map([...simulation.events, ...archivedEvents].map(e => [e.id, e])).values()]
     .sort((a, b) => b.id - a.id);
-  const children = [title("World events"), eventList(events)];
+  const children = [title("World events"), group(button("Export inhabitant actions (CSV)", exportActionLog)),
+    eventList(events)];
   if (events.at(-1)?.id > 1) {
     children.push(button("Load older events", async () => {
       archivedEvents = [...archivedEvents, ...await api("events?before=" + events.at(-1).id)];

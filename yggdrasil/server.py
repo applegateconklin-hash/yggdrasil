@@ -3,10 +3,12 @@
 import argparse
 from contextlib import ExitStack
 import hashlib
+import io
 import json
 import logging
 import os
 import re
+import shutil
 import socket
 import sqlite3
 import threading
@@ -14,6 +16,7 @@ import webbrowser
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from tempfile import SpooledTemporaryFile
 from urllib.parse import parse_qs, urlsplit
 
 from .access import LocalSessions, MODES
@@ -136,19 +139,24 @@ class LocalHandler(BaseHTTPRequestHandler):
     def response(self, status, content, mime="application/json; charset=utf-8", cookies=()):
         if not isinstance(content, bytes):
             content = json.dumps(content, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
+        self.start_response(status, mime, len(content), cookies)
+        self.wfile.write(content)
+
+    def start_response(self, status, mime, length, cookies=(), *, filename=None):
         self.send_response(status)
         for key, value in {
-            "Content-Type": mime, "Content-Length": str(len(content)), "Cache-Control": "no-store",
+            "Content-Type": mime, "Content-Length": str(length), "Cache-Control": "no-store",
             "Content-Security-Policy": CSP, "X-Content-Type-Options": "nosniff",
             "Cross-Origin-Resource-Policy": "same-origin", "Referrer-Policy": "no-referrer",
         }.items():
             self.send_header(key, value)
         for cookie in cookies:
             self.send_header("Set-Cookie", cookie)
+        if filename is not None:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         if self.private_transport:
             self.send_header("Strict-Transport-Security", "max-age=86400")
         self.end_headers()
-        self.wfile.write(content)
 
     def authorized(self, post=False):
         allowed_hosts = {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}
@@ -173,17 +181,16 @@ class LocalHandler(BaseHTTPRequestHandler):
 
     def dispatch(self, post):
         with self.server.flow:
-            model_provider = self.dispatch_current(post)
-        if model_provider is not None:
-            # Model inventory is scoped to the endpoint, not the selected
-            # world. Slow Ollama diagnostics must not hold up control traffic.
+            deferred = self.dispatch_current(post)
+        if deferred is not None:
+            # Slow downloads and Ollama diagnostics must not hold up control traffic.
             try:
-                self.response(200, model_provider.status())
+                deferred()
             except (BrokenPipeError, ConnectionResetError, TimeoutError):
                 pass
-            except (OSError, RuntimeError):
-                LOG.exception("Model inventory request failed")
-                self.response(500, {"error": "Local model inventory is unavailable."})
+            except (OSError, RuntimeError, sqlite3.Error):
+                LOG.exception("Deferred request failed")
+                self.response(500, {"error": "Local operation failed. See the application console."})
 
     def dispatch_current(self, post):
         try:
@@ -229,6 +236,23 @@ class LocalHandler(BaseHTTPRequestHandler):
     def respond_client(self):
         self.response(200, {"transport": "local", "mode": "observer", "modes": sorted(MODES),
                             "archive": True, "paired": True})
+
+    def send_action_log(self, sim, session):
+        with SpooledTemporaryFile(max_size=1024 * 1024) as download:
+            output = io.TextIOWrapper(download, encoding="utf-8-sig", newline="")
+            try:
+                sim.store.write_action_log(output)
+                output.flush()
+            finally:
+                output.detach()
+            length = download.tell()
+            download.seek(0)
+            with self.server.flow:
+                if self.server.sim is not sim or self.session() != session or not self.can_view_archive(session[0]):
+                    self.response(403, {"error": "The viewing session changed. Open Events and try again."})
+                    return
+                self.start_response(200, "text/csv; charset=utf-8", length, filename="yggdrasil-actions.csv")
+            shutil.copyfileobj(download, self.wfile)
 
     def handle_get(self, path, query):
         sim = self.server.sim
@@ -305,7 +329,13 @@ class LocalHandler(BaseHTTPRequestHandler):
             if mode != "admin":
                 self.response(403, {"error": "Administrator mode is required."})
                 return
-            return sim.provider
+            provider = sim.provider
+            return lambda: self.response(200, provider.status())
+        elif path == "/api/events/export":
+            if not self.can_view_archive(mode):
+                self.response(403, {"error": "Export requires an owner observation session."})
+                return
+            return lambda: self.send_action_log(sim, session)
         elif path.startswith("/api/archive/"):
             if not self.can_view_archive(mode):
                 self.response(403, {"error": "Personal Archive access requires an owner observation session."})

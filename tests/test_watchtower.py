@@ -1,6 +1,8 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+import csv
 import http.client
+import io
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -87,6 +89,39 @@ class WatchtowerTests(unittest.TestCase):
         self.assertEqual(self.request("/api/client", headers=navigation)[0], 403)
         self.assertEqual(self.request("/api/state", headers=navigation)[0], 403)
         self.assertEqual(self.request("/api/pair", {}, navigation)[0], 403)
+
+    def test_action_export_contains_all_inhabitant_events_in_both_clients(self):
+        with self.sim.store.transaction() as db:
+            state = self.sim.store.state(db)
+            self.sim.store.event(db, state, "admin", "pause", "Other actor")
+            ids = [self.sim.store.event(db, state, "inhabitant", "write",
+                                        ' =HELLO("quoted")\nNext line · café' if index == 0 else str(index),
+                                        document="working-note")
+                   for index in range(73)]
+            self.sim.store.event(db, state, "visitor", "say", "Other actor")
+        path = "/api/events/export"
+        self.assertEqual(self.request(path)[0], 401)
+        headers, _ = self.pair(["observer", "visitor"])
+        status, content, response_headers = self.request(path, headers=headers)
+        self.assertEqual(status, 200)
+        self.assertIn("yggdrasil-actions.csv", response_headers["Content-Disposition"])
+        self.assertEqual(response_headers["Cache-Control"], "no-store")
+        rows = list(csv.DictReader(io.StringIO(content.decode("utf-8-sig"), newline="")))
+        self.assertEqual([int(row["id"]) for row in rows], ids)
+        self.assertTrue(all(row["origin"] == "inhabitant" and row["kind"] == "write" for row in rows))
+        self.assertEqual(rows[0]["summary"], '\' =HELLO("quoted")\nNext line · café')
+        self.assertEqual(json.loads(rows[0]["details"]), {"document": "working-note"})
+        self.assertEqual(self.request(path, headers=headers | {"Sec-Fetch-Site": "cross-site"})[0], 403)
+        _, _, visitor = self.request("/api/session", {"mode": "visitor"}, headers)
+        self.assertEqual(self.request(path, headers={"Cookie": visitor["Set-Cookie"].split(";", 1)[0]})[0], 403)
+        for mode, expected in (("observer", 200), ("admin", 200), ("visitor", 403)):
+            token = local_request(self.local.origin, "/api/session", {"mode": mode})["token"]
+            with closing(http.client.HTTPConnection("127.0.0.1", self.local.server_port, timeout=3)) as connection:
+                connection.request("GET", path, headers={"Authorization": "Bearer " + token})
+                with connection.getresponse() as response:
+                    self.assertEqual(response.status, expected)
+                    if expected == 200:
+                        self.assertEqual(response.read(), content)
 
     def test_role_boundaries_and_revocation(self):
         self.assertEqual(self.request("/api/state")[0], 401)

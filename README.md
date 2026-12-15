@@ -24,6 +24,7 @@ The default world is `data\world.sqlite3`. Explicitly initialize an empty defaul
 ## Operating modes
 
 - **Observer** shows activity, the inhabitant’s self-description, recent events and creations. **Follow inhabitant** zooms and follows their position. Select a room or object on the map to inspect it.
+- On Windows or WATCHTOWER, open **Observer → Events → Export inhabitant actions (CSV)** to download the selected world’s complete inhabitant action log. The file includes timestamps, action types, summaries and recorded details.
 - **Visitor** enters as Rigr at the South Gate. Use the arrow keys, WASD or the map’s direction pad to move. Approach the inhabitant to send a message. In **Interact**, select a nearby object to read from the archive, search the terminal or open shared creations. The world continues its ordinary decision schedule while you visit. Choose **I have to go** in Conversation to leave and return to Observer.
 - **Administrator** pauses or resumes autonomy, runs a single decision while paused, lists local models, and changes decision intervals and inference budgets. Use [World Manager](docs/world-manager.md) for checkpoints, restart, separate worlds, fresh awakening, and switching. Use [Foundry](docs/foundry.md) for material deliveries. Device approvals and shutdown remain under administrator controls.
 

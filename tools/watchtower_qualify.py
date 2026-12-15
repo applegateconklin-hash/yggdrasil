@@ -103,6 +103,18 @@ def verify(browser, local, remote, sim, output):
     manifest = phone.evaluate("fetch('/manifest.webmanifest').then(r=>r.json())")
     assert manifest["display"] == "standalone" and len(manifest["icons"]) == 2
 
+    host_page.get_by_role("button", name="History", exact=True).click()
+    with host_page.expect_download() as desktop_log:
+        host_page.get_by_role("button", name="Export inhabitant actions (CSV)").click()
+    phone.get_by_role("button", name="Events", exact=True).tap()
+    with phone.expect_download() as mobile_log:
+        phone.get_by_role("button", name="Export inhabitant actions (CSV)").tap()
+    for result in (desktop_log.value, mobile_log.value):
+        assert result.suggested_filename == "yggdrasil-actions.csv"
+    actions = desktop_log.value.path().read_bytes()
+    assert actions == mobile_log.value.path().read_bytes() and b",inhabitant,awaken," in actions
+    host_page.get_by_role("button", name="Controls", exact=True).click()
+
     phone.get_by_role("button", name="Visitor", exact=True).tap()
     phone.get_by_role("button", name="Enter as Rigr").tap()
     expect(phone.get_by_role("heading", name="South Gate", exact=True)).to_be_visible()
@@ -203,6 +215,7 @@ def verify(browser, local, remote, sim, output):
     assert phone.evaluate("fetch('/api/state').then(r=>r.status)") == 401
     assert not errors, errors
     return {"isolated_https": True, "approval_required": True, "private_cookie_session": True, "remote_admin_denied": True,
+            "desktop_and_mobile_action_downloads_match": True,
             "touch_movement": True, "mobile_multiline_send": True, "landscape_draft_preserved_and_sent": True,
             "noted_farewell": True, "mailbox": True, "foreground_notice_deduplicated_and_read": True,
             "desktop_and_mobile_foundry_delivery": True, "shared_stock": True,
