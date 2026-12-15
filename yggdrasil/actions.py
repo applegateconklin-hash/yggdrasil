@@ -3,7 +3,9 @@
 import math
 from dataclasses import dataclass
 
-from .world import OBJECTS, PLACES, available_places, resident_position, route
+from .memory import known_evidence
+from .perception import visible_habitat, visible_visitor
+from .world import OBJECTS, PLACES, available_places, route
 
 
 class Rejected(ValueError):
@@ -24,14 +26,10 @@ def finish(state, kind, label, seconds=0, **details):
 
 
 def close_to_resident(state):
-    if not state["visitor"]["active"] or state["identity"] is None:
-        return False
-    x, y = resident_position(state)
-    visitor = state["visitor"]
-    return math.hypot(x - visitor["x"], y - visitor["y"]) <= 135
+    return state["identity"] is not None and visible_visitor(state)
 
 
-def offer(state, db, store, archive):
+def offer(state, db, store, archive, habitat=None):
     if state["identity"] is None:
         return {"awaken": "Choose your own name (title) and describe yourself as you are now (body)."}
     place = state["place"]
@@ -40,7 +38,7 @@ def offer(state, db, store, archive):
     choices.update({
         "idle": "Wait and do nothing for a little while.",
         "reflect": "Write a private journal entry (title, body).",
-        "profile": "Update your self-description or one interest, preference, goal, project, or belief about Rigr. "
+        "profile": "Update your self-description, name, interest, preference, goal, project, or relationship. "
                    "Use title for the name (or 'self'), body for the new description or status, "
                    "and evidence for an observed event ID that supports this change.",
         "remember": "Save a discovery or interpretation (body), citing a supporting observed event ID (evidence).",
@@ -70,13 +68,15 @@ def offer(state, db, store, archive):
     for key, obj in OBJECTS.items():
         if obj["place"] == place:
             choices[f"inspect:{key}"] = f"Look closely at the {obj['name']}."
+    for item in visible_habitat(habitat, state):
+        choices[f"observe:{item['id']}"] = f"Look closely at the nearby {item['asset']}."
     return choices
 
 
 FIELDS = {
     "choice": {"type": "string"}, "title": {"type": "string"}, "body": {"type": "string"},
     "folder": {"type": "string"}, "shared": {"type": "boolean"},
-    "category": {"enum": ["self", "interest", "preference", "goal", "project", "relationship"]},
+    "category": {"enum": ["self", "name", "interest", "preference", "goal", "project", "relationship"]},
     "evidence": {"type": "integer"},
 }
 REQUIRED = {
@@ -123,7 +123,7 @@ class Actions:
         if not isinstance(data, dict):
             raise Rejected("The action must be an object.")
         choice = text(data, "choice", 100)
-        if choice not in offer(state, db, self.store, self.archive):
+        if choice not in offer(state, db, self.store, self.archive, self.habitat):
             raise Rejected("Action or target is no longer available.")
         kind, _, target = choice.partition(":")
         required = REQUIRED.get(kind, set())
@@ -140,9 +140,7 @@ class Actions:
         if "evidence" in required:
             if type(evidence) is not int or not 0 < evidence < 2**63:
                 raise Rejected("Evidence must identify an observed event.")
-            observed = db.execute("SELECT kind FROM events WHERE id=? AND origin IN ('inhabitant','visitor','world')",
-                                  (evidence,)).fetchone()
-            if not observed:
+            if not known_evidence(db, evidence):
                 raise Rejected("Evidence must identify an observed event.")
         event_details = {"choice": choice, "decision": decision, "model": state["config"]["model"],
                          "metrics": metrics}
@@ -158,6 +156,8 @@ class Actions:
             self.store.remember(db, event, memory[0], memory[1])
         if kind == "awaken":
             state["identity"]["description_event"] = event
+            db.execute("INSERT INTO profile_history VALUES (?, ?, 'self', ?, ?, NULL)",
+                       (event, self.store.resident_id, name, body))
             db.execute("INSERT INTO discovered_places VALUES (?, ?, ?)", (self.store.resident_id, state["place"], event))
         elif kind in {"write", "craft", "reflect"}:
             shared = int(data.get("shared", False)) if kind != "reflect" else 0
@@ -176,7 +176,11 @@ class Actions:
             identity = state["identity"]
             entry = {"title": name, "body": body, "event_id": event, "evidence": evidence}
             category = data["category"]
-            if category == "self":
+            db.execute("INSERT INTO profile_history VALUES (?, ?, ?, ?, ?, ?)",
+                       (event, identity["id"], category, name, body, evidence))
+            if category == "name":
+                identity["name"] = name
+            elif category == "self":
                 identity["description"] = body
                 identity["description_event"] = event
             else:
@@ -234,6 +238,14 @@ class Actions:
         finish(state, "exploring", f"Looking at {obj['name']}", 2)
         return f"Examined {obj['name']}.", ("experience", obj["description"])
 
+    def act_observe(self, db, state, target, title, body, folder, data):
+        selection = next((item for item in visible_habitat(self.habitat, state) if item["id"] == target), None)
+        if selection is None:
+            raise Rejected("That part of the landscape is outside your view.")
+        detail = f"I looked at the {selection['asset']} on {selection['ground']} ground."
+        finish(state, "exploring", f"Looking at a {selection['asset']}", 4, resource=target)
+        return detail, ("experience", detail)
+
     def act_write(self, db, state, target, title, body, folder, data):
         location = "the local computer" if state["place"] == "home" else "the archive table"
         finish(state, "writing", f"Writing {title} at {location}", 5)
@@ -255,6 +267,8 @@ class Actions:
         category = data.get("category")
         if not isinstance(category, str) or category not in FIELDS["category"]["enum"]:
             raise Rejected("Unknown profile category.")
+        if category == "name" and len(title) > 48:
+            raise Rejected("A name must fit within 48 characters.")
         finish(state, "reflecting", "Updating personal notes", 3)
         return f"Revised {category} notes for {title}.", ("interpretation", f"{category}: {title}. {body}")
 

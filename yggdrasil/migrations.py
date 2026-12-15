@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timezone
 
 
-CURRENT_VERSION = 4
+CURRENT_VERSION = 5
 LEGACY_TABLES = ("world", "events", "memories", "artifacts", "messages", "decisions")
 LEGACY_FIELDS = {"tick", "config", "identity", "place", "activity", "visitor", "relationship", "recent_readings"}
 
@@ -61,6 +61,8 @@ def verify(db, *, expected=CURRENT_VERSION, full=False):
     if actual >= 4:
         if "ecology" not in tables or not db.execute("SELECT 1 FROM ecology WHERE id=1").fetchone():
             raise RuntimeError("World snapshot is missing its ecology state.")
+    if actual >= 5 and not {"memory_terms", "profile_history"} <= tables:
+        raise RuntimeError("World snapshot is missing its memory index or authored profile history.")
     require_integrity(db, full=full)
     return state
 
@@ -118,7 +120,55 @@ def initialize_ecology(db):
     }, separators=(",", ":")),))
 
 
-STEPS = {2: initialize_lineage, 3: initialize_region, 4: initialize_ecology}
+def initialize_memory(db):
+    from .memory import index_memory
+    db.execute("CREATE TABLE memory_terms (term TEXT NOT NULL, memory_id INTEGER NOT NULL "
+               "REFERENCES memories(id) ON DELETE CASCADE, PRIMARY KEY(term, memory_id)) WITHOUT ROWID")
+    for memory_id, content in db.execute("SELECT id, content FROM memories"):
+        index_memory(db, memory_id, content)
+    db.execute("CREATE TABLE profile_history (event_id INTEGER PRIMARY KEY REFERENCES events(id), "
+               "resident TEXT NOT NULL, category TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, "
+               "evidence INTEGER REFERENCES events(id))")
+    resident = json.loads(db.execute("SELECT state FROM world WHERE id=1").fetchone()[0])["identity"]
+    if resident is None:
+        return
+    identifier = resident["id"]
+    for event, value in db.execute("SELECT event_id, content FROM memories WHERE kind='self-description'"):
+        db.execute("INSERT INTO profile_history VALUES (?, ?, 'self', 'Self-description', ?, NULL)",
+                   (event, identifier, value))
+    # Genesis recorded each authored profile change as a decision and a linked memory.
+    for event, summary, details, value in db.execute(
+        "SELECT e.id, e.summary, e.details, m.content FROM events e JOIN memories m ON m.event_id=e.id "
+        "WHERE e.origin='inhabitant' AND e.kind='profile' AND m.kind='interpretation'"
+    ):
+        record = json.loads(details)
+        category = record.get("category")
+        if category not in {"self", "interest", "preference", "goal", "project", "relationship"}:
+            continue
+        prefix = f"Revised {category} notes for "
+        if not summary.startswith(prefix) or not summary.endswith("."):
+            continue
+        title = summary[len(prefix):-1]
+        marker = f"{category}: {title}. "
+        if not title or not value.startswith(marker):
+            continue
+        evidence = record.get("evidence")
+        if evidence is not None and (type(evidence) is not int
+                                     or not db.execute("SELECT 1 FROM events WHERE id=?", (evidence,)).fetchone()):
+            evidence = None
+        db.execute("INSERT OR IGNORE INTO profile_history VALUES (?, ?, ?, ?, ?, ?)",
+                   (event, identifier, category, title, value[len(marker):], evidence))
+    current = resident.get("description_event")
+    if current:
+        db.execute("INSERT OR IGNORE INTO profile_history VALUES (?, ?, 'self', 'Self-description', ?, NULL)",
+                   (current, identifier, resident["description"]))
+    for category in ("interest", "preference", "goal", "project", "relationship"):
+        for item in resident.get(category, []):
+            db.execute("INSERT OR IGNORE INTO profile_history VALUES (?, ?, ?, ?, ?, ?)",
+                       (item["event_id"], identifier, category, item["title"], item["body"], item["evidence"]))
+
+
+STEPS = {2: initialize_lineage, 3: initialize_region, 4: initialize_ecology, 5: initialize_memory}
 
 
 def upgrade(db):

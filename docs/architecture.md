@@ -52,3 +52,12 @@ The default database is `data/world.sqlite3`. SQLite runs in WAL mode with full 
 The backend checkpoints the clock during operation and persists every committed action or intervention. On restart the visitor begins outside the world. Identity, position, unfinished activity and pending messages are recovered from SQLite. Time starts from the saved tick with no catch-up. An abrupt exit can lose up to the last unsaved clock checkpoint and any uncommitted decision. A graceful shutdown closes generation, persists the current world and releases the database and endpoint leases.
 
 Snapshot files are created under the database’s `backups` directory using the SQLite backup API. After integrity checks they become visible in the Administrator panel. Restoring replaces the world transactionally from the chosen snapshot and leaves it paused. The current world is separately snapshotted first, so restoring remains reversible. Copy named snapshot files for external backups. If copying the working database manually, stop the backend first.
+
+
+## MIMIR resident perception
+
+The V1 perception layer derives the scene from the resident's current route position. It describes local objects and materials, nearby plants, wildlife actions and simulated environmental cues. Indoor rooms limit exposure to objects and actors outside their boundaries. Explicit conversations carry speaker and provenance. The resident can inspect nearby habitat through a validated action. Weather and time observations will share the environment provider in M07.
+
+Every memory retains its original event link. Schema 5 adds a bounded term index with a maximum of 40 candidates per query term plus 128 recent records. Older distinctive memories can surface through relevant terms. Up to eight source-linked excerpts enter a decision, with pending conversation terms weighted above ambient topics. This lexical retrieval uses bounded candidates rather than exhaustive semantic similarity. Unseen visitor arrivals and unrelated world events stay outside the decision input. Evidence for authored profile changes must refer to known experience.
+
+Authoring a new self-description, name, goal, preference, interest, relationship or project appends a complete profile version. The migration recovers earlier versions when the Genesis decision and its linked authored text unambiguously identify the version. Original records remain available. No model reasoning trace is stored. The deterministic tests exercise permissions and persistence independently of what a model might spontaneously choose.

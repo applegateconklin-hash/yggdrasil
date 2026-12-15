@@ -20,8 +20,8 @@
 | M01 | Development geometry qualified | [Evidence](../../../evidence/v1/M01/README.md). Recheck with seeded ecology and physical Windows acceptance. |
 | M02 | Next in development | W2 original asset inventory and contact sheet |
 | M03 | Development ecology qualified | [Evidence](../../../evidence/v1/M03/README.md). Real inference and device evidence follow during integrated qualification. |
-| M04 | Next in development | C1 local perception, old memory and identity |
-| M05 | Pending M04 | O1 read-only archive and visitor exclusion |
+| M04 | Development perception and recall qualified | [Evidence](../../../evidence/v1/M04/README.md). Final live-model and Shared Sky checks remain. |
+| M05 | Next in development | O1 read-only archive and visitor exclusion |
 | M06 | Pending M05 | Q1, P1 and P2. Private network authorization and device tests outstanding |
 | M07 | Pending environment contract | S1 weather modes, source, timing, audio and failure behavior |
 | M08 | Pending knowledge and ownership interfaces | K1 creation, books, projects and proposals |
