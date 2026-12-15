@@ -49,6 +49,27 @@ def listen(scope, server):
     scope.callback(server.shutdown)
 
 
+def verify_foreground_notice(phone, host_page, local, sim):
+    phone.get_by_text("Notifications and quiet hours", exact=True).tap()
+    phone.get_by_label("Show notices while the mailbox is open").check()
+    phone.get_by_label("Quiet hours begin").fill("00:00")
+    phone.get_by_label("Quiet hours end").fill("00:00")
+    phone.get_by_role("button", name="Save notice settings").tap()
+    expect(phone.get_by_text("Notification settings saved.", exact=True)).to_be_visible()
+    body = "There is a quiet table by the Archive window."
+    sim.provider.outputs.append({"choice": "mail_send", "mail_kind": "note", "body": body})
+    finish_step(host_page, local.origin, "mail_send")
+    expect(phone.get_by_text("You have an unread letter.", exact=True)).to_be_visible(timeout=16_000)
+    expect(phone.get_by_text("1 unread", exact=True)).to_be_visible()
+    expect(phone.get_by_text(body, exact=True)).to_be_visible()
+    with phone.expect_response(lambda reply: reply.url.endswith("/api/mail/notice") and reply.ok) as replay:
+        phone.reload()
+    assert replay.value.json()["notice"] is None
+    expect(phone.get_by_text("1 unread", exact=True)).to_be_visible()
+    phone.get_by_role("button", name="Mark read", exact=True).tap()
+    expect(phone.get_by_text("No unread letters", exact=True)).to_be_visible()
+
+
 def verify(browser, local, remote, sim, output):
     host_page = browser.new_page(viewport={"width": 1400, "height": 1000})
     phone = browser.new_page(is_mobile=True, has_touch=True, viewport={"width": 390, "height": 844},
@@ -130,6 +151,7 @@ def verify(browser, local, remote, sim, output):
     expect(phone.get_by_text("Please recommend a book.", exact=True)).to_be_visible()
     assert len(sim.correspondence()["items"]) == 1
     phone.screenshot(path=output / "mobile-mailbox.png")
+    verify_foreground_notice(phone, host_page, local, sim)
 
     host_page.on("dialog", lambda dialog: dialog.accept())
     phone.on("dialog", lambda dialog: dialog.accept())
@@ -182,7 +204,8 @@ def verify(browser, local, remote, sim, output):
     assert not errors, errors
     return {"isolated_https": True, "approval_required": True, "private_cookie_session": True, "remote_admin_denied": True,
             "touch_movement": True, "mobile_multiline_send": True, "landscape_draft_preserved_and_sent": True,
-            "noted_farewell": True, "mailbox": True, "desktop_and_mobile_foundry_delivery": True, "shared_stock": True,
+            "noted_farewell": True, "mailbox": True, "foreground_notice_deduplicated_and_read": True,
+            "desktop_and_mobile_foundry_delivery": True, "shared_stock": True,
             "world_manager_restart_reopened_same_foundry_and_grant": True,
             "revocation": True, "manifest_and_service_worker": True, "actual_android_device": False,
             "private_network_deployed": False, "page_errors": errors}
