@@ -1,0 +1,54 @@
+{
+  "source_commit": "beeae311bb48dd47a1c2ebf7f97390a49ba622a9",
+  "runtime_trees": [
+    "f6ed7e53cc70030a5adf4e350b9bf290b1020a21",
+    "e3ef1b6565ca62059a6fdeb057df94c59080ad64"
+  ],
+  "working_tree_dirty_at_start": false,
+  "requested_seconds": 3.0,
+  "internet_archive_enabled": false,
+  "measurement_completed": true,
+  "runtime_seconds": 3.0,
+  "sample_count": 2,
+  "largest_sample_gap_seconds": 3.0,
+  "animal_transitions": 28,
+  "completed_decisions": 1,
+  "decision_counts": {
+    "awaken": 1
+  },
+  "archive_decisions": {},
+  "archive_results": 0,
+  "archive_failures": 0,
+  "failure_counts": {
+    "rejected": 0,
+    "malformed": 0,
+    "inference_error": 0,
+    "internal_error": 0
+  },
+  "token_counts": {
+    "prompt_eval_count": null,
+    "eval_count": 1
+  },
+  "durable_counts": {
+    "decisions": 1,
+    "visits": 0,
+    "messages": 0,
+    "mail": 0,
+    "foundry_deliveries": 0
+  },
+  "world_ended_at": "home",
+  "integrity": "ok",
+  "foreign_key_errors": 0,
+  "last_event_id": 5,
+  "last_event": "stop",
+  "restart_checks": {
+    "backend_replaced": true,
+    "same_world": true,
+    "identity_and_location": true,
+    "prior_stop_event_present": true
+  },
+  "source_commit_at_finish": "beeae311bb48dd47a1c2ebf7f97390a49ba622a9",
+  "working_tree_dirty_at_finish": false,
+  "qualification_scope": "Deterministic loopback fixture. Three-second rehearsal of measurement and owned-process recovery.",
+  "configured_model_tag_on_fixture": "qwen3.8:27b"
+}

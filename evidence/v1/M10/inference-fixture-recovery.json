@@ -1,0 +1,7 @@
+{
+  "inference": "deterministic HTTP fixture on a separate loopback port",
+  "induced_failure": "HTTP 503 from the fixture inventory endpoint",
+  "no_partial_awakening": true,
+  "same_runtime_after_recovery": true,
+  "automatic_recovery_seconds": 15.08
+}

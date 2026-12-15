@@ -1,0 +1,26 @@
+{
+  "source_commit": "beeae311bb48dd47a1c2ebf7f97390a49ba622a9",
+  "qualifier": "Windows loopback API fixture with concurrent observer and visitor sessions, provider deliberately blocked",
+  "provider": "deterministic in-process fixture",
+  "generation_still_blocked_at_end": true,
+  "results": {
+    "observer_state": {
+      "count": 100,
+      "p95_ms": 3.381,
+      "max_ms": 14.1,
+      "max_compact_json_bytes": 11461
+    },
+    "visitor_state": {
+      "count": 100,
+      "p95_ms": 3.272,
+      "max_ms": 27.848,
+      "max_compact_json_bytes": 10284
+    },
+    "visitor_presence": {
+      "count": 100,
+      "p95_ms": 3.912,
+      "max_ms": 22.829,
+      "max_compact_json_bytes": 129
+    }
+  }
+}

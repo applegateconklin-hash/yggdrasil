@@ -39,7 +39,7 @@
 | M08 | Development creation qualified | [Evidence](../../../evidence/v1/M08/README.md). Final real-model and production separation checks remain. |
 | M09 | Development checkpoint qualified | [Evidence](../../../evidence/v1/M09/README.md). Optional companion, durable movement and actor isolation tested. The clean checkpoint passed 61 automated tests. |
 | M08 addendum | Directed capability qualified and compatible Genesis release deployed | [Live HTTPS, Windows Chrome, Ollama, preservation and activation](../../../evidence/v1/INTERNET-ARCHIVE-001/README.md). No spontaneous Archive use was observed in either bounded trial. Carry the reader and reversible catalog preference into M10 regression. |
-| M10 | Integrated candidate verified on Windows and isolated browser fixtures | [M10 evidence](../../../evidence/v1/M10/README.md). Actual remote Android and the exact V1 real-model endurance window remain open. |
+| M10 | Integrated candidate verified on Windows and isolated browser fixtures | [M10 evidence](../../../evidence/v1/M10/README.md) and [follow-up](../../../evidence/v1/M10/follow-up-qualification.md). Visitor Foundry inspection, concurrent controls, and the qualification drivers were verified on disposable fixtures. Actual remote Android and the exact V1 real-model endurance window remain open. |
 
 ## Follow-up delivery
 

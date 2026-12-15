@@ -1,0 +1,13 @@
+# M10 qualification follow-up
+
+The published backend candidate is `beeae311bb48dd47a1c2ebf7f97390a49ba622a9`. The later test revision `686232137a99e524eecac674aa4c809795442c23` leaves that backend unchanged and passed all 81 automated tests and the installed Chrome browser regression. The [initial M10 report](README.md) records the native Windows shortcut, desktop menus, and schema 11 migration checks on the earlier candidate. The changes here affect Foundry inspection and control responsiveness while Ollama replies to a model inventory request.
+
+| Check | Evidence |
+| --- | --- |
+| Visitor stock inspection | A visitor physically reached the Foundry and saw a 30-piece copper delivery in the browser. Automated coverage also rejects access from outside the Foundry or through the wrong object. The stock response includes quantities, with delivery notes and requests confined to the Administrator surface. [Browser report](browser-regression-follow-up.json), [Visitor stock inspection](visitor-foundry-stock.png) |
+| V1 directed qualification driver | The disposable trial traversed Birch Crossing, read a Genesis book in the expanded V1 catalog, maintained the visitor lease during inference, and obtained a reply linked to the correct message. It used deterministic cognition to verify the driver. |
+| Endurance runner rehearsal | The three-second deterministic localhost test verified that the Python backend belonged to the harness, captured state and provider diagnostics, stopped cleanly, and reopened the same world and identity. [Rehearsal record](smoke-driver-rehearsal.json) |
+| Temporary model service failure | A disposable localhost fixture returned HTTP 503, leaving the resident uninitialized. It resumed and committed an awakening on the same backend in 15.08 seconds after service recovery. [Recovery record](inference-fixture-recovery.json) |
+| Control responsiveness | During a deliberately blocked deterministic generation, 100 Observer state reads, 100 Visitor state reads and 100 Visitor presence updates ran concurrently. The p95 times were 3.381 ms, 3.272 ms, and 3.912 ms respectively. Compact state responses peaked at 11,461 bytes. The separate model-inventory regression confirms that a slow inventory lookup does not hold up state reads. [Timing record](concurrent-controls.json) |
+
+The owner’s existing Genesis Archive instance remained online throughout, with its exclusive Ollama endpoint in use. The follow-up runs used distinct disposable storage and inference fixtures. Actual Android operation and the uninterrupted 1,800-second real-model V1 run remain open.
