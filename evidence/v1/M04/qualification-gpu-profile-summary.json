@@ -1,0 +1,17 @@
+{
+  "captured_at": "2026-12-15T08:05:00.275524-08:00",
+  "model": "qwen3.8:27b",
+  "settings": {
+    "interval": 11,
+    "timeout": 120,
+    "retries": 1,
+    "context": 4096,
+    "tokens": 640,
+    "quiet": false
+  },
+  "resident_context": 4096,
+  "model_size_bytes": 16710285391,
+  "model_vram_bytes": 16710285391,
+  "metadata_read_only": true,
+  "gpu_trial_started": false
+}
