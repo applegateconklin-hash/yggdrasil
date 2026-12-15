@@ -19,6 +19,7 @@ from .knowledge import LocalArchive
 from .migrations import CURRENT_VERSION, valid_world_id
 from .simulation import Simulation
 from .store import FileLease, Store
+from .terrain import CHUNK, SIZE, terrain_chunk
 
 PROJECT = Path(__file__).resolve().parent.parent
 DEFAULT_PORT = 8765
@@ -160,6 +161,15 @@ class LocalHandler(BaseHTTPRequestHandler):
             self.response(200 if asset else 204, asset.read_bytes() if asset else b"", mime)
         elif path == "/api/world":
             self.response(200, sim.static_world())
+        elif path.startswith("/api/terrain/"):
+            parts = path.removeprefix("/api/terrain/").split("/")
+            if len(parts) != 2 or any(len(part) > 2 or not part.isascii() or not part.isdecimal() for part in parts):
+                raise Rejected("Invalid region chunk coordinates.")
+            cx, cy = map(int, parts)
+            if not (0 <= cx < SIZE // CHUNK and 0 <= cy < SIZE // CHUNK):
+                self.response(404, {"error": "Region chunk unavailable."})
+                return
+            self.response(200, {"x": cx, "y": cy, "terrain": terrain_chunk(cx, cy)})
         elif path == "/api/state":
             self.response(200, sim.snapshot())
         elif path == "/api/models":

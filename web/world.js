@@ -203,12 +203,12 @@ const titles = {
 };
 
 function locationLabel(ctx, place, key, selected) {
-  const [x, y, detail] = titles[key];
+  const [x, y, detail] = titles[key] ?? [place.x, place.y - 45, ""];
   ctx.font = "600 17px Georgia";
   const w = Math.max(100, ctx.measureText(place.name).width + 22);
   box(ctx, x - w / 2, y - 14, w, 28, 6, "#222e25", selected ? "#ffdb96" : "#7b8868", selected ? 2 : 1);
   label(ctx, place.name, x, y, "#f2e9ca", "600 17px Georgia");
-  if (key !== "arrival") {
+  if (detail && key !== "arrival") {
     box(ctx, x - 38, y + 14, 76, 15, 4, "#263228");
     label(ctx, detail, x, y + 22, "#dcdfc1", '700 9px "Segoe UI"');
   }
@@ -249,13 +249,145 @@ function position(place, activity, tick) {
   return [place.x, place.y];
 }
 
-export function worldRenderer(canvas, world, select) {
+const terrainColors = ["#82965d", "#506d4d", "#75805a", "#577c83", "#79917a", "#a4a779", "#9e825d"];
+
+function terrainPainter(region) {
+  const chunks = new Map();
+  const pending = new Set();
+  const [left, top] = region.origin;
+  const cell = region.tile_size;
+  const span = region.chunk_size * cell;
+  const size = region.tiles[0] / region.chunk_size;
+
+  async function load(cx, cy, key) {
+    pending.add(key);
+    try {
+      const reply = await fetch(`/api/terrain/${cx}/${cy}`);
+      if (!reply.ok) throw new Error("Terrain chunk unavailable");
+      const chunk = await reply.json();
+      const sheet = document.createElement("canvas");
+      sheet.width = span; sheet.height = span;
+      const ctx = sheet.getContext("2d");
+      for (const [y, row] of chunk.terrain.entries()) {
+        for (const [x, code] of [...row].entries()) {
+          ctx.fillStyle = terrainColors[Number(code)];
+          ctx.fillRect(x * cell, y * cell, cell, cell);
+          const scatter = Math.imul((cx * 16 + x) ^ region.seed, 1274126177) ^
+            Math.imul(cy * 16 + y, 1597334677);
+          ctx.fillStyle = scatter & 4 ? "#ffedb51d" : "#273d341c";
+          ctx.fillRect(x * cell + (scatter & 7), y * cell + ((scatter >>> 6) & 7),
+            2 + ((scatter >>> 9) & 7), 1 + ((scatter >>> 13) & 3));
+        }
+      }
+      chunks.set(key, sheet);
+    } catch {
+      setTimeout(() => pending.delete(key), 2000);
+      return;
+    }
+    pending.delete(key);
+  }
+
+  return (ctx, bounds) => {
+    const [x0, y0, x1, y1] = bounds;
+    ctx.fillStyle = "#465b40";
+    ctx.fillRect(left, top, span * size, span * size);
+    for (let cy = Math.max(0, Math.floor((y0 - top) / span));
+      cy <= Math.min(size - 1, Math.floor((y1 - top) / span)); cy++) {
+      for (let cx = Math.max(0, Math.floor((x0 - left) / span));
+        cx <= Math.min(size - 1, Math.floor((x1 - left) / span)); cx++) {
+        const key = cy * size + cx;
+        const chunk = chunks.get(key);
+        if (chunk) ctx.drawImage(chunk, left + cx * span, top + cy * span);
+        else if (!pending.has(key) && pending.size < 10) load(cx, cy, key);
+      }
+    }
+    for (const trail of region.trails) {
+      line(ctx, trail, 24, "#706749");
+      line(ctx, trail, 18, "#bca278");
+    }
+    const bridge = region.bridge;
+    box(ctx, bridge.x, bridge.y, bridge.width, bridge.height, 3, "#99764d", "#624b37", 3);
+    for (let x = bridge.x + 8; x < bridge.x + bridge.width; x += 11) {
+      line(ctx, [[x, bridge.y], [x, bridge.y + bridge.height]], 1.5, "#654a34");
+    }
+    for (const item of region.obstacles) {
+      if (item.x + 45 < x0 || item.x - 45 > x1 || item.y + 45 < y0 || item.y - 45 > y1) continue;
+      const r = item.radius, x = item.x, y = item.y;
+      ellipse(ctx, x + 4, y + 8, r, r * .66, "#293a335e");
+      if (item.kind === "stone") {
+        ellipse(ctx, x, y, r * .88, r * .69, "#777d6c", "#576452", 2);
+        ellipse(ctx, x - 5, y - 6, r * .53, r * .27, "#a0a08a");
+      } else {
+        box(ctx, x - r * .85, y - 12, r * 1.7, 24, 7, "#775b40", "#554732", 2);
+        ellipse(ctx, x - r * .76, y, 7, 11, "#ab885b", "#654b34", 2);
+      }
+    }
+  };
+}
+
+export function worldRenderer(canvas, world, select, unfollow) {
   const ctx = canvas.getContext("2d");
   const scenic = document.createElement("canvas");
   scenic.width = WIDTH; scenic.height = HEIGHT;
   mapStatic(scenic.getContext("2d"), world);
-  let state, received, follow, selected, positionCache = [0, 0], transform = [1, 0, 0];
+  const region = world.region;
+  const paintTerrain = terrainPainter(region);
+  const [left, top] = region.origin;
+  const right = left + region.tiles[0] * region.tile_size;
+  const bottom = top + region.tiles[1] * region.tile_size;
+  const minimum = Math.min(WIDTH / (right - left), HEIGHT / (bottom - top));
+  let state, received, follow, selected, zoom = 1, focus = [WIDTH / 2, HEIGHT / 2], transform = [1, 0, 0];
+  const pointers = new Map();
+  let moved = false;
+  function local(event) {
+    const rect = canvas.getBoundingClientRect();
+    return [(event.clientX - rect.left) * WIDTH / rect.width, (event.clientY - rect.top) * HEIGHT / rect.height];
+  }
+  function stopFollowing() {
+    if (follow) unfollow();
+    follow = false;
+  }
+  function pan(x, y) {
+    stopFollowing();
+    focus = [focus[0] - x / zoom, focus[1] - y / zoom];
+  }
+  function magnify(factor) {
+    stopFollowing();
+    zoom = Math.max(minimum, Math.min(2.8, zoom * factor));
+  }
+  canvas.addEventListener("wheel", event => {
+    event.preventDefault();
+    magnify(event.deltaY > 0 ? .88 : 1.13);
+  }, {passive: false});
+  canvas.addEventListener("pointerdown", event => {
+    if (event.button !== 0) return;
+    if (!pointers.size) moved = false;
+    pointers.set(event.pointerId, local(event));
+    canvas.setPointerCapture(event.pointerId);
+  });
+  canvas.addEventListener("pointermove", event => {
+    const last = pointers.get(event.pointerId);
+    if (!last) return;
+    const point = local(event);
+    const other = [...pointers].find(([id]) => id !== event.pointerId)?.[1];
+    const dx = point[0] - last[0], dy = point[1] - last[1];
+    if (other) {
+      const previous = Math.hypot(last[0] - other[0], last[1] - other[1]);
+      const next = Math.hypot(point[0] - other[0], point[1] - other[1]);
+      if (previous > 2) magnify(next / previous);
+      pan(dx / 2, dy / 2);
+      moved = true;
+    } else if (moved || Math.hypot(dx, dy) > 3) {
+      pan(dx, dy);
+      moved = true;
+    }
+    if (moved) pointers.set(event.pointerId, point);
+  });
+  for (const event of ["pointerup", "pointercancel", "lostpointercapture"]) {
+    canvas.addEventListener(event, pointer => pointers.delete(pointer.pointerId));
+  }
   canvas.addEventListener("click", event => {
+    if (moved) return;
     const rect = canvas.getBoundingClientRect();
     const [z, ox, oy] = transform;
     const x = ((event.clientX - rect.left) * WIDTH / rect.width - ox) / z;
@@ -263,7 +395,7 @@ export function worldRenderer(canvas, world, select) {
     const object = Object.entries(world.objects).find(([, item]) => Math.hypot(item.xy[0] - x, item.xy[1] - y) < 24);
     if (object) { select("object", object[0]); return; }
     const place = Object.entries(world.places).find(([key, room]) => {
-      const [l, t, r, b] = room.bounds, [tx, ty] = titles[key];
+      const [l, t, r, b] = room.bounds, [tx, ty] = titles[key] ?? [room.x, room.y - 45];
       return (x >= l && x <= r && y >= t && y <= b) || (Math.abs(tx-x) < 62 && Math.abs(ty-y) < 26);
     });
     if (place) select("place", place[0]);
@@ -273,18 +405,28 @@ export function worldRenderer(canvas, world, select) {
     const {activity, status} = state ?? {activity: {}, status: {}};
     const tick = state ? state.tick + (status.paused || status.stopping || reduced.matches ? 0 : (now - received) / 1000) : 0;
     const resident = state ? position(world.places[state.place], activity, tick) : [255, 240];
-    const z = follow ? 1.55 : 1;
-    const goal = [Math.min(0, Math.max(WIDTH - WIDTH * z, WIDTH / 2 - resident[0] * z)),
-      Math.min(0, Math.max(HEIGHT - HEIGHT * z, HEIGHT / 2 - resident[1] * z))];
-    positionCache = positionCache.map((p, i) => p + (goal[i] - p) * (reduced.matches ? 1 : .13));
-    transform = [z, ...positionCache];
-    ctx.setTransform(z, 0, 0, z, ...positionCache);
+    const z = zoom;
+    if (follow) {
+      focus = focus.map((value, i) => value + (resident[i] - value) * (reduced.matches ? 1 : .13));
+    }
+    let [x, y] = focus;
+    const hx = WIDTH / (2 * z), hy = HEIGHT / (2 * z);
+    x = hx * 2 >= right - left ? (left + right) / 2 : Math.min(right - hx, Math.max(left + hx, x));
+    y = hy * 2 >= bottom - top ? (top + bottom) / 2 : Math.min(bottom - hy, Math.max(top + hy, y));
+    if (!follow) focus = [x, y];
+    const bounds = [x - hx, y - hy, x + hx, y + hy];
+    transform = [z, WIDTH / 2 - x * z, HEIGHT / 2 - y * z];
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = "#26342b";
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    ctx.setTransform(z, 0, 0, z, transform[1], transform[2]);
+    paintTerrain(ctx, bounds);
     ctx.drawImage(scenic, 0, 0);
     for (const [key, item] of Object.entries(world.objects)) {
       const [x, y] = item.xy, chosen = selected === key;
       ellipse(ctx, x, y, 11, 11, chosen ? "#615133" : "#25362bdc",
         chosen ? "#ffeeac" : "#e6d7a6a0", chosen ? 2.4 : 1);
-      label(ctx, mapIcons[key], x, y - .4, "#faf0cf", '700 13px "Segoe UI Symbol"');
+      label(ctx, mapIcons[key] ?? "◇", x, y - .4, "#faf0cf", '700 13px "Segoe UI Symbol"');
     }
     for (const [key, place] of Object.entries(world.places)) locationLabel(ctx, place, key, key === selected);
     const visitor = state?.visitor.active ? [state.visitor.x, state.visitor.y] : null;
@@ -304,5 +446,7 @@ export function worldRenderer(canvas, world, select) {
   requestAnimationFrame(draw);
   return {state(value) { state = value; received = performance.now(); },
     visitor(value) { if (state) state.visitor = value; },
-    follow(value) { follow = value; }, select(value) { selected = value; }};
+    follow(value) { follow = value; if (follow) zoom = Math.max(zoom, 1.55); },
+    village() { follow = false; zoom = 1; focus = [WIDTH / 2, HEIGHT / 2]; },
+    zoom(factor) { magnify(factor); }, select(value) { selected = value; }};
 }

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#111714">
-  <title>YGGDRASIL · Genesis</title>
+  <title>YGGDRASIL · Midgard</title>
   <link rel="icon" href="/favicon.ico" type="image/x-icon">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
@@ -12,7 +12,7 @@
 <body>
   <header class="masthead">
     <div class="mast-inner">
-      <div class="wordmark"><span class="rune" aria-hidden="true">ᛉ</span><div>YGGDRASIL<small>GENESIS</small></div></div>
+      <div class="wordmark"><span class="rune" aria-hidden="true">ᛉ</span><div>YGGDRASIL<small>MIDGARD</small></div></div>
       <nav aria-label="Operating mode" class="modes">
         <button type="button" data-mode="observer" aria-current="page">Observer</button>
         <button type="button" data-mode="visitor">Visitor</button>
@@ -24,7 +24,6 @@
   <main class="workspace">
     <div class="page-top">
       <div>
-        <p class="eyebrow">GENESIS WORLD</p>
         <h1>Birch Crossing</h1>
       </div>
       <div class="world-clock"><span>WORLD TIME</span><strong id="clock">Day 01 · 08:00</strong></div>
@@ -33,7 +32,12 @@
       <section class="map-card" aria-label="Live world map">
         <div class="card-top">
           <div class="map-heading"><span aria-hidden="true">⌖</span><h2>World map</h2></div>
-          <button class="subtle" id="follow" type="button" aria-pressed="false">Follow inhabitant</button>
+          <div class="map-controls">
+            <button class="subtle" id="zoom-out" type="button" aria-label="Zoom out">−</button>
+            <button class="subtle" id="zoom-in" type="button" aria-label="Zoom in">+</button>
+            <button class="subtle" id="village-view" type="button">Village</button>
+            <button class="subtle" id="follow" type="button" aria-pressed="false">Follow inhabitant</button>
+          </div>
         </div>
         <div class="view">
           <canvas id="map" width="1156" height="800" tabindex="0" aria-label="Live top-down world map. In visitor mode move with arrow keys or W A S D."></canvas>
@@ -68,7 +72,7 @@
         </div>
       </aside>
     </div>
-    <footer class="workspace-footer"><span>YGGDRASIL · GENESIS</span><span>LOCAL WORLD <b>◆</b> OLLAMA</span></footer>
+    <footer class="workspace-footer"><span>YGGDRASIL · MIDGARD</span><span>LOCAL WORLD <b>◆</b> OLLAMA</span></footer>
   </main>
   <div id="toast" role="status" hidden></div>
   <dialog id="reader">

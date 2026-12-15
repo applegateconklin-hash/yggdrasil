@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timezone
 
 
-CURRENT_VERSION = 2
+CURRENT_VERSION = 3
 LEGACY_TABLES = ("world", "events", "memories", "artifacts", "messages", "decisions")
 LEGACY_FIELDS = {"tick", "config", "identity", "place", "activity", "visitor", "relationship", "recent_readings"}
 
@@ -23,7 +23,7 @@ def require_integrity(db, *, full=False):
 
 def verify(db, *, expected=CURRENT_VERSION, full=False):
     actual = version(db)
-    if actual != expected:
+    if actual != expected or not 1 <= actual <= CURRENT_VERSION:
         hint = " Prepare a verified staged migration with tools.preserve." if actual == 1 else ""
         raise RuntimeError(f"Unsupported world schema {actual}. Expected {expected}.{hint}")
     tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -52,6 +52,12 @@ def verify(db, *, expected=CURRENT_VERSION, full=False):
                 or (resident and metadata[0][2] != resident["id"])
                 or ledger != set(range(2, actual + 1))):
             raise RuntimeError("World snapshot has inconsistent lineage or migration history.")
+    if actual >= 3:
+        if not {"region", "discovered_places"} <= tables:
+            raise RuntimeError("World snapshot is missing the region or discovery records.")
+        region = db.execute("SELECT id, seed, generator FROM region").fetchall()
+        if len(region) != 1 or region[0][0] != "midgard" or region[0][2] != 1:
+            raise RuntimeError("World snapshot has an incompatible region.")
     require_integrity(db, full=full)
     return state
 
@@ -76,7 +82,26 @@ def record_step(db, target):
     db.execute(f"PRAGMA user_version = {target}")
 
 
-STEPS = {2: initialize_lineage}
+def initialize_region(db):
+    lineage = db.execute("SELECT world_id FROM world_metadata WHERE id=1").fetchone()[0]
+    db.execute("CREATE TABLE region (id TEXT PRIMARY KEY, seed INTEGER NOT NULL, generator INTEGER NOT NULL)")
+    db.execute("INSERT INTO region VALUES ('midgard', ?, 1)", (int(lineage[:8], 16),))
+    db.execute("CREATE TABLE discovered_places (actor TEXT NOT NULL, place TEXT NOT NULL, "
+               "event_id INTEGER REFERENCES events(id), PRIMARY KEY(actor, place))")
+    # Legacy anchors can be recognized from the resident's experience. No fabricated discovery event.
+    state = json.loads(db.execute("SELECT state FROM world WHERE id=1").fetchone()[0])
+    if state["identity"]:
+        locations = {state["activity"].get("origin", state["place"])
+                     if state["activity"]["kind"] == "moving" else state["place"]}
+        for row in db.execute("SELECT details FROM events WHERE kind='resident_arrived' ORDER BY id"):
+            spot = json.loads(row[0]).get("place")
+            if isinstance(spot, str):
+                locations.add(spot)
+        db.executemany("INSERT INTO discovered_places VALUES (?, ?, NULL)",
+                       [(state["identity"]["id"], name) for name in sorted(locations)])
+
+
+STEPS = {2: initialize_lineage, 3: initialize_region}
 
 
 def upgrade(db):

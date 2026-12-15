@@ -17,8 +17,8 @@
 | --- | --- | --- |
 | Planning | Approved | [Plan](PLAN.md), [scope](REQUIREMENTS.md), [authority](DECISIONS.md) |
 | M00 | Development rehearsal passed | [Evidence](../../../evidence/v1/M00/README.md). Repeat at final schema and rehearse production activation before release. |
-| M01 | Next in development | W1 geometry and reachable destinations |
-| M02 | Pending M01 | W2 original asset inventory and contact sheet |
+| M01 | Development geometry qualified | [Evidence](../../../evidence/v1/M01/README.md). Recheck with seeded ecology and physical Windows acceptance. |
+| M02 | Next in development | W2 original asset inventory and contact sheet |
 | M03 | Pending M02 | W2 population, recovery and activity during generation |
 | M04 | Pending M03 | C1 local perception, old memory and identity |
 | M05 | Pending M04 | O1 read-only archive and visitor exclusion |

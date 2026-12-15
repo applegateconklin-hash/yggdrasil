@@ -323,7 +323,7 @@ class WorldTests(unittest.TestCase):
                 thread.join(3)
 
     def test_world_contains_required_places_and_objects(self):
-        self.assertEqual(set(PLACES), {"home", "library", "crossroads", "garden", "workshop", "arrival"})
+        self.assertTrue({"home", "library", "crossroads", "garden", "workshop", "arrival"} <= PLACES.keys())
         self.assertTrue({"bed", "desk", "bookshelf", "terminal", "chest"} <= OBJECTS.keys())
         self.assertTrue(all(item["place"] in PLACES for item in OBJECTS.values()))
 

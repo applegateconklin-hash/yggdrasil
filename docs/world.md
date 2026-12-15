@@ -36,3 +36,12 @@ The seed archive consists of eight original texts written for this repository an
 | The Lamplighter's Visitor | Literature |
 
 A future research provider can implement the existing catalog, search and read interface and return bounded resource records. Provider content remains untrusted. The Genesis implementation uses the built-in archive.
+
+
+## MIDGARD founding region
+
+The region spans 160 × 160 cells. Each cell is 20 world units. Tile coordinates from 0 to 159 map to the same continuous world plane as the village. The northwest corner is (−1160, −1200). All six Genesis anchors, eleven object positions and saved path coordinates are unchanged.
+
+The server supplies a region manifest and chunk terrain at `/api/terrain/{x}/{y}`, where each chunk coordinate ranges from 0 through 9. Each row encodes 16 terrain classes using indices into the manifest's terrain list. Stable environmental obstacles and paths use the same world units. The backend owns passability, segment validation, route selection and arrival. Drag, use the wheel or pinch to move the map camera. **Village** returns the camera without moving either actor.
+
+An inhabitant can choose known destinations and walk toward areas connected to its current landmark. Arrival records when the resident discovered a new place. The M01 geometry is explicit, with a per-world seed for surface variation and later ecology. Artwork families, habitat populations and perception refinements follow in M02–M04.

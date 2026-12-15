@@ -8,7 +8,8 @@ import uuid
 
 from .actions import Actions, Rejected, close_to_resident, finish, offer, schema, text
 from .inference import InferenceError, MalformedOutput, permitted_model
-from .world import OBJECTS, PLACES, PATHS, visitor_place, walkable
+from .terrain import clear_segment, region_manifest
+from .world import OBJECTS, PLACES, PATHS, visitor_place
 
 SYSTEM = """You are the sole resident of a small persistent world. You can choose how to spend your time.
 Return exactly one offered choice as JSON, with only the fields in the specified output form.
@@ -36,6 +37,8 @@ class Simulation:
     def __init__(self, store, provider, archive, *, clock=time.monotonic):
         self.store, self.provider, self.archive = store, provider, archive
         self.actions = Actions(store, archive)
+        with store.lock:
+            self.region_seed = store.db.execute("SELECT seed FROM region WHERE id='midgard'").fetchone()[0]
         self.clock = clock
         self.condition = threading.Condition()
         self.epoch = 0
@@ -79,6 +82,8 @@ class Simulation:
             finish(state, "arrived", arrival)
             event = self.store.event(db, state, "world", "resident_arrived", arrival, place=place)
             self.store.remember(db, event, "experience", arrival)
+            db.execute("INSERT OR IGNORE INTO discovered_places VALUES (?, ?, ?)",
+                       (self.store.resident_id, place, event))
             self.store.save(db, state)
 
     def observation(self, db, state, choices):
@@ -217,6 +222,8 @@ class Simulation:
             db = self.store.db
             state = self.world(db)
             state["visitor"] = state["visitor"].copy()
+            state["discovered_places"] = [row[0] for row in db.execute(
+                "SELECT place FROM discovered_places WHERE actor=? ORDER BY place", (self.store.resident_id,))]
             state["can_talk"] = close_to_resident(state)
             state["status"] = {"phase": self.phase, "error": self.error, "busy": self.busy,
                                "paused": self.paused, "step_pending": self.step_pending,
@@ -231,7 +238,7 @@ class Simulation:
 
     def static_world(self):
         return {"places": PLACES, "paths": PATHS, "objects": OBJECTS,
-                "catalog": self.archive.browse()}
+                "catalog": self.archive.browse(), "region": region_manifest(self.region_seed)}
 
     def visitor(self, action, data):
         with self.condition, self.store.transaction() as db:
@@ -282,7 +289,7 @@ class Simulation:
         old_place = visitor_place(visitor["x"], visitor["y"])
         scale = 13 / math.hypot(dx, dy)
         x, y = round(visitor["x"] + dx * scale, 1), round(visitor["y"] + dy * scale, 1)
-        if walkable(x, y):
+        if clear_segment((visitor["x"], visitor["y"]), (x, y)):
             visitor.update(x=x, y=y)
         place = visitor_place(visitor["x"], visitor["y"])
         if place and place != old_place:
@@ -330,6 +337,8 @@ class Simulation:
                     raise Rejected("Snapshot does not exist.")
                 safety = self.store.backup()
                 self.store.restore(identifier)
+                with self.store.lock:
+                    self.region_seed = self.store.db.execute("SELECT seed FROM region WHERE id='midgard'").fetchone()[0]
                 result = {"id": identifier, "before_restore": safety}
                 self.epoch += 1
                 self.phase, self.error = "ready", None

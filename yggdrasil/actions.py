@@ -3,7 +3,7 @@
 import math
 from dataclasses import dataclass
 
-from .world import OBJECTS, PLACES, route
+from .world import OBJECTS, PLACES, available_places, resident_position, route
 
 
 class Rejected(ValueError):
@@ -26,20 +26,17 @@ def finish(state, kind, label, seconds=0, **details):
 def close_to_resident(state):
     if not state["visitor"]["active"] or state["identity"] is None:
         return False
-    activity = state["activity"]
-    if activity["kind"] == "moving" and state["tick"] < activity["until"]:
-        return False
-    place = PLACES[state["place"]]
+    x, y = resident_position(state)
     visitor = state["visitor"]
-    return math.hypot(place["x"] - visitor["x"], place["y"] - visitor["y"]) <= 135
+    return math.hypot(x - visitor["x"], y - visitor["y"]) <= 135
 
 
 def offer(state, db, store, archive):
     if state["identity"] is None:
         return {"awaken": "Choose your own name (title) and describe yourself as you are now (body)."}
     place = state["place"]
-    choices = {f"move:{key}": f"Walk to {destination['name']}. {destination['description']}"
-               for key, destination in PLACES.items() if key != place}
+    choices = {f"move:{key}": f"Walk toward {PLACES[key]['name']}."
+               for key in available_places(db, state)}
     choices.update({
         "idle": "Wait and do nothing for a little while.",
         "reflect": "Write a private journal entry (title, body).",
@@ -54,8 +51,8 @@ def offer(state, db, store, archive):
             choices[f"reply:{pending['id']}"] = "Reply to the waiting visitor message (body)."
         else:
             choices["speak"] = "Start a conversation with nearby Rigr (body)."
-    if place in {"home", "garden"}:
-        choices["rest"] = "Take a longer rest at the bed or bench."
+    if place in {"home", "garden", "lookout"}:
+        choices["rest"] = "Take a longer rest at the local resting place."
     if place in {"home", "library"}:
         choices["browse"] = "Browse the complete catalog at the terminal or archive shelves."
         choices["search"] = "Search full text and topics at the terminal or archive shelves (body is the query)."
@@ -160,6 +157,7 @@ class Actions:
             self.store.remember(db, event, memory[0], memory[1])
         if kind == "awaken":
             state["identity"]["description_event"] = event
+            db.execute("INSERT INTO discovered_places VALUES (?, ?, ?)", (self.store.resident_id, state["place"], event))
         elif kind in {"write", "craft", "reflect"}:
             shared = int(data.get("shared", False)) if kind != "reflect" else 0
             db.execute("INSERT INTO artifacts VALUES(?,?,?,?,?,?,?,?)",
@@ -195,6 +193,8 @@ class Actions:
     def act_move(self, db, state, target, title, body, folder, data):
         start = state["place"]
         points = route(start, target)
+        if not points:
+            raise Rejected("No walkable route reaches that place.")
         distance = sum(math.dist(a, b) for a, b in zip(points, points[1:]))
         state["place"] = target
         finish(state, "moving", f"Walking to {PLACES[target]['name']}", distance / 100, path=points, origin=start)
@@ -206,7 +206,7 @@ class Actions:
         return "Chose to wait for a while.", None
 
     def act_rest(self, db, state, target, title, body, folder, data):
-        where = "the bed" if state["place"] == "home" else "the garden bench"
+        where = {"home": "the bed", "garden": "the garden bench", "lookout": "the willow seat"}[state["place"]]
         finish(state, "resting", f"Resting at {where}", 65)
         return f"Settled down to rest at {where}.", None
 

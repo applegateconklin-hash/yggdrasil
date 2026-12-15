@@ -1,6 +1,11 @@
 """Stable world geometry, places, and objects used by every presentation layer."""
 
-PLACES = {
+from math import dist
+
+from .terrain import navigate, walkable
+
+
+VILLAGE = {
     "home": {"name": "The Hearth", "x": 255, "y": 240, "bounds": [100, 105, 412, 355],
              "description": "A quiet room with a desk, a terminal and somewhere to rest."},
     "library": {"name": "The Archive", "x": 895, "y": 228, "bounds": [745, 94, 1051, 341],
@@ -14,6 +19,44 @@ PLACES = {
     "arrival": {"name": "South Gate", "x": 578, "y": 704, "bounds": [522, 654, 635, 763],
                 "description": "The trailhead where visitors enter the world."},
 }
+
+PLACES = VILLAGE | {
+    "north-wood": {"name": "North Woodland", "x": 480, "y": -925, "bounds": [390, -990, 590, -845],
+                   "description": "A quiet trail runs between broad old trees."},
+    "west-wood": {"name": "West Forest", "x": -735, "y": -460, "bounds": [-820, -535, -650, -395],
+                  "description": "A stand of evergreen trees shelters a mossy path."},
+    "wildflowers": {"name": "Wildflower Meadow", "x": 475, "y": 1640, "bounds": [335, 1510, 620, 1730],
+                    "description": "Open ground with pockets of wildflowers and wide skies."},
+    "river-bridge": {"name": "Alder Bridge", "x": 1510, "y": 390, "bounds": [1420, 355, 1640, 424],
+                     "description": "The timber bridge crosses the east river."},
+    "east-bank": {"name": "East Bank", "x": 1780, "y": 990, "bounds": [1685, 900, 1895, 1090],
+                  "description": "A far bank trail follows the sound of the water."},
+    "lookout": {"name": "Willow Lookout", "x": 1190, "y": -185, "bounds": [1100, -260, 1270, -105],
+                "description": "A river overlook with a seat under a willow."},
+    "west-clearing": {"name": "Moss Clearing", "x": -370, "y": 1050, "bounds": [-505, 915, -220, 1170],
+                      "description": "Quiet open ground west of the meadow."},
+}
+
+
+APPROACHES = {
+    "crossroads": ("north-wood", "west-wood", "river-bridge"),
+    "arrival": ("wildflowers", "west-clearing"),
+    "north-wood": ("lookout",),
+    "river-bridge": ("east-bank", "lookout"),
+    "wildflowers": ("west-clearing",),
+    "west-wood": ("west-clearing",),
+}
+
+
+def available_places(db, state):
+    place = state["place"]
+    known = set(VILLAGE)
+    known.update(row[0] for row in db.execute(
+        "SELECT place FROM discovered_places WHERE actor=?", (state["identity"]["id"],)))
+    neighboring = set(APPROACHES.get(place, ()))
+    neighboring.update(key for key, values in APPROACHES.items() if place in values)
+    return [key for key in PLACES if key != place and key in known | neighboring]
+
 
 PATHS = [
     ["home", "crossroads", [[255, 330], [255, 399]]],
@@ -45,6 +88,10 @@ OBJECTS = {
              "description": "A shallow pool rings outward when drops fall from the leaves."},
     "workbench": {"name": "Workbench", "place": "workshop", "xy": [908, 529], "actions": ["craft", "open", "organize"],
                   "description": "A surface for creating described objects and keeping their records."},
+    "willow-seat": {"name": "Willow seat", "place": "lookout", "xy": [1190, -191], "actions": ["rest"],
+                    "description": "A low wooden seat looking over the river bends."},
+    "moss-stone": {"name": "Mossy standing stone", "place": "west-clearing", "xy": [-376, 1048],
+                   "actions": ["inspect"], "description": "Moss covers the shaded side of a dry stone."},
     "gate": {"name": "South gate", "place": "arrival", "xy": [578, 730], "actions": ["inspect"],
              "description": "A timber arch marking the entrance."},
 }
@@ -53,6 +100,9 @@ OBJECTS = {
 def route(start, finish):
     if start == finish:
         return [[PLACES[start]["x"], PLACES[start]["y"]]]
+    if start not in VILLAGE or finish not in VILLAGE:
+        a, b = PLACES[start], PLACES[finish]
+        return navigate((a["x"], a["y"]), (b["x"], b["y"]))
     for end, hub, bends in PATHS:
         if (start, finish) in ((end, hub), (hub, end)):
             points = [[PLACES[end]["x"], PLACES[end]["y"]], *bends,
@@ -69,12 +119,21 @@ def visitor_place(x, y):
     return None
 
 
-def walkable(x, y):
-    if visitor_place(x, y):
-        return True
-    for end, hub, _ in PATHS:
-        points = route(end, hub)
-        for (x1, y1), (x2, y2) in zip(points, points[1:]):
-            if min(x1, x2) - 26 <= x <= max(x1, x2) + 26 and min(y1, y2) - 26 <= y <= max(y1, y2) + 26:
-                return True
-    return False
+def resident_position(state):
+    activity = state["activity"]
+    place = PLACES[state["place"]]
+    if activity["kind"] != "moving" or state["tick"] >= activity["until"]:
+        return place["x"], place["y"]
+    points = activity["path"]
+    segments = [(a, b, dist(a, b)) for a, b in zip(points, points[1:])]
+    duration = activity["until"] - activity["start"]
+    if duration <= 0:
+        return tuple(points[-1])
+    elapsed = max(0, state["tick"] - activity["start"])
+    remaining = sum(length for _, _, length in segments) * elapsed / duration
+    for a, b, length in segments:
+        if length and remaining <= length:
+            ratio = remaining / length
+            return a[0] + (b[0] - a[0]) * ratio, a[1] + (b[1] - a[1]) * ratio
+        remaining -= length
+    return tuple(points[-1])

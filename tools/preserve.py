@@ -9,7 +9,7 @@ from pathlib import Path
 import sqlite3
 import time
 
-from yggdrasil.migrations import CURRENT_VERSION, LEGACY_TABLES, upgrade, verify, version
+from yggdrasil.migrations import LEGACY_TABLES, upgrade, verify, version
 
 
 def connect_readonly(path):
@@ -46,7 +46,7 @@ def copy_world(source, target, *, seconds=15):
         origin.backup(destination, pages=32, progress=watch, sleep=0.025)
     with closing(connect_readonly(target)) as db:
         current = version(db)
-        state = verify(db, expected=1 if current == 1 else CURRENT_VERSION, full=True)
+        state = verify(db, expected=current, full=True)
         return state, legacy_rows(db), current
 
 

@@ -12,7 +12,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .migrations import CURRENT_VERSION, initialize_lineage, record_step, verify
+from .migrations import CURRENT_VERSION, STEPS, record_step, verify
 
 SCHEMA_VERSION = CURRENT_VERSION
 DEFAULTS = {
@@ -109,8 +109,9 @@ class Store:
             else:
                 self.db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA)
                 self.save(self.db, seed())
-                initialize_lineage(self.db)
-                record_step(self.db, 2)
+                for target, step in STEPS.items():
+                    step(self.db)
+                    record_step(self.db, target)
                 self.db.commit()
             self.world_id, self.resident_id = self.db.execute(
                 "SELECT world_id, resident_id FROM world_metadata WHERE id=1").fetchone()

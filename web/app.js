@@ -148,7 +148,7 @@ function paintPresence() {
     pad(Math.floor(minutes / 60) % 24) + ":" + pad(minutes % 60);
   $("dpad").hidden = mode !== "visitor" || !visitor.active;
   $("map-hint").textContent = mode === "visitor" && visitor.active ?
-    "Walk with WASD, arrows or the pad" : "Select a place or object to inspect";
+    "Walk with WASD, arrows or the pad" : "Drag to pan · Select a place to inspect";
 }
 
 function paintPanel() {
@@ -443,7 +443,7 @@ async function poll() {
   try {
     if (!world) {
       world = await api("world");
-      renderer = worldRenderer($("map"), world, mapSelect);
+      renderer = worldRenderer($("map"), world, mapSelect, () => setFollow(false));
     }
     await refresh();
   } catch {
@@ -456,12 +456,16 @@ async function poll() {
 
 document.querySelectorAll("[data-mode]").forEach(item =>
   item.addEventListener("click", () => changeMode(item.dataset.mode)));
-$("follow").addEventListener("click", () => {
-  following = !following;
+function setFollow(value) {
+  following = value;
   $("follow").setAttribute("aria-pressed", following);
-  $("follow").textContent = following ? "Show entire world" : "Follow inhabitant";
+  $("follow").textContent = following ? "Stop following" : "Follow inhabitant";
   renderer?.follow(following);
-});
+}
+$("follow").addEventListener("click", () => setFollow(!following));
+$("village-view").addEventListener("click", () => { setFollow(false); renderer?.village(); });
+$("zoom-in").addEventListener("click", () => renderer?.zoom(1.22));
+$("zoom-out").addEventListener("click", () => renderer?.zoom(1 / 1.22));
 document.addEventListener("keydown", event => {
   const key = event.key.toLowerCase();
   if (mode !== "visitor" || !simulation?.visitor.active || !(key in directions) ||
