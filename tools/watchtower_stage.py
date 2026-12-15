@@ -1,7 +1,7 @@
 """Prepare an offline WATCHTOWER candidate from verified read-only copies."""
 
 import argparse
-from contextlib import closing
+from contextlib import ExitStack, closing
 from datetime import datetime, timezone
 import json
 import os
@@ -14,7 +14,7 @@ import time
 
 from tools.local_api import local_request
 from tools.preserve import application_rows, connect_readonly, file_digest
-from tools.release_switch import inspect_pair, parse_arguments, read_shortcut
+from tools.release_switch import inspect_pair, offline, parse_arguments, read_shortcut
 from yggdrasil.desktop import load_settings, windows_desktop
 from yggdrasil.migrations import verify
 from yggdrasil.server import world_key
@@ -74,7 +74,7 @@ $shortcut.Save()
                    })
 
 
-def stage(shortcut, bundle, bundle_sha, output, control_port):
+def stage(shortcut, bundle, bundle_sha, output, control_port, *, stopped_source=False):
     if file_digest(bundle) != bundle_sha.lower():
         raise RuntimeError("The runtime bundle does not match the qualified archive digest.")
     if not 1 <= control_port <= 65535:
@@ -94,11 +94,28 @@ def stage(shortcut, bundle, bundle_sha, output, control_port):
     if str(old_world) != original["world"] or old_id != original["world_id"] or not original["watchtower"]:
         raise RuntimeError("The installed world and phone route must agree before staging.")
     ready_url = f"http://127.0.0.1:{original['port']}"
-    ready = local_request(ready_url, "/api/ready")
-    if (not ready["ready"] or ready["world_id"] != old_id or ready["world"] != world_key(old_world)
+    ready = None if stopped_source else local_request(ready_url, "/api/ready")
+    if ready is not None and (not ready["ready"] or ready["world_id"] != old_id or ready["world"] != world_key(old_world)
             or ready["schema_version"] != original["schema"]):
         raise RuntimeError("Staging needs a verified running installation which matches its shortcut.")
 
+    with ExitStack() as scope:
+        if stopped_source:
+            offline((original,), scope)
+            with closing(connect_readonly(old_world)) as db:
+                state = verify(db, expected=original["schema"])
+                if not state["config"]["paused"] or state["visitor"]["active"]:
+                    raise RuntimeError("Stop the source after pausing and ending the active visitor.")
+                if db.execute("SELECT 1 FROM ia_jobs WHERE status IN ('queued','running') LIMIT 1").fetchone():
+                    raise RuntimeError("Drain pending Archive requests before staging.")
+        return copy_verified_stage(bundle, output, control_port, link, original_link_digest, original,
+                                   shortcut_target, config, config_digest, settings, base, catalog,
+                                   old_world, old_id, ready_url, ready)
+
+
+def copy_verified_stage(bundle, output, control_port, link, original_link_digest, original,
+                        shortcut_target, config, config_digest, settings, base, catalog,
+                        old_world, old_id, ready_url, ready):
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     staged = output / "runtime"
@@ -170,26 +187,27 @@ def stage(shortcut, bundle, bundle_sha, output, control_port):
     staged_config = staged / "data" / "desktop.json"
     staged_config.write_text(json.dumps(settings, indent=2) + "\n", encoding="utf-8")
     load_settings(staged_config)
-    candidate_shortcut = output / "Rehearsal only.lnk"
+    candidate_shortcut = output / ("Rehearsal only.lnk" if ready else "Staged release.lnk")
     make_shortcut(candidate_shortcut, staged, shortcut_target["target"])
     copied = inspect_pair(candidate_shortcut)
-    end = local_request(ready_url, "/api/ready")
+    end = local_request(ready_url, "/api/ready") if ready else None
     with closing(connect_readonly(catalog)) as db:
         if application_rows(db) != catalog_rows:
             raise RuntimeError("The live world catalog changed during the rehearsal. Retake the rehearsal.")
-    if (not end["ready"] or end["pid"] != ready["pid"] or end["world_id"] != old_id
-            or file_digest(link) != original_link_digest or file_digest(config) != config_digest
+    if (end and (not end["ready"] or end["pid"] != ready["pid"] or end["world_id"] != old_id)):
+        raise RuntimeError("The live source changed during the rehearsal.")
+    if (file_digest(link) != original_link_digest or file_digest(config) != config_digest
             or copied["world_id"] != old_id
             or copied["schema"] != original["schema"] or copied["watchtower"] != original["watchtower"]
             or Path(copied["world"]) == old_world):
         raise RuntimeError("The owner runtime changed or the staged candidate did not match the expected world and route.")
 
-    # This is an offline rehearsal, never an activation pointer.
     summary = {"captured_utc": datetime.now(timezone.utc).isoformat(), "schema": copied["schema"],
-               "original_pid_unchanged": True, "selected_lineage_preserved": True,
+               "original_pid_unchanged": bool(ready), "source_locked_offline": ready is None,
+               "selected_lineage_preserved": True,
                "registered_worlds_and_checkpoints_verified": True, "existing_phone_grants_and_sessions_verified": True,
                "candidate_control_port": control_port, "candidate_never_started": True,
-               "live_shortcut_and_configuration_untouched": True, "rehearsal_only": True}
+               "live_shortcut_and_configuration_untouched": True, "rehearsal_only": ready is not None}
     (output / "read-only-stage-summary.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
     return summary
 
@@ -200,9 +218,11 @@ def main():
     parser.add_argument("--sha256", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--control-port", type=int, default=8778)
+    parser.add_argument("--stopped-source", action="store_true",
+                        help="Stage a fresh cutover copy from a verified paused and offline source.")
     args = parser.parse_args()
     print(json.dumps(stage(windows_desktop() / "YGGDRASIL.lnk", args.bundle, args.sha256, args.output,
-                           args.control_port), indent=2))
+                           args.control_port, stopped_source=args.stopped_source), indent=2))
 
 
 if __name__ == "__main__":

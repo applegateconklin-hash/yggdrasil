@@ -77,3 +77,8 @@ acts or a phone session changes. At cutover, pause and drain activity, take fres
 under the [release procedure](program/V1-FOUNDATIONS/PRESERVATION.md), and keep the original runtime
 and launcher recovery journal. Verify the ordinary phone route with the already paired phone before
 adding or pairing the separate lifecycle route. Verify the controller port is free before activation.
+Use the same command with `--stopped-source` for a fresh cutover copy after the approved pause,
+Archive drain, graceful shutdown, and verified private backup. It holds the source leases and
+loopback ports offline while checking the paused resident state and copying the complete catalog.
+Submit the resulting `Staged release.lnk` to the release-switch journal. Staging leaves the installed
+shortcut and Serve paths untouched.

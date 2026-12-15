@@ -1,0 +1,16 @@
+{
+  "captured_utc": "2026-12-15T17:31:31.186354+00:00",
+  "schema": 11,
+  "original_pid_unchanged": false,
+  "source_locked_offline": true,
+  "selected_lineage_preserved": true,
+  "registered_worlds_and_checkpoints_verified": true,
+  "existing_phone_grants_and_sessions_verified": true,
+  "candidate_control_port": 8778,
+  "candidate_never_started": true,
+  "live_shortcut_and_configuration_untouched": true,
+  "rehearsal_only": false,
+  "verified_release_selection": true,
+  "verified_release_rollback": true,
+  "installed_selection_untouched": true
+}

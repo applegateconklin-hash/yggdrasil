@@ -44,3 +44,14 @@ the independent cutover. Validate ordinary phone access before adding the lifecy
 start, stop, receipt recovery and grant revocation on the paired physical phone during approved
 maintenance. Keep Vesper's world selected in production and exercise fresh awakening in a disposable
 world.
+
+## Maintenance preparation
+
+The December 15 stopped-source rehearsal used a disposable copy. It verified source leases,
+world and checkpoint preservation, and existing phone grants and sessions. Windows release
+selection and rollback both succeeded while the production shortcut and configuration remained
+unchanged. The Windows suite passed all 96 tests. The rehearsal neither started the candidate
+backend nor qualified physical Android.
+
+[Rehearsal result](world-controls-offline-cutover.json) SHA-256
+`2ad7e3c1c136797870544c3a964fcf1c80d28c89c3f9ec347bbf05b10256c9a8`.
