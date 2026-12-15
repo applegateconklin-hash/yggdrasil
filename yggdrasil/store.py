@@ -81,7 +81,9 @@ class FileLease:
 
 
 class Store:
-    def __init__(self, path, *, create=True, expected_world=None):
+    def __init__(self, path, *, create=True, expected_world=None, terrain_seed=None):
+        if terrain_seed is not None and (type(terrain_seed) is not int or not 0 <= terrain_seed < 2**32):
+            raise ValueError("Terrain seed must be a whole number from 0 to 4,294,967,295.")
         self.path = Path(path)
         if not create and not self.path.is_file():
             raise RuntimeError("Configured world is missing. Restore its verified deployment or initialize a new world explicitly.")
@@ -106,6 +108,8 @@ class Store:
                 self.save(self.db, seed())
                 for target, step in STEPS.items():
                     step(self.db)
+                    if target == 3 and terrain_seed is not None:
+                        self.db.execute("UPDATE region SET seed=? WHERE id='midgard'", (terrain_seed,))
                     record_step(self.db, target)
                 self.db.commit()
             self.world_id, self.resident_id = self.db.execute(
@@ -172,7 +176,7 @@ class Store:
     def valid_backup_id(identifier):
         return isinstance(identifier, str) and re.fullmatch(r"snapshot-\d{8}T\d{6}-[0-9a-f]{8}", identifier)
 
-    def backup(self):
+    def backup(self, *, full=False):
         identifier = "snapshot-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
         with self.lock:
             self.backups.mkdir(parents=True, exist_ok=True)
@@ -180,7 +184,7 @@ class Store:
             snapshot = sqlite3.connect(pending)
             try:
                 self.db.backup(snapshot)
-                self.verify(snapshot)
+                self.verify(snapshot, full=full)
             finally:
                 snapshot.close()
             pending.replace(self.backups / (identifier + ".sqlite3"))

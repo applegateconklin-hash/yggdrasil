@@ -6,7 +6,16 @@ from .ecology import distance_to_line
 from .world import PLACES, resident_position, visitor_place
 
 
-MATERIALS = ("wood", "stone", "flower_seeds", "tree_seeds")
+MATERIAL_CATALOG = {
+    "wood": ("Lumber", "pieces"), "steel": ("Steel", "pieces"), "copper": ("Copper", "pieces"),
+    "brass": ("Brass", "pieces"), "stone": ("Stone", "pieces"), "clay": ("Clay", "pieces"),
+    "glass": ("Glass", "pieces"), "fabric": ("Fabric", "pieces"), "leather": ("Leather", "pieces"),
+    "fasteners": ("Fasteners", "pieces"), "paints_pigments": ("Paints and pigments", "lots"),
+    "electronic_components": ("Electronic components", "lots"),
+    "flower_seeds": ("Flower seeds", "seeds"), "tree_seeds": ("Tree seeds", "seeds"),
+}
+MATERIALS = tuple(MATERIAL_CATALOG)
+INVENTORY_LIMIT = 999
 RECIPES = {"bench": {"wood": 3}, "birdhouse": {"wood": 2}, "stone_marker": {"stone": 2}}
 PLANTS = {"flower": ("flower_seeds", "wildflower", 0), "tree": ("tree_seeds", "sapling", 14)}
 PLACEABLE = {"bench": ("bench", 21), "birdhouse": ("birdhouse", 11), "stone_marker": ("stone", 15)}
@@ -74,7 +83,7 @@ def increment(db, actor, material, amount):
     if material not in MATERIALS or type(amount) is not int or amount == 0:
         raise MakingRejected("Choose an allowed material and quantity.")
     current = supplies(db, actor).get(material, 0)
-    if not 0 <= current + amount <= 99:
+    if not 0 <= current + amount <= INVENTORY_LIMIT:
         raise MakingRejected("The material is unavailable or the inventory is full.")
     db.execute("INSERT INTO inventory(actor,material,units) VALUES (?,?,?) "
                "ON CONFLICT(actor,material) DO UPDATE SET units=excluded.units", (actor, material, current + amount))

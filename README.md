@@ -1,8 +1,8 @@
-# YGGDRASIL Genesis
+# YGGDRASIL V1 Foundations
 
 A persistent local world with one autonomous simulated inhabitant. The Windows backend owns the clock, world state and decision schedule. The browser displays the live world and gives Rigr visitor and administrator controls.
 
-The [V1 Foundations plan](docs/program/V1-FOUNDATIONS/PLAN.md) and [progress register](docs/program/V1-FOUNDATIONS/PROGRESS.md) track the proposed expansion. The current application remains Genesis with Windows desktop integration.
+The [V1 Foundations plan](docs/program/V1-FOUNDATIONS/PLAN.md) and [progress register](docs/program/V1-FOUNDATIONS/PROGRESS.md) track the current candidate. The installed Genesis compatibility build has separate release evidence. Use [staged preservation](docs/program/V1-FOUNDATIONS/PRESERVATION.md) to qualify an existing world on a copy.
 
 ## Launch on Windows
 
@@ -19,15 +19,15 @@ python -m yggdrasil --open
 .\Launch-Yggdrasil.cmd --no-open --port 8767 --data data\experiment\world.sqlite3
 ```
 
-The default world is `data\world.sqlite3`. For a console launch, **Ctrl+C** in that console also saves and shuts down.
+The default world is `data\world.sqlite3`. Explicitly initialize an empty default installation once with `python -m yggdrasil --initialize-world`. A configured missing world needs recovery or a deliberately created new world. For a console launch, **Ctrl+C** also saves and shuts down.
 
 ## Operating modes
 
 - **Observer** shows activity, the inhabitant’s self-description, recent events and creations. **Follow inhabitant** zooms and follows their position. Select a room or object on the map to inspect it.
 - **Visitor** enters as Rigr at the South Gate. The arrow keys, WASD and the map’s direction pad walk through the paths and rooms. Approach the inhabitant to send a message. In **Interact**, select a nearby object to read from the archive, search the terminal or open shared creations. The world continues its ordinary decision schedule while you visit. Choose **Leave world** to remove your avatar when you are done visiting.
-- **Administrator** pauses or resumes autonomy, runs a single decision while paused, lists local models, and changes decision intervals and inference budgets. It also saves snapshots, restores earlier worlds, shows event history and stops the server. Pause before restoring. The restore operation saves a snapshot of the current state first.
+- **Administrator** pauses or resumes autonomy, runs a single decision while paused, lists local models, and changes decision intervals and inference budgets. Use [World Manager](docs/world-manager.md) for checkpoints, restart, separate worlds, fresh awakening, and switching. Use [Foundry](docs/foundry.md) for material deliveries. Device approvals and shutdown remain under administrator controls.
 
-See [Architecture and persistence](docs/architecture.md), [World and actions](docs/world.md), and [Isolation](docs/isolation.md).
+See [Architecture and persistence](docs/architecture.md), [World and actions](docs/world.md), [local and private access](docs/watchtower.md), [Internet Archive reading](docs/internet-archive.md), and [Isolation](docs/isolation.md).
 
 ## Qualification commands
 
@@ -47,8 +47,6 @@ python -m venv .venv
 
 Run the smoke and live qualification sequentially. Both run on isolated SQLite worlds and use the existing Ollama endpoint. The deterministic browser check uses a mock provider. The live check reports which actions the model chose in its bounded scenarios. Output directories must be new. [Genesis qualification](evidence/README.md) and [Windows desktop qualification](evidence/desktop/README.md) record the observed results.
 
-## Next development
+## Release status
 
-1. Measure long-running behavioral variety on multiple seeded-from-empty worlds and across local models. Improve retrieval and exposure to prior unfinished projects using those results.
-2. Add owner-facing memory and project history views with source-event links, along with artifact editing and a physical inventory view.
-3. Extend the versioned world contract for a second resident or a separate renderer after profiling prompt size, scheduler behavior, and world contention.
+The [acceptance register](docs/program/V1-FOUNDATIONS/ACCEPTANCE.md) defines qualification. Real-device tests, exclusive real-inference endurance, and production activation are tracked separately. [Future Foundry and embodiment design](docs/design/FOUNDRY-MOBILE-MATERIALS-AMENDMENT-003.md) remains a backlog.

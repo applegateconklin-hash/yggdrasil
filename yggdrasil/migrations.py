@@ -5,11 +5,10 @@ import sqlite3
 import uuid
 from datetime import datetime, timezone
 
-
+from .foundry import initialize as initialize_foundry
 from .research import TABLES as RESEARCH_TABLES, initialize as initialize_research
 
-
-CURRENT_VERSION = 10
+CURRENT_VERSION = 11
 LEGACY_TABLES = ("world", "events", "memories", "artifacts", "messages", "decisions")
 LEGACY_FIELDS = {"tick", "config", "identity", "place", "activity", "visitor", "relationship", "recent_readings"}
 
@@ -79,6 +78,8 @@ def verify(db, *, expected=CURRENT_VERSION, full=False):
         raise RuntimeError("World snapshot is missing actor or companion records.")
     if actual >= 10 and (not RESEARCH_TABLES <= tables or not db.execute("SELECT 1 FROM ia_runtime WHERE id=1").fetchone()):
         raise RuntimeError("World snapshot is missing Internet Archive reading records.")
+    if actual >= 11 and "foundry_deliveries" not in tables:
+        raise RuntimeError("World snapshot is missing Foundry deliveries.")
     require_integrity(db, full=full)
     return state
 
@@ -197,7 +198,7 @@ def initialize_creation(db):
 
 
 STEPS = {2: initialize_lineage, 3: initialize_region, 4: initialize_ecology, 5: initialize_memory,
-         6: initialize_conversation, 7: initialize_mail, 8: initialize_creation, 9: initialize_companion, 10: initialize_research}
+         6: initialize_conversation, 7: initialize_mail, 8: initialize_creation, 9: initialize_companion, 10: initialize_research, 11: initialize_foundry}
 
 
 def upgrade(db):

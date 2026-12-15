@@ -3,7 +3,7 @@
 import math
 from dataclasses import dataclass
 
-from . import companion, mail, making
+from . import companion, foundry, mail, making
 from .internet_archive import ArchiveError
 from .knowledge import CATALOG_PAGE, pages
 from .memory import known_evidence
@@ -65,8 +65,8 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None)
                                           else "Read this letter again at the terminal.")
             if row["received"] is not None:
                 choices[f"mail_reply:{key}"] = "Write a reply at the terminal (body and mail_kind)."
-    if place in {"home", "library"}:
-        choices["browse"] = "Browse the complete catalog at the terminal or archive shelves."
+    if place in {"home", "library"} and (research is None or research.offline_collection(db, state)):
+        choices["browse"] = "Browse the complete offline catalog at the terminal or archive shelves."
         choices["search"] = "Search full text and topics at the terminal or archive shelves (body is the query)."
         catalog = archive.browse()
         bounds = min(len(catalog) - 1, state.get("catalog_offset", 0))
@@ -90,6 +90,7 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None)
                 choices[f"previous_page:{active}"] = "Return to the previous section."
             choices[f"bookmark:{active}"] = "Bookmark the current page for returning later."
             choices[f"reading_note:{active}"] = "Save a persistent reading note for this page (title, body)."
+    if place in {"home", "library"}:
         choices["write"] = ("Create a persistent document using the terminal (title, body, optional folder and shared)."
                             if place == "home" else
                             "Write persistent reading notes at the table (title, body, optional folder and shared).")
@@ -101,7 +102,7 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None)
             if work["kind"] == "draft":
                 choices[f"finish_draft:{work['id']}"] = f"Finish {work['title']} (genre and optional shared setting)."
     actor = state["identity"]["id"]
-    materials = making.supplies(db, actor)
+    materials = foundry.visible_inventory(db, actor, place)
     animal = companion.read(db, actor)
     if companion.opportunity(state, animal):
         choices["adopt"] = "Optionally adopt the garden cat. You may choose a title for its name or leave it unnamed."

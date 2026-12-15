@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 import http.client
 import json
@@ -100,6 +101,35 @@ class WatchtowerTests(unittest.TestCase):
         self.assertTrue(all(len(token) == 64 and token not in visitor["Cookie"] for token in tokens))
         self.access.revoke(device)
         self.assertEqual(self.request("/api/state", headers=visitor)[0], 401)
+
+    def test_foundry_grant_only_and_simultaneous_delivery_retry(self):
+        payload = {"world": self.sim.store.world_id, "material": "wood", "quantity": 100,
+                   "request_id": "delivery-both-clients", "note": ""}
+        observer, _ = self.pair(["observer"])
+        self.assertEqual(self.request("/api/foundry", headers=observer)[0], 403)
+        self.assertEqual(self.request("/api/foundry/give", payload, observer)[0], 403)
+        headers, device = self.pair(["foundry"])
+        self.assertEqual(self.request("/api/foundry", headers=headers)[0], 403)
+        status, data, cookie = self.request("/api/session", {"mode": "foundry"}, headers)
+        self.assertEqual(status, 200)
+        mobile = {"Cookie": cookie["Set-Cookie"].split(";", 1)[0], "X-Yggdrasil-CSRF": data["csrf"]}
+        self.assertEqual(self.request("/api/foundry/give", payload, {"Cookie": mobile["Cookie"]})[0], 403)
+        self.assertEqual(self.request("/api/foundry/give", payload, mobile | {"Origin": "https://example.org"})[0], 403)
+        self.assertEqual(self.request("/api/foundry/give", payload | {"world": "different"}, mobile)[0], 400)
+        self.assertEqual(self.request("/api/admin/world-manager/fresh", {}, mobile)[0], 403)
+        self.assertEqual(self.request("/api/admin/shutdown", {}, mobile)[0], 403)
+        self.assertEqual(self.request("/api/mail/send", {}, mobile)[0], 403)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            a = executor.submit(local_request, self.local.origin, "/api/foundry/give", payload)
+            b = executor.submit(self.request, "/api/foundry/give", payload, mobile)
+            desktop, (status, phone, _) = a.result(), b.result()
+        self.assertEqual(status, 200)
+        self.assertEqual(desktop["receipt"]["id"], phone["receipt"]["id"])
+        self.assertNotEqual(desktop["receipt"]["duplicate"], phone["receipt"]["duplicate"])
+        self.assertEqual(next(item["quantity"] for item in phone["stock"] if item["material"] == "wood"), 100)
+        self.assertEqual(len(phone["deliveries"]), 1)
+        self.access.revoke(device)
+        self.assertEqual(self.request("/api/foundry", headers=mobile)[0], 401)
 
     def test_expiry_and_distinct_grants(self):
         code = self.access.challenge(["observer"])["code"]

@@ -67,6 +67,8 @@ PATHS = [
 ]
 
 OBJECTS = {
+    "foundry_storage": {"name": "Foundry storage", "place": "workshop", "xy": [946, 599],
+                        "actions": ["stock"], "description": "Material shelves and bins by the Foundry workbench."},
     "bed": {"name": "Bed", "place": "home", "xy": [164, 178], "actions": ["rest"],
             "description": "A made bed near the west wall."},
     "desk": {"name": "Writing desk", "place": "home", "xy": [321, 274], "actions": ["journal", "write"],

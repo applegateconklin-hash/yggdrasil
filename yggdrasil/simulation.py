@@ -6,7 +6,7 @@ import threading
 import time
 import uuid
 
-from . import companion, mail, making
+from . import companion, foundry, mail, making
 from .internet_archive import ArchiveError
 from .research import Research
 from .knowledge import pages
@@ -48,8 +48,10 @@ RANGES = {"reply_grace": (10, 300), "interval": (2, 600), "timeout": (5, 300), "
 
 class Simulation:
     def __init__(self, store, provider, archive, *, clock=time.monotonic, sky_settings=None,
-                 sky_factory=Sky, research_settings=None, research_factory=Research):
+                 sky_factory=Sky, research_settings=None, research_factory=Research, held=False):
         self.store, self.provider, self.archive = store, provider, archive
+        self.held = held
+        self.runtime_id = uuid.uuid4().hex
         if hasattr(archive, "bind"):
             archive.bind(store)
         self.clock = clock
@@ -75,7 +77,8 @@ class Simulation:
             self.sky = sky_factory(self.region_seed, sky_settings,
                                    store.path.resolve().parent / ".shared-sky" / (store.world_id + ".json"))
             self.actions.sky = self.sky
-            self.sky.choose(state["config"].get("sky_mode", "independent"))
+            if not held:
+                self.sky.choose(state["config"].get("sky_mode", "independent"))
             state["visitor"]["active"] = False
             db.execute("UPDATE visits SET ended='connection_lost' WHERE ended IS NULL")
             prior = db.execute("SELECT id,witnessed,farewell_message FROM visits ORDER BY entered_event DESC LIMIT 1").fetchone()
@@ -86,7 +89,8 @@ class Simulation:
             self.paused = state["config"]["paused"]
             store.event(db, state, "system", "start", "Simulation backend started.")
             store.save(db, state)
-        self.research = research_factory(store, research_settings)
+        research_options = {"held": True} if held else {}
+        self.research = research_factory(store, research_settings, **research_options)
         self.actions.research = self.research
         self.worker = threading.Thread(target=self.scheduler, name="yggdrasil-cognition")
         self.worker.start()
@@ -114,6 +118,9 @@ class Simulation:
             with self.condition:
                 if self.stopping:
                     return
+                if self.held:
+                    self.condition.wait(timeout=1)
+                    continue
                 now = self.clock()
                 self.expire_visit()
                 if not self.paused and now >= self.ecology_update:
@@ -155,7 +162,7 @@ class Simulation:
         self.populations = populations
 
     def tick(self):
-        return round(self.anchor_tick + (0 if self.paused else self.clock() - self.anchor_time), 3)
+        return round(self.anchor_tick + (0 if self.paused or self.held else self.clock() - self.anchor_time), 3)
 
     def world(self, db):
         state = self.store.state(db)
@@ -179,6 +186,7 @@ class Simulation:
 
     def observation(self, db, state, choices):
         identity = state["identity"]
+        foundry.discover_stock(db, self.store, state)
         messages = [dict(row) for row in db.execute(
             "SELECT id,event_id,speaker,body,pending FROM messages ORDER BY id DESC LIMIT 4")][::-1]
         pending = pending_turn(db, self.presence.visit) if self.presence.alive() else None
@@ -195,7 +203,7 @@ class Simulation:
                           *[message["body"] for message in messages[-3:]],
                           *([item["title"] for item in identity["interest"][:5]] if identity else [])])
         current = state["activity"].get("resource")
-        content = self.archive.read(current) if current else None
+        content = self.archive.read(current) if current and self.research.offline_collection(db, state) else None
         if content and "page" in state["activity"]:
             sections = pages(content)
             page = state["activity"]["page"]
@@ -231,7 +239,7 @@ class Simulation:
             "identity": profile, **scene, "visitor_nearby": close_to_resident(state), "sky_outside": sky_observed,
             "companion": companion.public(self.pet) if companion.nearby(state, self.pet) else None,
             "cat_nearby_for_adoption": companion.opportunity(state, self.pet),
-            "inventory": making.supplies(db, self.store.resident_id),
+            "inventory": foundry.visible_inventory(db, self.store.resident_id, state["place"]),
             "working_parcel_spots": making.suggested_spots(db, self.habitat, state),
             "nearby_made_objects": [dict(row) for row in making.nearby_items(db, state)],
             "departure": departure,
@@ -277,6 +285,9 @@ class Simulation:
             with self.condition:
                 if self.stopping:
                     return
+                if self.held:
+                    self.condition.wait(timeout=.8)
+                    continue
                 with self.store.transaction() as db:
                     state = self.world(db)
                     remaining = state["activity"]["until"] - state["tick"]
@@ -387,6 +398,7 @@ class Simulation:
         with self.condition, self.store.lock:
             db = self.store.db
             state = self.world(db)
+            state["world_runtime"] = self.runtime_id
             state["sky"] = self.sky.view(state)
             state["visitor"] = state["visitor"].copy()
             if self.presence.visit and not self.presence.alive():
@@ -643,6 +655,8 @@ class Simulation:
             if not book:
                 raise Rejected("Reading does not exist.")
             result["reading"] = book
+        elif verb == "stock" and key == "foundry_storage":
+            result["stock"] = self.foundry_stock()["stock"]
         elif verb == "open":
             result["creations"] = self.store.artifacts(db, shared_only=True)
         self.store.event(db, state, "visitor", "object", f"Rigr used {obj['name']}.", object=key, verb=verb)
@@ -685,6 +699,20 @@ class Simulation:
                                          kind=kind, key=key, sent=utc(), reply=reply, thread=thread)
                 return {"id": identifier, "delivery": "delivered"}
         except mail.MailRejected as exc:
+            raise Rejected(str(exc)) from exc
+
+    def foundry_stock(self):
+        with self.store.lock:
+            db = self.store.db
+            return foundry.report(db, self.store.state(db), self.store)
+
+    def foundry_delivery(self, data):
+        try:
+            with self.condition, self.store.transaction() as db:
+                state = self.world(db)
+                receipt = foundry.deliver(db, state, self.store, data, utc())
+                return {"receipt": receipt, **foundry.report(db, state, self.store)}
+        except (foundry.DeliveryRejected, making.MakingRejected, mail.MailRejected) as exc:
             raise Rejected(str(exc)) from exc
 
     def stewardship(self):
@@ -784,7 +812,9 @@ class Simulation:
 
     def archive_research(self):
         with self.store.lock:
-            return self.research.projection(self.store.db, owner=True)
+            report = self.research.projection(self.store.db, owner=True)
+            report["archive_only"] = self.store.state(self.store.db)["config"].get("archive_only", False)
+            return report
 
     def admin(self, command, data):
         with self.condition:
@@ -836,6 +866,12 @@ class Simulation:
                         result = self.research.configure(db, data["enabled"])
                     except ArchiveError as exc:
                         raise Rejected(str(exc)) from exc
+                elif command == "library-access":
+                    if data.keys() != {"archive_only"} or type(data["archive_only"]) is not bool:
+                        raise Rejected("Choose whether to show the local collection while online discovery is enabled.")
+                    state["config"]["archive_only"] = data["archive_only"]
+                    self.epoch += 1
+                    result = data.copy()
                 elif command == "sky":
                     state["config"] = config_update(state["config"], state["tick"], data, self.sky.settings is not None)
                     self.sky.choose(state["config"]["sky_mode"])
@@ -877,9 +913,26 @@ class Simulation:
             raise Rejected("Choose a locally installed model name with an explicit tag.")
         return current | data
 
+    def hold_for_restart(self):
+        with self.condition:
+            self.reanchor(self.tick())
+            self.held = True
+            if not self.condition.wait_for(lambda: not self.busy, timeout=8):
+                self.release_hold()
+                raise Rejected("The current decision is still finishing. Retry when it is idle.")
+
+    def release_hold(self):
+        with self.condition, self.store.lock:
+            self.anchor_time = self.ecology_update = self.clock()
+            self.held = False
+            state = self.store.state(self.store.db)
+            self.sky.choose(state["config"].get("sky_mode", "independent"))
+            self.research.activate()
+            self.condition.notify_all()
+
     def stop(self):
         with self.condition:
-            if self.closed or self.stopping:
+            if self.closed:
                 return
             self.stopping = True
             self.condition.notify_all()
@@ -888,6 +941,8 @@ class Simulation:
         self.research.close()
         self.worker.join(timeout=8)
         self.environment.join(timeout=5)
+        if self.worker.is_alive() or self.environment.is_alive():
+            raise RuntimeError("The simulation workers did not stop. The existing world remains selected.")
         with self.condition, self.store.transaction() as db:
             state = self.world(db)
             self.save_ecology(db)

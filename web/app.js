@@ -1,4 +1,6 @@
 import {archiveReading} from "/archive-reader.js";
+import {createFoundry} from "/foundry.js";
+import {createWorldManager} from "/world-manager.js";
 import {worldRenderer} from "/world.js";
 import {createConversation} from "/conversation.js";
 import {createStewardship} from "/stewardship.js";
@@ -13,7 +15,8 @@ const modes = {
   observer: [["resident", "Identity"], ["archive", "Personal Archive"], ["research", "Internet Archive"], ["sky", "Sky"], ["events", "Events"], ["creations", "Creations"], ["object", "Inspect"]],
   visitor: [["talk", "Conversation"], ["object", "Interact"], ["creations", "Shared"]],
   mail: [["mail", "Correspondence"]],
-  admin: [["admin", "Controls"], ["stewardship", "Stewardship"], ["events", "History"], ["creations", "Creations"]],
+  foundry: [["foundry", "Materials"]],
+  admin: [["admin", "Controls"], ["world-manager", "World Manager"], ["foundry", "Foundry"], ["stewardship", "Stewardship"], ["events", "History"], ["creations", "Creations"]],
 };
 const directions = {arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1],
   arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0]};
@@ -31,6 +34,13 @@ let deviceState, deviceCode;
 let archiveOptions = {section: "writings", q: "", category: "", from: "", to: ""};
 let archiveResults, archiveSerial = 0;
 let researchReport, researchPending;
+const resumedWorldManager = sessionStorage.getItem("world-manager-reload");
+sessionStorage.removeItem("world-manager-reload");
+const foundry = createFoundry({node, append, api, report: toast});
+const manager = createWorldManager(api, {report: toast, reload: message => {
+  sessionStorage.setItem("world-manager-reload", message);
+  location.reload();
+}});
 
 function node(tag, value, className) {
   const element = document.createElement(tag);
@@ -182,6 +192,8 @@ function changeTab(next) {
   paintPanel();
   if (next === "archive" && !archiveResults) run(() => loadArchive());
   if (next === "research" || next === "admin") run(loadResearch);
+  if (next === "world-manager") run(manager.renew);
+  if (next === "foundry") run(foundry.renew);
 }
 function paintMode(next) {
   mode = next;
@@ -227,7 +239,7 @@ function mapSelect(type, key) {
   selection = {type, key};
   objectResult = undefined;
   renderer.select(key);
-  const interactMode = ["admin", "mail"].includes(mode) ? "observer" : mode;
+  const interactMode = ["admin", "mail", "foundry"].includes(mode) ? "observer" : mode;
   run(async () => {
     if (interactMode !== mode) await changeMode(interactMode);
     signature = undefined;
@@ -283,18 +295,22 @@ function paintPanel() {
     archive: () => [archiveResults, archiveOptions],
     research: () => researchReport,
     creations: () => [creations, olderCreations, moreCreations],
+    "world-manager": () => [],
+    foundry: () => [],
     stewardship: () => [simulation.events?.filter(item => item.origin === "owner" || item.kind === "proposal").slice(0, 5)],
     mail: () => [identity?.name, simulation.mail_unread],
     talk: () => [messages, simulation.message_before, simulation.visit, simulation.controls_visit, visitor.active, findVisitorPlace(visitor), close, identity?.name, status.paused],
     object: () => [selection, objectResult, findVisitorPlace(visitor),
       selection?.type === "world-item" ? simulation.world_items.find(item => item.id === selection.key) : null],
-    admin: () => [config, status.paused, status.busy, status.step_pending, status.error, backups, inventory, deviceState, deviceCode, simulation.ecology?.populations, researchReport?.enabled],
+    admin: () => [config, status.paused, status.busy, status.step_pending, status.error, backups, simulation.world_manager, inventory, deviceState, deviceCode, simulation.ecology?.populations, researchReport?.enabled, researchReport?.archive_only],
   }[tab]();
   const next = JSON.stringify([mode, tab, relevant]);
   if (signature === next) return;
   signature = next;
   ({
     resident: showResident, archive: showArchive, events: showEvents, creations: showCreations, talk: showTalk,
+    "world-manager": () => render(manager.root),
+    foundry: () => render(foundry.root),
     research: () => render(archiveReading(researchReport)), object: showObject, admin: showAdmin, mail: showMail, sky: showSky, stewardship: showStewardship,
   })[tab]();
 }
@@ -527,6 +543,7 @@ function showObject() {
     parts.push(muted("Go to " + world.places[object.place].name + " to interact."));
   } else {
     const controls = [button("Inspect", () => useObject(key, "inspect").then(() => toast("Examined " + object.name)))];
+    if (object.actions.includes("stock")) controls.push(button("Inspect materials", () => useObject(key, "stock")));
     if (object.actions.includes("browse")) controls.push(button("Browse books", () => useObject(key, "browse")));
     if (object.actions.includes("read") && !object.actions.includes("browse")) {
       controls.push(button("Show readable books", () => {
@@ -552,6 +569,9 @@ function showObject() {
           button(item.title, () => useObject(key, "read", {resource: item.id}), "linklike") :
           node("p", item.title), node("small", item.subject)), "No matching books."));
     }
+    if (objectResult?.stock) parts.push(list(objectResult.stock.filter(row => row.quantity > 0), row =>
+      append(node("li", undefined, "item"), node("strong", row.name), node("small", row.quantity + " " + row.unit)),
+    "The shelves are empty."));
     if (objectResult?.creations) parts.push(list(objectResult.creations, creationItem, "No shared creations."));
   }
   render(...parts);
@@ -580,7 +600,7 @@ function deviceControls() {
   }
   const form = node("form", undefined, "fields");
   for (const [value, label] of [["observer", "Read the Personal Archive"], ["visitor", "Enter as a visitor"],
-    ["mail", "Read and send letters"]]) {
+    ["mail", "Read and send letters"], ["foundry", "Give Foundry materials"]]) {
     const field = node("input");
     field.type = "checkbox"; field.name = "mode"; field.value = value;
     form.append(append(node("label", label), field));
@@ -701,8 +721,10 @@ function showAdmin() {
   const {config, status, backups} = simulation;
   const controls = group(
     button(status.paused ? "Resume" : "Pause", () => post("admin/" + (status.paused ? "resume" : "pause")), "primary"),
-    button("Single step", () => post("admin/step"), "", !status.paused || status.busy || status.step_pending),
-    button("Save snapshot", async () => { const result = await post("admin/backup"); toast("Saved " + result.id); }));
+    button("Single step", () => post("admin/step"), "", !status.paused || status.busy || status.step_pending));
+  if (!simulation.world_manager) {
+    controls.append(button("Save snapshot", async () => { const result = await post("admin/backup"); toast("Saved " + result.id); }));
+  }
   const statusLine = muted((inventory ? inventory.reachable ? "Ollama reachable" :
     "Ollama unavailable" : "Checking Ollama") + " · simulation worker " + (status.worker_alive ? "online" : "offline"));
   const form = node("form", undefined, "fields");
@@ -768,10 +790,14 @@ function showAdmin() {
       button(enabled ? "Disable online discovery" : "Enable online discovery", async () => {
         await post("admin/archive-access", {enabled: !enabled});
         await loadResearch();
+      }),
+      button(researchReport.archive_only ? "Offer local books alongside online discovery" : "Use Internet Archive only while online", async () => {
+        await post("admin/library-access", {archive_only: !researchReport.archive_only});
+        await loadResearch();
       }));
   }
   children.push(deviceControls());
-  if (backups.length) {
+  if (!simulation.world_manager && backups.length) {
     const selector = node("select");
     for (const id of backups) {
       const option = node("option", id); option.value = id; selector.append(option);
@@ -810,6 +836,11 @@ async function refresh() {
   const started = performance.now(), revision = viewRevision;
   const fresh = await api("state");
   if (revision !== viewRevision) return;
+  if (simulation?.world_runtime && fresh.world_runtime !== simulation.world_runtime) {
+    if (mode === "admin") sessionStorage.setItem("world-manager-reload", "The running world changed.");
+    location.reload();
+    return;
+  }
   if (changedVisitor > started && simulation) {
     fresh.visitor = simulation.visitor;
     fresh.can_talk = simulation.can_talk;
@@ -888,6 +919,10 @@ setInterval(async () => {
   } catch (error) { toast(error.message); }
   finally { moveInFlight = false; }
 }, 62);
-paintMode("observer");
+paintMode(resumedWorldManager ? "admin" : "observer");
+if (resumedWorldManager) {
+  changeTab("world-manager");
+  toast(resumedWorldManager);
+}
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 poll();

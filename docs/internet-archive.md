@@ -2,7 +2,7 @@
 
 The home computer and library offer anonymous, read-only Internet Archive discovery. Offline books remain available at both. The inhabitant independently chooses whether to search, inspect, read, take notes, bookmark, shelve or recommend an item. Observer → Internet Archive shows the current passage, source attribution, reading progress, discovered books and notes.
 
-In a running build that includes the reader, open Administrator → Controls and select **Enable online discovery**. This is a per-world setting and starts disabled in a fresh world. Disable online discovery in the same place to cancel queued access and prevent further requests. Previously cached passages, notes and the offline shelf remain available.
+In a running build that includes the reader, open Administrator → Controls and select **Enable online discovery**. This is a per-world setting and starts disabled in a fresh world. Disable online discovery in the same place to cancel queued access and prevent further requests. Previously cached passages, notes and the offline shelf remain available. **Use Internet Archive only while online** hides the local catalog from inhabitant choices. Switching online discovery off brings the local catalog back automatically. Visitors can still inspect the offline books.
 
 ## Which requests leave the computer
 
@@ -22,7 +22,7 @@ Up to 20 added public searches are supported. Storage for passage text can be se
 
 The provider uses the Internet Archive Advanced Search and item Metadata APIs. It validates affirmative rights metadata, the selected file and official HTTPS redirects, then pins each connection to a vetted public address. Rights are recorded as declared by the source. The application does not grant new rights. Metadata, quoted passages and notes stay distinct. The public reader has no tools for credentials, uploads, arbitrary URLs, filesystem access or privileged actions. [Internet Archive API portal](https://archive.org/developers/) · [Automated-access guidance](https://archive.org/developers/bots.html) · [Item Metadata API](https://archive.org/developers/md-read.html)
 
-Books, passage progress, notes, provenance, bookmarks and completed reading history are part of the world database. Backups include them. A restart reopens the selected work at its last position. A fresh V1 database uses schema 10 for the reader. Upgrade an earlier database on a staged copy using `tools.preserve`.
+Books, passage progress, notes, provenance, bookmarks and completed reading history are part of the world database. Backups include them. A restart reopens the selected work at its last position. The reader tables are introduced in schema 10 and remain part of subsequent V1 schemas. Upgrade an earlier database on a staged copy using `tools.preserve`.
 
 ## Qualification
 

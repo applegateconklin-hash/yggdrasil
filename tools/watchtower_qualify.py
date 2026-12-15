@@ -63,7 +63,7 @@ def verify(browser, local, remote, sim, output):
     host_page.get_by_role("button", name="Administrator", exact=True).click()
     finish_step(host_page, local.origin, "awaken")
     expect(host_page.get_by_role("heading", name="WATCHTOWER devices")).to_be_visible()
-    for grant in ("Read the Personal Archive", "Enter as a visitor", "Read and send letters"):
+    for grant in ("Read the Personal Archive", "Enter as a visitor", "Read and send letters", "Give Foundry materials"):
         host_page.get_by_role("checkbox", name=grant).check()
     host_page.get_by_role("button", name="Create pairing code").click()
     code = host_page.locator(".device-controls code")
@@ -123,13 +123,37 @@ def verify(browser, local, remote, sim, output):
     expect(phone.get_by_text("Please recommend a book.", exact=True)).to_be_visible()
     assert len(sim.correspondence()["items"]) == 1
     phone.screenshot(path=output / "mobile-mailbox.png")
+
+    host_page.on("dialog", lambda dialog: dialog.accept())
+    phone.on("dialog", lambda dialog: dialog.accept())
+    host_page.get_by_role("button", name="Foundry", exact=True).click()
+    host_page.get_by_label("Material", exact=True).select_option("wood")
+    host_page.get_by_label("Quantity", exact=True).fill("100")
+    host_page.get_by_role("button", name="Give materials", exact=True).click()
+    expect(host_page.get_by_role("status").filter(has_text="Delivery receipt")).to_contain_text("100 pieces of Lumber")
+
+    phone.get_by_role("button", name="Foundry", exact=True).tap()
+    stock = phone.get_by_role("list", name="Available stock")
+    expect(stock.get_by_role("listitem").filter(has_text="Lumber")).to_contain_text("100 pieces")
+    phone.get_by_label("Material", exact=True).select_option("copper")
+    phone.get_by_label("Quantity", exact=True).fill("30")
+    phone.get_by_label("Delivery note (optional)").fill("Copper for the Foundry.")
+    phone.get_by_role("button", name="Give materials", exact=True).tap()
+    expect(phone.get_by_role("status").filter(has_text="Delivery receipt")).to_contain_text("30 pieces of Copper")
+    expect(stock.get_by_role("listitem").filter(has_text="Copper")).to_contain_text("30 pieces")
+    assert phone.evaluate("fetch('/api/world-manager').then(r=>r.status)") == 403
+    host_page.get_by_role("button", name="Foundry", exact=True).click()
+    expect(host_page.get_by_role("list", name="Available stock").get_by_role("listitem").filter(has_text="Copper")).to_contain_text("30 pieces")
+    phone.screenshot(path=output / "mobile-foundry.png", full_page=True)
+    host_page.screenshot(path=output / "desktop-foundry.png", full_page=True)
+    host_page.get_by_role("button", name="Controls", exact=True).click()
     host_page.get_by_role("button", name="Refresh device requests").click()
     host_page.get_by_role("button", name="Revoke device").click()
     expect(phone.get_by_role("heading", name="Pair WATCHTOWER")).to_be_visible(timeout=9_000)
     assert phone.evaluate("fetch('/api/state').then(r=>r.status)") == 401
     assert not errors, errors
     return {"isolated_https": True, "approval_required": True, "private_cookie_session": True, "remote_admin_denied": True,
-            "touch_movement": True, "mobile_multiline_send": True, "noted_farewell": True, "mailbox": True,
+            "touch_movement": True, "mobile_multiline_send": True, "noted_farewell": True, "mailbox": True, "desktop_and_mobile_foundry_delivery": True, "shared_stock": True,
             "revocation": True, "manifest_and_service_worker": True, "actual_android_device": False,
             "private_network_deployed": False, "page_errors": errors}
 

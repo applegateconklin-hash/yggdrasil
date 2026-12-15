@@ -25,8 +25,9 @@ from .internet_archive import Settings as ResearchSettings
 from .migrations import CURRENT_VERSION, valid_world_id
 from .simulation import Simulation
 from .sky import SkySettings
-from .store import FileLease, Store
+from .store import FileLease
 from .terrain import CHUNK, SIZE
+from .world_manager import WorldManager
 from .watchtower import COOKIE, TOKEN, DeviceAccess, safe_origin
 
 PROJECT = Path(__file__).resolve().parent.parent
@@ -37,6 +38,8 @@ DESKTOP_PROTOCOL = 2
 LOG = logging.getLogger("yggdrasil")
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
+    "/foundry.js": ("foundry.js", "text/javascript; charset=utf-8"),
+    "/world-manager.js": ("world-manager.js", "text/javascript; charset=utf-8"),
     "/archive-reader.js": ("archive-reader.js", "text/javascript; charset=utf-8"),
     "/stewardship.js": ("stewardship.js", "text/javascript; charset=utf-8"),
     "/sky.js": ("sky.js", "text/javascript; charset=utf-8"),
@@ -95,6 +98,8 @@ class LocalServer(ThreadingHTTPServer):
         self.sim = simulation
         self.closing = False
         self.sessions = LocalSessions()
+        self.flow = threading.RLock()
+        self.manager = None
         self.ollama_port = ollama_port
         self.watchtower = None
         super().__init__(("127.0.0.1", port), LocalHandler)
@@ -167,6 +172,10 @@ class LocalHandler(BaseHTTPRequestHandler):
         self.dispatch(True)
 
     def dispatch(self, post):
+        with self.server.flow:
+            self.dispatch_current(post)
+
+    def dispatch_current(self, post):
         try:
             if not self.authorized(post):
                 self.response(403, {"error": "Loopback requests require the application origin."})
@@ -201,6 +210,9 @@ class LocalHandler(BaseHTTPRequestHandler):
             LOG.exception("Request failed")
             self.response(500, {"error": "Local operation failed. See the application console."})
 
+    def foundry_allowed(self, mode):
+        return mode == ("foundry" if self.private_transport else "admin")
+
     def can_view_archive(self, mode):
         return mode in {"observer", "admin"}
 
@@ -229,6 +241,15 @@ class LocalHandler(BaseHTTPRequestHandler):
                 return
             access = self.server.watchtower
             self.response(200, {"enabled": bool(access), **(access.list_devices() if access else {})})
+        elif path == "/api/foundry":
+            if not self.foundry_allowed(mode):
+                raise RequestDenied(403, "Open the authorized Foundry controls.")
+            self.response(200, sim.foundry_stock())
+        elif path == "/api/world-manager":
+            if mode != "admin" or self.private_transport:
+                raise RequestDenied(403, "Manage worlds on the Windows host in Administrator mode.")
+            manager = self.server.manager
+            self.response(200, {"available": bool(manager), **(manager.describe() if manager else {})})
         elif path == "/api/internet-archive":
             if mode not in {"admin", "observer"} or self.private_transport:
                 raise RequestDenied(403, "Reading records are available to the local owner.")
@@ -245,7 +266,10 @@ class LocalHandler(BaseHTTPRequestHandler):
                 return
             self.response(200, sim.chunk_data(cx, cy))
         elif path == "/api/state":
-            self.response(200, sim.snapshot(mode=mode, controller=controller, owner_view=self.can_view_archive(mode)))
+            state = sim.snapshot(mode=mode, controller=controller, owner_view=self.can_view_archive(mode))
+            if mode == "admin":
+                state["world_manager"] = self.server.manager is not None
+            self.response(200, state)
         elif path == "/api/mail":
             if mode != "mail":
                 self.response(403, {"error": "Correspondence requires the mailbox session."})
@@ -344,6 +368,11 @@ class LocalHandler(BaseHTTPRequestHandler):
             self.response(401, {"error": "Open an application session."})
             return
         mode, controller = session
+        if path == "/api/foundry/give":
+            if not self.foundry_allowed(mode):
+                raise RequestDenied(403, "This session cannot give Foundry materials.")
+            self.response(200, self.server.sim.foundry_delivery(data))
+            return
         family, _, action = path.removeprefix("/api/").partition("/")
         if not path.startswith("/api/") or family not in {"visitor", "admin", "mail"}:
             self.response(404, {"error": "Unknown capability group."})
@@ -352,6 +381,14 @@ class LocalHandler(BaseHTTPRequestHandler):
             self.response(403, {"error": f"Switch to {family} mode to use this capability."})
             return
         sim = self.server.sim
+        if family == "admin" and action.startswith("world-manager/"):
+            manager = self.server.manager
+            if self.private_transport or not manager:
+                raise RequestDenied(403, "World Manager is available on the Windows host.")
+            result = manager.execute(action.removeprefix("world-manager/"), data, self.server.make_world,
+                                     self.server.prepare_world, self.server.attach_world)
+            self.response(200, result)
+            return
         with sim.condition:
             if self.session() != session:
                 raise RequestDenied(401, "This viewing session has changed.")
@@ -472,10 +509,12 @@ class WatchtowerHandler(LocalHandler):
 
 
 class WatchtowerServer(LocalServer):
-    def __init__(self, port, simulation, access):
+    def __init__(self, port, simulation, access, *, flow=None):
         self.sim = simulation
         self.closing = False
         self.watchtower = access
+        self.flow = flow or threading.RLock()
+        self.manager = None
         ThreadingHTTPServer.__init__(self, ("127.0.0.1", port), WatchtowerHandler)
         self.origin = access.origin
 
@@ -498,7 +537,7 @@ def main():
                         help="Open the world in the default browser.")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    sim = None
+    manager = None
     leases = []
     try:
         if not all(1 <= port <= 65535 for port in (args.port, args.ollama_port)):
@@ -530,25 +569,42 @@ def main():
             create = not args.require_existing and (
                 args.initialize_world or args.data.resolve() != DEFAULT_WORLD.resolve()
             )
-            store = Store(args.data, create=create, expected_world=args.world_id)
-            try:
-                sim = Simulation(store, Ollama(args.ollama_port), LocalArchive(), sky_settings=sky_settings,
-                                 research_settings=research_settings)
-            except BaseException:
-                store.close()
-                raise
-            server.sim = sim
-            if args.watchtower_origin:
-                private_db = args.data.resolve().parent / ".watchtower" / (store.world_id + ".sqlite3")
-                access = DeviceAccess(private_db, store.world_id, args.watchtower_origin)
-                proxy = runtime.enter_context(WatchtowerServer(args.watchtower_port, sim, access))
+            manager = WorldManager(args.data, args.world_id, create=create)
+            server.manager = manager
+            proxy = None
+
+            def make_world(store):
+                return Simulation(store, Ollama(args.ollama_port), LocalArchive(), sky_settings=sky_settings,
+                                  research_settings=research_settings, held=True)
+
+            def prepare_world(world):
+                if not args.watchtower_origin:
+                    return None
+                if server.watchtower and server.watchtower.world == world.id:
+                    return server.watchtower
+                private_db = args.data.resolve().parent / ".watchtower" / (world.id + ".sqlite3")
+                return DeviceAccess(private_db, world.id, args.watchtower_origin)
+
+            def attach_world(simulation, access):
+                server.sim = simulation
+                server.watchtower = access
+                if proxy:
+                    proxy.sim = simulation
+                    proxy.watchtower = access
+
+            server.make_world, server.prepare_world, server.attach_world = make_world, prepare_world, attach_world
+            sim = manager.start(make_world)
+            access = prepare_world(manager.selection())
+            attach_world(sim, access)
+            if access:
+                proxy = runtime.enter_context(WatchtowerServer(args.watchtower_port, sim, access, flow=server.flow))
                 worker = threading.Thread(target=proxy.serve_forever, name="yggdrasil-watchtower", daemon=True)
                 worker.start()
                 runtime.callback(worker.join, 3)
                 runtime.callback(proxy.shutdown)
-                server.watchtower = access
                 LOG.info("WATCHTOWER restricted proxy target is listening on 127.0.0.1:%s.", proxy.server_port)
-            LOG.info("YGGDRASIL at %s | world %s", server.origin, args.data)
+            sim.release_hold()
+            LOG.info("YGGDRASIL at %s | world %s", server.origin, sim.store.path)
             if args.open:
                 threading.Thread(target=webbrowser.open, args=(server.origin,), daemon=True).start()
             server.serve_forever(poll_interval=0.2)
@@ -559,8 +615,8 @@ def main():
         return 1
     finally:
         try:
-            if sim:
-                sim.stop()
+            if manager:
+                manager.close()
                 LOG.info("World saved. Backend stopped.")
         finally:
             for lease in reversed(leases):

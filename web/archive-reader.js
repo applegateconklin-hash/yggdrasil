@@ -20,6 +20,7 @@ function bookCard(book, current = false) {
   const card = element("article", "", "archive-book");
   card.append(element("h4", book.title), element("p",
     [book.author, book.published, book.publisher, book.subject].filter(Boolean).join(" · "), "muted"));
+  if (book.unavailable) card.append(element("p", "No eligible text passed verification.", "muted"));
   if (book.pages) card.append(element("p", `Passage ${book.page} of ${book.pages}`));
   if (book.shelf) card.append(element("p", book.shelf === "bookshelf" ? "Bookshelf" : "Reading list", "muted"));
   if (book.description) card.append(element("p", book.description));

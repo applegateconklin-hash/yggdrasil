@@ -47,7 +47,7 @@ class PreservationTests(unittest.TestCase):
             self.assertTrue(db.in_transaction)
         b = capture(baseline / "world.sqlite3", self.root / "upgrade", operation="upgrade")
         c = capture(baseline / "world.sqlite3", self.root / "rollback", operation="rollback")
-        self.assertEqual([a["verified_schema"], b["verified_schema"], c["verified_schema"]], [1, 10, 1])
+        self.assertEqual([a["verified_schema"], b["verified_schema"], c["verified_schema"]], [1, 11, 1])
         for manifest in (a, b, c):
             self.assertEqual(manifest["legacy_tables"], expected)
             self.assertEqual(manifest["resident"]["id"], "resident-fixture")
@@ -74,7 +74,7 @@ class PreservationTests(unittest.TestCase):
             self.assertEqual(upgrade(db), 1)
             lineage = db.execute("SELECT * FROM world_metadata").fetchone()
             ledger = list(db.execute("SELECT * FROM schema_migrations"))
-            self.assertEqual(upgrade(db), 10)
+            self.assertEqual(upgrade(db), 11)
             self.assertEqual(db.execute("SELECT * FROM world_metadata").fetchone(), lineage)
             self.assertEqual(list(db.execute("SELECT * FROM schema_migrations")), ledger)
             self.assertEqual(legacy_rows(db), original)
@@ -87,7 +87,7 @@ class PreservationTests(unittest.TestCase):
         baseline = self.root / "intermediate"
         a = capture(self.source, baseline)
         b = capture(baseline / "world.sqlite3", self.root / "updated", operation="upgrade")
-        self.assertEqual((a["verified_schema"], b["verified_schema"]), (2, 10))
+        self.assertEqual((a["verified_schema"], b["verified_schema"]), (2, 11))
         self.assertEqual(a["world_id"], b["world_id"])
         self.assertEqual(a["legacy_tables"], b["legacy_tables"])
 

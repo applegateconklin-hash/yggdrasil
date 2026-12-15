@@ -218,6 +218,16 @@ class ReadingTests(unittest.TestCase):
         self.assertEqual(self.sim.research.client.calls, [])
         self.assertGreaterEqual(len(self.sim.archive.browse()), 8)
 
+    def test_repeated_inspection_of_ineligible_item_is_not_offered(self):
+        self.sim.admin("archive-access", {"enabled": True})
+        self.fetch("ia_search", topic="astronomy")
+        self.sim.research.client.json_response = lambda *args: {"metadata": ITEM, "files": []}
+        self.fetch("ia_inspect:" + ID)
+        self.assertTrue(self.sim.archive_research()["books"][0]["unavailable"])
+        self.step({"choice": "idle"})
+        self.assertNotIn("ia_inspect:" + ID, self.provider.calls[-1]["choices"])
+        self.assertNotIn("ia_fetch:" + ID, self.provider.calls[-1]["choices"])
+
     def test_untrusted_output_cannot_send_private_text_or_reach_other_hosts(self):
         self.sim.admin("archive-access", {"enabled": True})
         self.step({"choice": "ia_search", "topic": "private conversation should never be sent"})

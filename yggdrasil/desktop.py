@@ -8,6 +8,7 @@ import logging
 import os
 import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 import time
@@ -19,6 +20,7 @@ from uuid import UUID
 from .migrations import CURRENT_VERSION, valid_world_id
 from .inference import InferenceError, Ollama, has_local_weights
 from .server import DEFAULT_OLLAMA_PORT, DEFAULT_PORT, DEFAULT_WORLD, DESKTOP_PROTOCOL, PROJECT, world_key
+from .world_manager import selected_world
 from .store import FileLease
 
 from .watchtower import safe_origin
@@ -253,17 +255,25 @@ def probe(settings):
         connection.close()
     if (status in {200, 503} and isinstance(result, dict) and result.get("application") == "YGGDRASIL"
             and result.get("desktop_protocol") == DESKTOP_PROTOCOL):
-        if (result.get("world") != world_key(settings.world) or result.get("ollama_port") != settings.ollama_port):
+        selected_path, selected_id = resolve_world(settings)
+        if (result.get("world") != world_key(selected_path) or result.get("ollama_port") != settings.ollama_port):
             raise StartupError(f"Port {settings.port} is serving another YGGDRASIL world or Ollama endpoint. "
                                "Use that world's Administrator → Stop simulation or choose a different desktop port.")
         if (result.get("schema_version") != CURRENT_VERSION or not valid_world_id(result.get("world_id"))
-                or (settings.world_id is not None and result["world_id"] != settings.world_id)):
+                or (selected_id is not None and result["world_id"] != selected_id)):
             raise StartupError("The running backend reports an unexpected schema or world identity.")
         if (type(result.get("pid")) is int and result["pid"] > 0 and type(result.get("ready")) is bool
                 and (not result["ready"] or status == 200 and isinstance(result.get("model"), str))):
             return result
     raise StartupError(f"Port {settings.port} is occupied by another program or an older YGGDRASIL backend. "
                        "Close the program using that port or set a different port in data\\desktop.json.")
+
+
+def resolve_world(settings):
+    try:
+        return selected_world(settings.world, settings.world_id)
+    except (OSError, ValueError, RuntimeError, sqlite3.Error) as exc:
+        raise StartupError("The verified world selection is unavailable. Check the configured world registry.") from exc
 
 
 def existing_backend(settings):
@@ -352,7 +362,8 @@ def launch(settings):
         return
     try:
         backend = existing_backend(settings)
-        if not settings.world.is_file():
+        selected_path, _ = resolve_world(settings)
+        if not selected_path.is_file():
             raise StartupError("The selected world database is missing. Restore its verified deployment or "
                                "initialize a new world explicitly using the documented setup.")
         provider, ollama_issue = ensure_ollama(settings)

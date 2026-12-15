@@ -89,7 +89,7 @@ def job_pending(db):
 
 
 class Research:
-    def __init__(self, store, settings=None, *, clock=time.time, client_factory=Client):
+    def __init__(self, store, settings=None, *, clock=time.time, client_factory=Client, held=False):
         self.store = store
         self.settings = settings or Settings()
         self.clock = clock
@@ -99,8 +99,14 @@ class Research:
         with store.transaction() as db:
             initialize(db)
             self.recover(db)
-        self.worker = Thread(target=self.run, name="yggdrasil-internet-archive", daemon=True)
-        self.worker.start()
+        self.worker = None
+        if not held:
+            self.activate()
+
+    def activate(self):
+        if self.worker is None:
+            self.worker = Thread(target=self.run, name="yggdrasil-internet-archive", daemon=True)
+            self.worker.start()
 
     def recover(self, db):
         db.execute("UPDATE ia_jobs SET status='queued' WHERE status='running'")
@@ -113,7 +119,8 @@ class Research:
     def close(self):
         self.stop.set()
         self.wake.set()
-        self.worker.join(timeout=2)
+        if self.worker:
+            self.worker.join(timeout=2)
 
     def enabled(self):
         if self.stop.is_set():
@@ -148,6 +155,10 @@ class Research:
         self.wake.set()
         return {"enabled": enabled}
 
+    @staticmethod
+    def offline_collection(db, state):
+        return not (state["config"].get("archive_only") and selected(db)["enabled"])
+
     def choices(self, state, db):
         if state["place"] not in {"home", "library"}:
             return {}
@@ -155,7 +166,7 @@ class Research:
         result = {}
         online = config["enabled"] and not job_pending(db) and config["retry_at"] <= self.clock()
         if online:
-            result["ia_search"] = "Search Internet Archive using one public search key from research.searches."
+            result["ia_search"] = "Search Internet Archive online. Put a public subject, title or author key from research.searches in the topic field."
             if config["more"]:
                 result["ia_more"] = "Ask for the next page of the same public search."
         current_ids = json.loads(config["last_results"])
@@ -168,9 +179,10 @@ class Research:
             info = json.loads(row["info"])
             label = info["title"][:65]
             if online:
-                if not row["rights_verified"]:
+                status = row["rights_verified"]
+                if status == 0 or (status == -1 and self.clock() - row["updated"] >= CACHE_SECONDS):
                     result[f"ia_inspect:{item}"] = f"Verify publication and public reading eligibility for {label}."
-                elif not book_pages(db, item):
+                elif status == 1 and not book_pages(db, item):
                     result[f"ia_fetch:{item}"] = f"Retrieve eligible text for {label}."
             if book_pages(db, item):
                 result[f"ia_open:{item}"] = f"Open or resume a passage from {label}."
@@ -314,7 +326,8 @@ class Research:
         if owner:
             report["books"] = [
                 json.loads(row["info"]) | {"page": row["page"] + 1, "pages": book_pages(db, row["id"]),
-                                          "shelf": row["shelf"], "verified": bool(row["rights_verified"])}
+                                          "shelf": row["shelf"], "verified": row["rights_verified"] == 1,
+                                          "unavailable": row["rights_verified"] == -1}
                 for row in discovered(db, 60)
             ]
             report["notes"] = [{key: row[key] for key in row.keys() if key != "info"} | {
@@ -331,7 +344,8 @@ class Research:
                     if row:
                         info = json.loads(row["info"])
                         shown = {key: info[key] for key in ("id", "title", "author", "subject", "published", "publisher")}
-                        shown.update(description=info["description"][:160], eligibility_verified=bool(row["rights_verified"]))
+                        shown.update(description=info["description"][:160], eligibility_verified=row["rights_verified"] == 1,
+                                     unavailable=row["rights_verified"] == -1)
                         report["results"].append(shown)
         return report
 
@@ -447,6 +461,9 @@ class Research:
             retry = max(now + (25 * 2 ** (attempts - 1)), error.retry or 0) if error.temporary else now
             next_status = "queued" if error.temporary and attempts <= MAX_RETRIES else "failed"
             db.execute("UPDATE ia_jobs SET status=?,next_at=? WHERE event=?", (next_status, retry, task["event"]))
+            if task["action"] == "ia_inspect" and not error.temporary:
+                db.execute("UPDATE ia_books SET rights_verified=-1,updated=? WHERE id=? AND rights_verified<=0",
+                           (now, task["argument"]))
             if next_status == "failed":
                 self.store.event(db, self.store.state(db), "system", "archive_unavailable", str(error)[:280],
                                  source=PAPER_ID, request_event=task["event"])

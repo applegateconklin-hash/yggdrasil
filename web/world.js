@@ -9,7 +9,7 @@ const palette = {
 };
 const mapIcons = {
   bed: "▰", desk: "▤", bookshelf: "▥", terminal: "▣", chest: "▴", shelves: "▥",
-  reading_table: "▤", bench: "▰", pond: "≈", workbench: "▧", gate: "⌂",
+  reading_table: "▤", bench: "▰", pond: "≈", workbench: "▧", foundry_storage: "▥", gate: "⌂",
 };
 const activityIcons = {
   reading: "▤", writing: "✎", researching: "⌕", resting: "☾", moving: "›",
