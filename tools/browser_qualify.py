@@ -75,6 +75,7 @@ def browser_checks(origin, output, headed):
         finish_step(page, origin, "reply")
         page.get_by_role("button", name="Visitor", exact=True).click()
         expect(page.get_by_text("I set it beside the window.", exact=True)).to_be_visible()
+        expect(page.locator("#phase")).to_have_text("Autonomy paused")
         page.screenshot(path=output / "visitor.png", full_page=True)
         checks["contextual_interaction_ui"] = True
         page.get_by_role("button", name="Interact").click()

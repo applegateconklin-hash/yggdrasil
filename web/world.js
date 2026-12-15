@@ -213,8 +213,13 @@ function locationLabel(ctx, place, key, selected) {
     label(ctx, detail, x, y + 22, "#dcdfc1", '700 9px "Segoe UI"');
   }
 }
-function actor(ctx, x, y, name, visitor, icon, moving) {
+function actor(ctx, point, name, visitor, icon, moving, offset = 0, above = false) {
+  const [realX, y] = point, x = realX + offset;
   const tone = visitor ? "#a5e3ef" : "#ffdb97";
+  if (offset) {
+    line(ctx, [[realX, y], [x, y]], 2, tone);
+    ellipse(ctx, realX, y, 3, 3, tone, "#26362a");
+  }
   ellipse(ctx, x + 2, y + 5, 19, 13, "#222923ae");
   if (moving) ellipse(ctx, x, y, 21, 15, "#d6c08b27", "#efddaa9a", 1);
   ellipse(ctx, x, y, 13, 13, visitor ? "#345457" : "#725338", tone, 2);
@@ -222,8 +227,9 @@ function actor(ctx, x, y, name, visitor, icon, moving) {
   ellipse(ctx, x, y - 4, 4, 4, tone);
   ctx.font = '700 13px "Segoe UI"';
   const w = ctx.measureText(name).width + 18;
-  box(ctx, x - w / 2, y + 17, w, 23, 5, "#223027", tone, 1);
-  label(ctx, name, x, y + 28, "#f3f2dc", '700 13px "Segoe UI"');
+  const labelY = y + (above ? -44 : 17);
+  box(ctx, x - w / 2, labelY, w, 23, 5, "#223027", tone, 1);
+  label(ctx, name, x, labelY + 11, "#f3f2dc", '700 13px "Segoe UI"');
   if (icon) {
     ellipse(ctx, x + 20, y - 14, 10, 10, "#27362b", tone);
     label(ctx, icon, x + 20, y - 14, tone, '700 13px "Segoe UI"');
@@ -281,14 +287,18 @@ export function worldRenderer(canvas, world, select) {
       label(ctx, mapIcons[key], x, y - .4, "#faf0cf", '700 13px "Segoe UI Symbol"');
     }
     for (const [key, place] of Object.entries(world.places)) locationLabel(ctx, place, key, key === selected);
+    const visitor = state?.visitor.active ? [state.visitor.x, state.visitor.y] : null;
+    const separation = visitor && state.identity && Math.hypot(visitor[0] - resident[0], visitor[1] - resident[1]) < 45
+      ? (visitor[0] >= resident[0] ? 18 : -18) : 0;
     if (state?.identity) {
       const walking = activity.kind === "moving" && tick < activity.until;
       const icon = status.paused ? "Ⅱ" : status.phase === "thinking" ? "…" :
         status.phase === "unavailable" || status.phase === "error" ? "!" : activityIcons[activity.kind];
       const name = state.identity.name;
-      actor(ctx, ...resident, name.length > 28 ? name.slice(0, 27) + "…" : name, false, icon, walking);
+      actor(ctx, resident, name.length > 28 ? name.slice(0, 27) + "…" : name,
+        false, icon, walking, -separation, Boolean(separation));
     }
-    if (state?.visitor.active) actor(ctx, state.visitor.x, state.visitor.y, state.visitor.name, true, "", false);
+    if (visitor) actor(ctx, visitor, state.visitor.name, true, "", false, separation);
     requestAnimationFrame(draw);
   }
   requestAnimationFrame(draw);
