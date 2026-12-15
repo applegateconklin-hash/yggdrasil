@@ -1,0 +1,32 @@
+{
+  "source_commit": "16c26480462252649728a67fc1a0680133806e84",
+  "owned_backend_verified": true,
+  "administrator_shutdown_to_exit_seconds": 0.234,
+  "process_exit_code": 0,
+  "provider_observed_disconnect": true,
+  "preexisting_memory_verified": true,
+  "accepted_actions": 0,
+  "events": [
+    [
+      1,
+      "system",
+      "fixture"
+    ],
+    [
+      2,
+      "system",
+      "start"
+    ],
+    [
+      3,
+      "admin",
+      "shutdown"
+    ],
+    [
+      4,
+      "system",
+      "stop"
+    ]
+  ],
+  "integrity_and_foreign_keys_valid": true
+}

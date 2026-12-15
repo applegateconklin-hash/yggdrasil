@@ -1,0 +1,12 @@
+{
+  "source_commit": "16c26480462252649728a67fc1a0680133806e84",
+  "transport": "Real Ollama HTTP client, local successful fixture responses",
+  "committed_action_types": [
+    "awaken",
+    "inspect"
+  ],
+  "identity_reopened": true,
+  "owned_backend_verified": true,
+  "graceful_exit": true,
+  "sqlite_integrity": true
+}
