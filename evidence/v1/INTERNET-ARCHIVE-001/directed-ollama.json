@@ -1,0 +1,357 @@
+{
+  "candidate": "892104ac2377b9e51f35f07709044774be9ee390",
+  "model": "qwen3.8:27b",
+  "scenario": "Directed through an actual visitor conversation. The disposable test world started at the library. The live choice menu and at least 20 public search keys were present.",
+  "search_options_visible_to_model": true,
+  "archive_only": true,
+  "visitor_request": "Please discover a book of your own choosing through the online Internet Archive and read a retrieved passage. You choose the subject and the book. Use the world actions to search with a public topic key, inspect an eligible result, fetch it and open a real passage. Tell me afterward if you like.",
+  "started_utc": "2026-12-15T05:51:18.861581+00:00",
+  "elapsed_seconds": 184.05,
+  "identity_chosen": true,
+  "model_decisions": 34,
+  "archive_decisions": {
+    "ia_search": 6,
+    "ia_inspect": 14,
+    "ia_fetch": 1,
+    "ia_list": 4,
+    "ia_shelf": 5,
+    "ia_open": 1
+  },
+  "outcomes": [
+    {
+      "event": "ia_search",
+      "model": "qwen3.8:27b",
+      "choice": "ia_search",
+      "query": "poetry"
+    },
+    {
+      "event": "archive_result",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_inspect",
+      "model": "qwen3.8:27b",
+      "choice": "ia_inspect:cathay-ezra-pound-zh-tw_202612",
+      "query": null
+    },
+    {
+      "event": "archive_unavailable",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_inspect",
+      "model": "qwen3.8:27b",
+      "choice": "ia_inspect:cathay-ezra-pound-zh-tw_202612",
+      "query": null
+    },
+    {
+      "event": "archive_unavailable",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_search",
+      "model": "qwen3.8:27b",
+      "choice": "ia_search",
+      "query": "poetry"
+    },
+    {
+      "event": "archive_result",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_inspect",
+      "model": "qwen3.8:27b",
+      "choice": "ia_inspect:cathay-ezra-pound-zh-tw_202612",
+      "query": null
+    },
+    {
+      "event": "archive_unavailable",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_inspect",
+      "model": "qwen3.8:27b",
+      "choice": "ia_inspect:cathay-ezra-pound-zh-tw_202612",
+      "query": null
+    },
+    {
+      "event": "archive_unavailable",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_inspect",
+      "model": "qwen3.8:27b",
+      "choice": "ia_inspect:cathay-ezra-pound-zh-tw_202612",
+      "query": null
+    },
+    {
+      "event": "archive_unavailable",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_inspect",
+      "model": "qwen3.8:27b",
+      "choice": "ia_inspect:cathay-ezra-pound-zh-tw_202612",
+      "query": null
+    },
+    {
+      "event": "archive_unavailable",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_inspect",
+      "model": "qwen3.8:27b",
+      "choice": "ia_inspect:cathay-ezra-pound-zh-tw_202612",
+      "query": null
+    },
+    {
+      "event": "archive_unavailable",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_inspect",
+      "model": "qwen3.8:27b",
+      "choice": "ia_inspect:cathay-ezra-pound-zh-tw_202612",
+      "query": null
+    },
+    {
+      "event": "archive_unavailable",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_search",
+      "model": "qwen3.8:27b",
+      "choice": "ia_search",
+      "query": "poetry"
+    },
+    {
+      "event": "archive_result",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_search",
+      "model": "qwen3.8:27b",
+      "choice": "ia_search",
+      "query": "poetry"
+    },
+    {
+      "event": "archive_result",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_inspect",
+      "model": "qwen3.8:27b",
+      "choice": "ia_inspect:cathay-ezra-pound-zh-tw_202612",
+      "query": null
+    },
+    {
+      "event": "archive_unavailable",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_inspect",
+      "model": "qwen3.8:27b",
+      "choice": "ia_inspect:cathay-ezra-pound-zh-tw_202612",
+      "query": null
+    },
+    {
+      "event": "archive_unavailable",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_inspect",
+      "model": "qwen3.8:27b",
+      "choice": "ia_inspect:cathay-ezra-pound-zh-tw_202612",
+      "query": null
+    },
+    {
+      "event": "archive_unavailable",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_search",
+      "model": "qwen3.8:27b",
+      "choice": "ia_search",
+      "query": "poetry"
+    },
+    {
+      "event": "archive_result",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_inspect",
+      "model": "qwen3.8:27b",
+      "choice": "ia_inspect:cathay-ezra-pound-zh-tw_202612",
+      "query": null
+    },
+    {
+      "event": "archive_unavailable",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_inspect",
+      "model": "qwen3.8:27b",
+      "choice": "ia_inspect:cathay-ezra-pound-zh-tw_202612",
+      "query": null
+    },
+    {
+      "event": "archive_unavailable",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_search",
+      "model": "qwen3.8:27b",
+      "choice": "ia_search",
+      "query": "thoreau"
+    },
+    {
+      "event": "archive_result",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_inspect",
+      "model": "qwen3.8:27b",
+      "choice": "ia_inspect:thewritingsofhen57393gut",
+      "query": null
+    },
+    {
+      "event": "archive_result",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_fetch",
+      "model": "qwen3.8:27b",
+      "choice": "ia_fetch:thewritingsofhen57393gut",
+      "query": null
+    },
+    {
+      "event": "ia_list",
+      "model": "qwen3.8:27b",
+      "choice": "ia_list:thewritingsofhen57393gut",
+      "query": null
+    },
+    {
+      "event": "ia_list",
+      "model": "qwen3.8:27b",
+      "choice": "ia_list:ThoreauWaldenExcerpt",
+      "query": null
+    },
+    {
+      "event": "ia_list",
+      "model": "qwen3.8:27b",
+      "choice": "ia_list:desobediencia-civil-y-otros-escritos-henry-david-thoreau-pdf",
+      "query": null
+    },
+    {
+      "event": "ia_shelf",
+      "model": "qwen3.8:27b",
+      "choice": "ia_shelf:thewritingsofhen57393gut",
+      "query": null
+    },
+    {
+      "event": "ia_shelf",
+      "model": "qwen3.8:27b",
+      "choice": "ia_shelf:ThoreauWaldenExcerpt",
+      "query": null
+    },
+    {
+      "event": "ia_shelf",
+      "model": "qwen3.8:27b",
+      "choice": "ia_shelf:walden_202404",
+      "query": null
+    },
+    {
+      "event": "ia_list",
+      "model": "qwen3.8:27b",
+      "choice": "ia_list:excursionsandpoe42553gut",
+      "query": null
+    },
+    {
+      "event": "ia_shelf",
+      "model": "qwen3.8:27b",
+      "choice": "ia_shelf:familiarletterst43523gut",
+      "query": null
+    },
+    {
+      "event": "ia_shelf",
+      "model": "qwen3.8:27b",
+      "choice": "ia_shelf:desobediencia-civil-y-otros-escritos-henry-david-thoreau-pdf",
+      "query": null
+    },
+    {
+      "event": "archive_result",
+      "model": null,
+      "choice": null,
+      "query": null
+    },
+    {
+      "event": "ia_open",
+      "model": "qwen3.8:27b",
+      "choice": "ia_open:thewritingsofhen57393gut",
+      "query": null
+    }
+  ],
+  "errors": {},
+  "passages_read": 1,
+  "actual_books": [
+    {
+      "id": "thewritingsofhen57393gut",
+      "url": "https://archive.org/details/thewritingsofhen57393gut",
+      "rights": "Public domain in the USA.",
+      "sha256": "aff557e2116df14fa3672ccaacfed3580d5d196a0f2a147a4421926dd8ec3223",
+      "pages": 686
+    }
+  ],
+  "integrity": "ok",
+  "foreign_key_errors": 0,
+  "passed": true,
+  "additional_visitor_message": "The item you inspected has no eligible plain-text file here. Try another public item or a new search of your own choosing. Once you find an eligible result, use the fetch and open actions to read a real passage.",
+  "post_restart_passage_context_verified": {
+    "chapter_passage": 1,
+    "passage_sha256": "5de61058207db8c9d6999a2774a43a15989233d1444527095e15558691862234",
+    "book_id": "thewritingsofhen57393gut",
+    "model": "qwen3.8:27b",
+    "model_action": "ia_open:thewritingsofhen57393gut",
+    "tokens": 19
+  }
+}

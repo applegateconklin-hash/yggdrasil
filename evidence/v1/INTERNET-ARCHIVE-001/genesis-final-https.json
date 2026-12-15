@@ -1,0 +1,31 @@
+{
+  "source_commit": "892104ac2377b9e51f35f07709044774be9ee390",
+  "working_tree_dirty_at_start": false,
+  "started_utc": "2026-12-15T05:54:43.399957+00:00",
+  "cognition": "Deterministic fixture. Public HTTP and book text are live.",
+  "checks": {
+    "live_search": {
+      "public_key": "pride-prejudice",
+      "result_count": 8
+    },
+    "live_text": {
+      "id": "PrideAndPrejudicePg1342",
+      "title": "Pride And Prejudice Pg 1342",
+      "author": "Jane Austen",
+      "url": "https://archive.org/details/PrideAndPrejudicePg1342",
+      "rights": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "provenance": "Internet Archive item metadata",
+      "file": "Pride and Prejudice pg1342_djvu.txt",
+      "downloaded_bytes": 723690,
+      "sha256": "1e32584dc6e07d0908c9209e7b6b9b88be214859c05a1ef92c7136d6fa957bc8",
+      "pages": 597
+    },
+    "owner_api_responsiveness": {
+      "samples": 70,
+      "worst_seconds": 0.016
+    },
+    "windows_chrome_headless": true,
+    "restart_offline_bookmark_note_shelf_seed_catalog": true
+  },
+  "elapsed_seconds": 15.55
+}

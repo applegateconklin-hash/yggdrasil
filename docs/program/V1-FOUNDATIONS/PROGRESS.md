@@ -38,8 +38,12 @@
 | M07 | Development weather qualified | [Evidence](../../../evidence/v1/M07/README.md). Actual private reference and listening tests remain release checks. |
 | M08 | Development creation qualified | [Evidence](../../../evidence/v1/M08/README.md). Final real-model and production separation checks remain. |
 | M09 | Development checkpoint qualified | [Evidence](../../../evidence/v1/M09/README.md). Optional companion, durable movement and actor isolation tested. The clean checkpoint passed 61 automated tests. |
-| M08 addendum | Network and compatibility qualified on disposable worlds | [Live HTTPS, Windows Chrome and persistence](../../../evidence/v1/INTERNET-ARCHIVE-001/README.md). K2 still needs real independent Ollama choices and separate owner activation. |
+| M08 addendum | Directed capability qualified and compatible Genesis release deployed | [Live HTTPS, Windows Chrome, Ollama, preservation and activation](../../../evidence/v1/INTERNET-ARCHIVE-001/README.md). No spontaneous Archive use was observed in either bounded trial. Carry the reader and reversible catalog preference into M10 regression. |
 | M10 | Integration underway | F1–F3, R1 and all [mandatory checks](ACCEPTANCE.md) on the candidate |
+
+## Follow-up delivery
+
+- [Foundry starting stock](../../design/FOUNDRY-STOCK-001.md) is queued after the Archive maintenance and World Manager. The request has no effect on the installed world until a verified inventory deployment can accept it.
 
 ## Resume procedure
 

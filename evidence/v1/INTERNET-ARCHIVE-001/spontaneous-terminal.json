@@ -1,0 +1,18 @@
+{
+  "candidate": "29c6637b77a37da072bc3f57b9ffc6e245accc0f",
+  "model": "qwen3.8:27b",
+  "scenario": "A staged library terminal view. Only terminal options plus offline catalog, departure, idle and reflection were offered. The model chose every action and search key without human messages.",
+  "started_utc": "2026-12-15T05:47:13.419989+00:00",
+  "elapsed_seconds": 240.03,
+  "identity_chosen": true,
+  "autonomous_decisions": 21,
+  "archive_decisions": {},
+  "outcomes": [],
+  "errors": {},
+  "passages_read": 0,
+  "actual_books": [],
+  "integrity": "ok",
+  "foreign_key_errors": 0,
+  "passed": false,
+  "spontaneous_archive_use_observed": false
+}
