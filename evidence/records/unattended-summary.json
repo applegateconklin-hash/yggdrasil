@@ -1,0 +1,41 @@
+{
+  "source_commit_at_run_end": "1e4594c135cb75cc6e981a582a85fe2035908158",
+  "runtime_seconds": 1800.22,
+  "host": "nt",
+  "model": "qwen3.8:27b",
+  "name": "Vesper",
+  "decision_counts": {
+    "awaken": 1,
+    "inspect": 2,
+    "reflect": 30,
+    "read": 23,
+    "idle": 21,
+    "browse": 14,
+    "rest": 5,
+    "write": 1
+  },
+  "completed_decisions": 97,
+  "failure_counts": {},
+  "world_ended_at": "home",
+  "integrity": "ok",
+  "last_event": "stop",
+  "source_commit_at_launch": "8c77b8a5d3228ec07d95ea4e932febd32f7032fe",
+  "gpu_samples": 61,
+  "gpu_capacity_mib": 24564,
+  "gpu_mib_range_all": [
+    4110,
+    22081
+  ],
+  "gpu_mib_range_with_model_loaded": [
+    21631,
+    22081
+  ],
+  "gpu_temperature_celsius": [
+    38,
+    54
+  ],
+  "median_model_output_tokens_per_second": 79.46,
+  "visitor_present_in_any_sample": false,
+  "owner_write_events_before_shutdown": 0,
+  "administrative_shutdown_events": 1
+}

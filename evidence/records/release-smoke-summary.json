@@ -1,0 +1,21 @@
+{
+  "source_commit": "b911eb63a9ab669a34f5fc68140fdd5ae8578147",
+  "working_tree_dirty_at_start": false,
+  "runtime_seconds": 180.23,
+  "host": "nt",
+  "model": "qwen3.8:27b",
+  "name": "Cael",
+  "decision_counts": {
+    "awaken": 1,
+    "reflect": 7,
+    "move": 1,
+    "browse": 1,
+    "read": 2,
+    "inspect": 1
+  },
+  "completed_decisions": 13,
+  "failure_counts": {},
+  "world_ended_at": "library",
+  "integrity": "ok",
+  "last_event": "stop"
+}

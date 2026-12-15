@@ -1,0 +1,8 @@
+{
+  "source_commit": "cd79255dcf83345fcfc3c28fcd8f486e1b4ae9b7",
+  "process_exit": 23,
+  "committed_identity_recovered": true,
+  "committed_artifact_recovered": true,
+  "uncommitted_mutation_rolled_back": true,
+  "sqlite_integrity": "ok"
+}

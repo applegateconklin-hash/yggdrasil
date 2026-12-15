@@ -1,0 +1,9 @@
+{
+  "source_commit": "cd79255dcf83345fcfc3c28fcd8f486e1b4ae9b7",
+  "win_launch_exit_code": 0,
+  "phase": "unavailable",
+  "error": "Ollama /api/tags failed (ConnectionRefusedError).",
+  "identity_preserved": true,
+  "attempts_logged": 1,
+  "next_decision_seconds": 15
+}

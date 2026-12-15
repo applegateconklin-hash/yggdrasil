@@ -1,0 +1,287 @@
+[
+  {
+    "id": 1,
+    "tick": 0.0,
+    "utc": "2026-12-15T02:58:23.729+00:00",
+    "origin": "system",
+    "kind": "start",
+    "summary": "Simulation backend started.",
+    "details": {}
+  },
+  {
+    "id": 2,
+    "tick": 8.891,
+    "utc": "2026-12-15T02:58:32.621+00:00",
+    "origin": "inhabitant",
+    "kind": "awaken",
+    "summary": "Cael chose a name and described themself.",
+    "details": {
+      "choice": "awaken",
+      "decision": "b4bfc14a2e6f43e788129aed5041c2ab",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 8858206200,
+        "eval_count": 100,
+        "eval_duration": 1591989000,
+        "prompt_eval_count": 467
+      }
+    }
+  },
+  {
+    "id": 3,
+    "tick": 21.906,
+    "utc": "2026-12-15T02:58:45.643+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'Morning Stillness'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "68a43f1725c44135be2f54a3e5267255",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1979398000,
+        "eval_count": 68,
+        "eval_duration": 1220322000,
+        "prompt_eval_count": 1116
+      }
+    }
+  },
+  {
+    "id": 4,
+    "tick": 35.359,
+    "utc": "2026-12-15T02:58:59.084+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'Quiet Observations'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "78b7e29e8837407c8660bc28eb0137b7",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2378768100,
+        "eval_count": 87,
+        "eval_duration": 1435036000,
+        "prompt_eval_count": 1235
+      }
+    }
+  },
+  {
+    "id": 5,
+    "tick": 47.547,
+    "utc": "2026-12-15T02:59:11.275+00:00",
+    "origin": "inhabitant",
+    "kind": "move",
+    "summary": "Set out from The Hearth for The Archive.",
+    "details": {
+      "choice": "move:library",
+      "decision": "4211e31b756448f88897800e442b76a9",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1118012600,
+        "eval_count": 8,
+        "eval_duration": 133255000,
+        "prompt_eval_count": 1374
+      }
+    }
+  },
+  {
+    "id": 6,
+    "tick": 58.047,
+    "utc": "2026-12-15T02:59:21.778+00:00",
+    "origin": "world",
+    "kind": "resident_arrived",
+    "summary": "Arrived at The Archive.",
+    "details": {
+      "place": "library"
+    }
+  },
+  {
+    "id": 7,
+    "tick": 59.641,
+    "utc": "2026-12-15T02:59:23.376+00:00",
+    "origin": "inhabitant",
+    "kind": "browse",
+    "summary": "Browsed the archive catalog.",
+    "details": {
+      "choice": "browse",
+      "decision": "b6415509958942259ce28581f3851f78",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1010531300,
+        "eval_count": 6,
+        "eval_duration": 108119000,
+        "prompt_eval_count": 1330
+      }
+    }
+  },
+  {
+    "id": 8,
+    "tick": 71.688,
+    "utc": "2026-12-15T02:59:35.423+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened The Lamplighter's Visitor to read.",
+    "details": {
+      "choice": "read:book-moth",
+      "decision": "8f690a48da1d4d87bbb671ef7eea8bcb",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 987878700,
+        "eval_count": 10,
+        "eval_duration": 129401999,
+        "prompt_eval_count": 1468
+      }
+    }
+  },
+  {
+    "id": 9,
+    "tick": 83.984,
+    "utc": "2026-12-15T02:59:47.714+00:00",
+    "origin": "inhabitant",
+    "kind": "inspect",
+    "summary": "Examined Archive shelves.",
+    "details": {
+      "choice": "inspect:shelves",
+      "decision": "ba623adfd7824216b342011320f24d61",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1248146800,
+        "eval_count": 9,
+        "eval_duration": 157824000,
+        "prompt_eval_count": 1536
+      }
+    }
+  },
+  {
+    "id": 10,
+    "tick": 98.203,
+    "utc": "2026-12-15T03:00:01.938+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'On Pauses and Shapes'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "7ae05a04fca94203a12e2ff19cedd9b4",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 3189273600,
+        "eval_count": 128,
+        "eval_duration": 2193801000,
+        "prompt_eval_count": 1433
+      }
+    }
+  },
+  {
+    "id": 11,
+    "tick": 112.563,
+    "utc": "2026-12-15T03:00:16.295+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Long Way Home'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "878a7090ae684e8589d4110fa0803d79",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 3278037500,
+        "eval_count": 156,
+        "eval_duration": 2349127000,
+        "prompt_eval_count": 1538
+      }
+    }
+  },
+  {
+    "id": 12,
+    "tick": 126.563,
+    "utc": "2026-12-15T03:00:30.291+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Long Way Home'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "217c8959fea24b76908d05a4b334e07c",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2939635800,
+        "eval_count": 166,
+        "eval_duration": 1799086000,
+        "prompt_eval_count": 1548
+      }
+    }
+  },
+  {
+    "id": 13,
+    "tick": 141.391,
+    "utc": "2026-12-15T03:00:45.118+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Long Way Home'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "7ae9f8d9c9ee44b093ca3997dced7618",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 3778499700,
+        "eval_count": 238,
+        "eval_duration": 2959071000,
+        "prompt_eval_count": 1588
+      }
+    }
+  },
+  {
+    "id": 14,
+    "tick": 155.516,
+    "utc": "2026-12-15T03:00:59.253+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'On Presence and Practice'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "0982147df70043289ffe4e50c10a1474",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 3080104800,
+        "eval_count": 138,
+        "eval_duration": 1978851000,
+        "prompt_eval_count": 1605
+      }
+    }
+  },
+  {
+    "id": 15,
+    "tick": 167.922,
+    "utc": "2026-12-15T03:01:11.649+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened The Lamplighter's Visitor to read.",
+    "details": {
+      "choice": "read:book-moth",
+      "decision": "2c3f566188c447cab4062a67ea6bfbad",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1336975800,
+        "eval_count": 10,
+        "eval_duration": 191654000,
+        "prompt_eval_count": 1617
+      }
+    }
+  },
+  {
+    "id": 16,
+    "tick": 180.609,
+    "utc": "2026-12-15T03:01:24.335+00:00",
+    "origin": "admin",
+    "kind": "shutdown",
+    "summary": "Administrator requested shutdown.",
+    "details": {}
+  },
+  {
+    "id": 17,
+    "tick": 180.813,
+    "utc": "2026-12-15T03:01:24.545+00:00",
+    "origin": "system",
+    "kind": "stop",
+    "summary": "Simulation stopped and persisted its state.",
+    "details": {}
+  }
+]

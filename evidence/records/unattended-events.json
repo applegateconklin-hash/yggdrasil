@@ -1,0 +1,1872 @@
+[
+  {
+    "id": 1,
+    "tick": 0.0,
+    "utc": "2026-12-15T02:24:41.947+00:00",
+    "origin": "system",
+    "kind": "start",
+    "summary": "Simulation backend started.",
+    "details": {}
+  },
+  {
+    "id": 2,
+    "tick": 71.14,
+    "utc": "2026-12-15T02:25:53.092+00:00",
+    "origin": "inhabitant",
+    "kind": "awaken",
+    "summary": "Vesper chose a name and described themself.",
+    "details": {
+      "choice": "awaken",
+      "decision": "aea28d7a29b847329c64872a4317b6e4",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 70962853700,
+        "eval_count": 69,
+        "eval_duration": 8066398000,
+        "prompt_eval_count": 371
+      }
+    }
+  },
+  {
+    "id": 3,
+    "tick": 82.969,
+    "utc": "2026-12-15T02:26:04.917+00:00",
+    "origin": "inhabitant",
+    "kind": "inspect",
+    "summary": "Examined Writing desk.",
+    "details": {
+      "choice": "inspect:desk",
+      "decision": "7f530fbdbe974191a12fbe46f188831e",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 777554900,
+        "eval_count": 8,
+        "eval_duration": 145690000,
+        "prompt_eval_count": 838
+      }
+    }
+  },
+  {
+    "id": 4,
+    "tick": 96.359,
+    "utc": "2026-12-15T02:26:18.304+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'First Morning'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "fe64283a409b4e82bee5785faf91440a",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2363045400,
+        "eval_count": 110,
+        "eval_duration": 1800191000,
+        "prompt_eval_count": 871
+      }
+    }
+  },
+  {
+    "id": 5,
+    "tick": 108.094,
+    "utc": "2026-12-15T02:26:30.047+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened A Question That Changes to read.",
+    "details": {
+      "choice": "read:book-questions",
+      "decision": "c3168f1f192640ce8c32a259bd862587",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 716189400,
+        "eval_count": 10,
+        "eval_duration": 116745000,
+        "prompt_eval_count": 1031
+      }
+    }
+  },
+  {
+    "id": 6,
+    "tick": 122.0,
+    "utc": "2026-12-15T02:26:43.952+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'On Shade and View'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "66c49bf7fc714e2ea7878dd29d4ec40a",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2888016100,
+        "eval_count": 143,
+        "eval_duration": 2175542000,
+        "prompt_eval_count": 1241
+      }
+    }
+  },
+  {
+    "id": 7,
+    "tick": 133.953,
+    "utc": "2026-12-15T02:26:55.900+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "c451ce95b7b34d6f91a8b041406ceb5a",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 889350500,
+        "eval_count": 6,
+        "eval_duration": 78749000,
+        "prompt_eval_count": 1301
+      }
+    }
+  },
+  {
+    "id": 8,
+    "tick": 159.125,
+    "utc": "2026-12-15T02:27:21.067+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'On the Depth of Quiet'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "9aca05c106fb4e6e8a9397b60df8fe94",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 3109919600,
+        "eval_count": 155,
+        "eval_duration": 2301880000,
+        "prompt_eval_count": 1298
+      }
+    }
+  },
+  {
+    "id": 9,
+    "tick": 175.156,
+    "utc": "2026-12-15T02:27:37.102+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Hum and the Stillness'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "d3102061c0dd4d5e8c0cd0cf37be602e",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 4960080900,
+        "eval_count": 259,
+        "eval_duration": 4048486000,
+        "prompt_eval_count": 1462
+      }
+    }
+  },
+  {
+    "id": 10,
+    "tick": 187.25,
+    "utc": "2026-12-15T02:27:49.194+00:00",
+    "origin": "inhabitant",
+    "kind": "browse",
+    "summary": "Browsed the archive catalog.",
+    "details": {
+      "choice": "browse",
+      "decision": "d86319e9c05d4514bcbfac55b4662bee",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1056977100,
+        "eval_count": 6,
+        "eval_duration": 114051000,
+        "prompt_eval_count": 1620
+      }
+    }
+  },
+  {
+    "id": 11,
+    "tick": 199.375,
+    "utc": "2026-12-15T02:28:01.320+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened The Space Between Notes to read.",
+    "details": {
+      "choice": "read:book-rhythm",
+      "decision": "6027bfe808d6496a98eda98bd4bf59dc",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1071469200,
+        "eval_count": 10,
+        "eval_duration": 115680000,
+        "prompt_eval_count": 1763
+      }
+    }
+  },
+  {
+    "id": 12,
+    "tick": 211.547,
+    "utc": "2026-12-15T02:28:13.497+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened The Lamplighter's Visitor to read.",
+    "details": {
+      "choice": "read:book-moth",
+      "decision": "a92d7fa0fbff4ec7a0bdd82293f2aa4d",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1147765800,
+        "eval_count": 10,
+        "eval_duration": 150022000,
+        "prompt_eval_count": 1807
+      }
+    }
+  },
+  {
+    "id": 13,
+    "tick": 226.0,
+    "utc": "2026-12-15T02:28:27.951+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Lamp Already Lit'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "90e0826c08434613be70281b555dd18e",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 3401835500,
+        "eval_count": 150,
+        "eval_duration": 2334549000,
+        "prompt_eval_count": 1898
+      }
+    }
+  },
+  {
+    "id": 14,
+    "tick": 238.14,
+    "utc": "2026-12-15T02:28:40.089+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "49fb98352283444fac6be9723ca55bc0",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1109005800,
+        "eval_count": 12,
+        "eval_duration": 134593000,
+        "prompt_eval_count": 1882
+      }
+    }
+  },
+  {
+    "id": 15,
+    "tick": 262.812,
+    "utc": "2026-12-15T02:29:04.765+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Counted Silence'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "181f22c045a74d2b83e0a0b6a1bd70a7",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2640152200,
+        "eval_count": 121,
+        "eval_duration": 1590258000,
+        "prompt_eval_count": 1843
+      }
+    }
+  },
+  {
+    "id": 16,
+    "tick": 274.937,
+    "utc": "2026-12-15T02:29:16.886+00:00",
+    "origin": "inhabitant",
+    "kind": "browse",
+    "summary": "Browsed the archive catalog.",
+    "details": {
+      "choice": "browse",
+      "decision": "96919bd3e4c341eea5b7d856a4fd5310",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1073996500,
+        "eval_count": 6,
+        "eval_duration": 115786000,
+        "prompt_eval_count": 1921
+      }
+    }
+  },
+  {
+    "id": 17,
+    "tick": 287.219,
+    "utc": "2026-12-15T02:29:29.175+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "3bb0da27427a4c83aa271ad17732ae33",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1251393500,
+        "eval_count": 12,
+        "eval_duration": 132526000,
+        "prompt_eval_count": 2063
+      }
+    }
+  },
+  {
+    "id": 18,
+    "tick": 311.125,
+    "utc": "2026-12-15T02:29:53.081+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Counted Silence'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "80037821d59b4a7a9c1c2b48016ae632",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1874716300,
+        "eval_count": 110,
+        "eval_duration": 953925000,
+        "prompt_eval_count": 1876
+      }
+    }
+  },
+  {
+    "id": 19,
+    "tick": 323.187,
+    "utc": "2026-12-15T02:30:05.139+00:00",
+    "origin": "inhabitant",
+    "kind": "browse",
+    "summary": "Browsed the archive catalog.",
+    "details": {
+      "choice": "browse",
+      "decision": "dee07ce6f1434df5bbe0c7031fa16f6c",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1007646900,
+        "eval_count": 6,
+        "eval_duration": 150631000,
+        "prompt_eval_count": 1979
+      }
+    }
+  },
+  {
+    "id": 20,
+    "tick": 335.515,
+    "utc": "2026-12-15T02:30:17.466+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened A Question That Changes to read.",
+    "details": {
+      "choice": "read:book-questions",
+      "decision": "c2a83c5d800d40349ea3ce6704513bc8",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1289816500,
+        "eval_count": 10,
+        "eval_duration": 148456000,
+        "prompt_eval_count": 2121
+      }
+    }
+  },
+  {
+    "id": 21,
+    "tick": 347.875,
+    "utc": "2026-12-15T02:30:29.832+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened Drawing with Edges to read.",
+    "details": {
+      "choice": "read:book-edges",
+      "decision": "cdf5312f715244b3ac4c731031f54a3e",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1295013000,
+        "eval_count": 16,
+        "eval_duration": 188008000,
+        "prompt_eval_count": 2074
+      }
+    }
+  },
+  {
+    "id": 22,
+    "tick": 362.469,
+    "utc": "2026-12-15T02:30:44.411+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Edge of the Light'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "789dd9d13bdc493c930b61ab2f4bda21",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 3528883100,
+        "eval_count": 172,
+        "eval_duration": 2424272000,
+        "prompt_eval_count": 2036
+      }
+    }
+  },
+  {
+    "id": 23,
+    "tick": 374.547,
+    "utc": "2026-12-15T02:30:56.499+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "e7e811321e884555a169ef0f36969dbb",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1033462100,
+        "eval_count": 6,
+        "eval_duration": 79922000,
+        "prompt_eval_count": 1965
+      }
+    }
+  },
+  {
+    "id": 24,
+    "tick": 397.765,
+    "utc": "2026-12-15T02:31:19.720+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "4f75024c25a541048d83b319cd3488cb",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1190792300,
+        "eval_count": 12,
+        "eval_duration": 142514000,
+        "prompt_eval_count": 1942
+      }
+    }
+  },
+  {
+    "id": 25,
+    "tick": 421.125,
+    "utc": "2026-12-15T02:31:43.082+00:00",
+    "origin": "inhabitant",
+    "kind": "browse",
+    "summary": "Browsed the archive catalog.",
+    "details": {
+      "choice": "browse",
+      "decision": "745fc469cc094fc9b50a77a35761c6d3",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1290865900,
+        "eval_count": 12,
+        "eval_duration": 156004000,
+        "prompt_eval_count": 1943
+      }
+    }
+  },
+  {
+    "id": 26,
+    "tick": 433.469,
+    "utc": "2026-12-15T02:31:55.419+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened Reading an Old Ledger to read.",
+    "details": {
+      "choice": "read:book-ledger",
+      "decision": "299f3bce99134459bb5c0206daa47e8e",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1272175200,
+        "eval_count": 16,
+        "eval_duration": 157942000,
+        "prompt_eval_count": 2105
+      }
+    }
+  },
+  {
+    "id": 27,
+    "tick": 447.234,
+    "utc": "2026-12-15T02:32:09.184+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Empty Column'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "58ef99f7ff9a478bbb24bf4f5bfc18ab",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2733989700,
+        "eval_count": 132,
+        "eval_duration": 1871384000,
+        "prompt_eval_count": 2073
+      }
+    }
+  },
+  {
+    "id": 28,
+    "tick": 460.844,
+    "utc": "2026-12-15T02:32:22.799+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Space of the Column'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "e682cdb981b4458db364db5b8d91ef01",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2559731600,
+        "eval_count": 108,
+        "eval_duration": 1711348000,
+        "prompt_eval_count": 1984
+      }
+    }
+  },
+  {
+    "id": 29,
+    "tick": 474.031,
+    "utc": "2026-12-15T02:32:35.975+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Space of the Column'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "dfe8edb634914ca9948ab149e14dd10b",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2121326800,
+        "eval_count": 107,
+        "eval_duration": 1039102000,
+        "prompt_eval_count": 1989
+      }
+    }
+  },
+  {
+    "id": 30,
+    "tick": 487.156,
+    "utc": "2026-12-15T02:32:49.099+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Space of the Column'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "a3834251d0e945feb5aa07b6423f6c1a",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2049769800,
+        "eval_count": 108,
+        "eval_duration": 984966000,
+        "prompt_eval_count": 1991
+      }
+    }
+  },
+  {
+    "id": 31,
+    "tick": 499.359,
+    "utc": "2026-12-15T02:33:01.304+00:00",
+    "origin": "inhabitant",
+    "kind": "rest",
+    "summary": "Settled down to rest at the bed.",
+    "details": {
+      "choice": "rest",
+      "decision": "319b34f50f29497c92ce53a990b70db0",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1145341800,
+        "eval_count": 6,
+        "eval_duration": 141324000,
+        "prompt_eval_count": 2013
+      }
+    }
+  },
+  {
+    "id": 32,
+    "tick": 565.531,
+    "utc": "2026-12-15T02:34:07.480+00:00",
+    "origin": "inhabitant",
+    "kind": "browse",
+    "summary": "Browsed the archive catalog.",
+    "details": {
+      "choice": "browse",
+      "decision": "afb77c590cfe4d3f95c6b057c80948f6",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1119041600,
+        "eval_count": 6,
+        "eval_duration": 116665000,
+        "prompt_eval_count": 1991
+      }
+    }
+  },
+  {
+    "id": 33,
+    "tick": 577.812,
+    "utc": "2026-12-15T02:34:19.764+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened The Lamplighter's Visitor to read.",
+    "details": {
+      "choice": "read:book-moth",
+      "decision": "d9ca03d014ce4a50b63ab5d4a69f969d",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1246824000,
+        "eval_count": 10,
+        "eval_duration": 117777000,
+        "prompt_eval_count": 2130
+      }
+    }
+  },
+  {
+    "id": 34,
+    "tick": 590.109,
+    "utc": "2026-12-15T02:34:32.062+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "8d1fae271669478483c353a0fc2a0e29",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1236014500,
+        "eval_count": 6,
+        "eval_duration": 112086000,
+        "prompt_eval_count": 2125
+      }
+    }
+  },
+  {
+    "id": 35,
+    "tick": 613.312,
+    "utc": "2026-12-15T02:34:55.256+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened The Space Between Notes to read.",
+    "details": {
+      "choice": "read:book-rhythm",
+      "decision": "bab09324b68e420a98c1336959ba4a24",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1151730800,
+        "eval_count": 10,
+        "eval_duration": 127461000,
+        "prompt_eval_count": 1977
+      }
+    }
+  },
+  {
+    "id": 36,
+    "tick": 626.515,
+    "utc": "2026-12-15T02:35:08.470+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Space of the Column'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "88c9dad1f3d64449b15911d3b7d2f88b",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2163560400,
+        "eval_count": 108,
+        "eval_duration": 1057740000,
+        "prompt_eval_count": 2067
+      }
+    }
+  },
+  {
+    "id": 37,
+    "tick": 640.781,
+    "utc": "2026-12-15T02:35:22.730+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Column Holds the Light'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "a2cf0a230b104893b54ab2b3794d64a2",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 3213875700,
+        "eval_count": 153,
+        "eval_duration": 2352574000,
+        "prompt_eval_count": 2010
+      }
+    }
+  },
+  {
+    "id": 38,
+    "tick": 652.859,
+    "utc": "2026-12-15T02:35:34.803+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "44d56fecac7646ae8240a2156353bfd8",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1007054700,
+        "eval_count": 12,
+        "eval_duration": 137117000,
+        "prompt_eval_count": 2026
+      }
+    }
+  },
+  {
+    "id": 39,
+    "tick": 676.094,
+    "utc": "2026-12-15T02:35:58.050+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened A Question That Changes to read.",
+    "details": {
+      "choice": "read:book-questions",
+      "decision": "0c64f95beb264386873f1805cc1eb268",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1164097500,
+        "eval_count": 10,
+        "eval_duration": 119676000,
+        "prompt_eval_count": 1973
+      }
+    }
+  },
+  {
+    "id": 40,
+    "tick": 689.719,
+    "utc": "2026-12-15T02:36:11.675+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Shape of the Silence'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "558e9adc5d2747f5837f9f91f89e4132",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2566628800,
+        "eval_count": 106,
+        "eval_duration": 1560510000,
+        "prompt_eval_count": 2070
+      }
+    }
+  },
+  {
+    "id": 41,
+    "tick": 701.75,
+    "utc": "2026-12-15T02:36:23.697+00:00",
+    "origin": "inhabitant",
+    "kind": "inspect",
+    "summary": "Examined Writing desk.",
+    "details": {
+      "choice": "inspect:desk",
+      "decision": "ecf5a58cf525430b999a5104bc6ea8b1",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 989331700,
+        "eval_count": 8,
+        "eval_duration": 125984000,
+        "prompt_eval_count": 2012
+      }
+    }
+  },
+  {
+    "id": 42,
+    "tick": 714.015,
+    "utc": "2026-12-15T02:36:35.960+00:00",
+    "origin": "inhabitant",
+    "kind": "browse",
+    "summary": "Browsed the archive catalog.",
+    "details": {
+      "choice": "browse",
+      "decision": "0b412c2708d3483bbbb6858f314cfba5",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1180659900,
+        "eval_count": 6,
+        "eval_duration": 85453000,
+        "prompt_eval_count": 1945
+      }
+    }
+  },
+  {
+    "id": 43,
+    "tick": 726.312,
+    "utc": "2026-12-15T02:36:48.263+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened Drawing with Edges to read.",
+    "details": {
+      "choice": "read:book-edges",
+      "decision": "dbf22b5293864a49a98bb4a0a3e808b3",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1262426300,
+        "eval_count": 16,
+        "eval_duration": 161445000,
+        "prompt_eval_count": 2045
+      }
+    }
+  },
+  {
+    "id": 44,
+    "tick": 738.515,
+    "utc": "2026-12-15T02:37:00.460+00:00",
+    "origin": "inhabitant",
+    "kind": "browse",
+    "summary": "Browsed the archive catalog.",
+    "details": {
+      "choice": "browse",
+      "decision": "15d7026525ea47aaab0339d863f12616",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1130783900,
+        "eval_count": 12,
+        "eval_duration": 137039000,
+        "prompt_eval_count": 1962
+      }
+    }
+  },
+  {
+    "id": 45,
+    "tick": 750.875,
+    "utc": "2026-12-15T02:37:12.818+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened After a Leaf Falls to read.",
+    "details": {
+      "choice": "read:book-leaf",
+      "decision": "f578052a83474d829c314145723826ed",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1291140000,
+        "eval_count": 10,
+        "eval_duration": 122098000,
+        "prompt_eval_count": 2016
+      }
+    }
+  },
+  {
+    "id": 46,
+    "tick": 763.047,
+    "utc": "2026-12-15T02:37:25.002+00:00",
+    "origin": "inhabitant",
+    "kind": "rest",
+    "summary": "Settled down to rest at the bed.",
+    "details": {
+      "choice": "rest",
+      "decision": "976a19f1c897404a97b129ef801f6428",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1105188800,
+        "eval_count": 12,
+        "eval_duration": 136489000,
+        "prompt_eval_count": 1971
+      }
+    }
+  },
+  {
+    "id": 47,
+    "tick": 829.219,
+    "utc": "2026-12-15T02:38:31.173+00:00",
+    "origin": "inhabitant",
+    "kind": "browse",
+    "summary": "Browsed the archive catalog.",
+    "details": {
+      "choice": "browse",
+      "decision": "9cfd1a93cca343a1820ceef1009e8ef4",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1134006700,
+        "eval_count": 6,
+        "eval_duration": 160239000,
+        "prompt_eval_count": 1869
+      }
+    }
+  },
+  {
+    "id": 48,
+    "tick": 841.453,
+    "utc": "2026-12-15T02:38:43.400+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened The Lamplighter's Visitor to read.",
+    "details": {
+      "choice": "read:book-moth",
+      "decision": "9c0581f3c3db4839922d1188678a7be8",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1180962700,
+        "eval_count": 10,
+        "eval_duration": 122740000,
+        "prompt_eval_count": 2011
+      }
+    }
+  },
+  {
+    "id": 49,
+    "tick": 855.64,
+    "utc": "2026-12-15T02:38:57.584+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Glass and the Light'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "1fe62adde98443d08b716c38a70e4b2a",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 3144041500,
+        "eval_count": 169,
+        "eval_duration": 2140447000,
+        "prompt_eval_count": 1997
+      }
+    }
+  },
+  {
+    "id": 50,
+    "tick": 867.765,
+    "utc": "2026-12-15T02:39:09.719+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "f23ca4da42e343df9a74461956e9d4f3",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1069729300,
+        "eval_count": 6,
+        "eval_duration": 169633000,
+        "prompt_eval_count": 1981
+      }
+    }
+  },
+  {
+    "id": 51,
+    "tick": 890.828,
+    "utc": "2026-12-15T02:39:32.772+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "a105e870b9d94a8a999004fd3835f6f4",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1009013000,
+        "eval_count": 12,
+        "eval_duration": 150990000,
+        "prompt_eval_count": 1948
+      }
+    }
+  },
+  {
+    "id": 52,
+    "tick": 913.89,
+    "utc": "2026-12-15T02:39:55.841+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened A Question That Changes to read.",
+    "details": {
+      "choice": "read:book-questions",
+      "decision": "80d909e46c154ac5ad2da9881572c360",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1008001300,
+        "eval_count": 16,
+        "eval_duration": 162788000,
+        "prompt_eval_count": 1946
+      }
+    }
+  },
+  {
+    "id": 53,
+    "tick": 929.797,
+    "utc": "2026-12-15T02:40:11.744+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Property of Stillness'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "ed27a92df3714bdf9b2ca6b60273c22b",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 4869552300,
+        "eval_count": 269,
+        "eval_duration": 3731268000,
+        "prompt_eval_count": 2035
+      }
+    }
+  },
+  {
+    "id": 54,
+    "tick": 943.422,
+    "utc": "2026-12-15T02:40:25.368+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Light is Mine'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "496d42465e2f4da3aaf6e31f56883925",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2585309300,
+        "eval_count": 132,
+        "eval_duration": 1562359000,
+        "prompt_eval_count": 1991
+      }
+    }
+  },
+  {
+    "id": 55,
+    "tick": 956.969,
+    "utc": "2026-12-15T02:40:38.925+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Glass and the Light'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "b5de871e3ed0402a9a514953c8f2765d",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2493366200,
+        "eval_count": 122,
+        "eval_duration": 1504236000,
+        "prompt_eval_count": 2027
+      }
+    }
+  },
+  {
+    "id": 56,
+    "tick": 969.219,
+    "utc": "2026-12-15T02:40:51.165+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "c3a7a5a6e1064360bed3ac456a2a4bdf",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1165345500,
+        "eval_count": 6,
+        "eval_duration": 148410000,
+        "prompt_eval_count": 2053
+      }
+    }
+  },
+  {
+    "id": 57,
+    "tick": 992.547,
+    "utc": "2026-12-15T02:41:14.499+00:00",
+    "origin": "inhabitant",
+    "kind": "browse",
+    "summary": "Browsed the archive catalog.",
+    "details": {
+      "choice": "browse",
+      "decision": "8a594a3821c2402ba0418fa129833fe7",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1291723000,
+        "eval_count": 12,
+        "eval_duration": 137096000,
+        "prompt_eval_count": 2062
+      }
+    }
+  },
+  {
+    "id": 58,
+    "tick": 1004.844,
+    "utc": "2026-12-15T02:41:26.791+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened The Space Between Notes to read.",
+    "details": {
+      "choice": "read:book-rhythm",
+      "decision": "b1db51b799844567b646080479b68c30",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1251915600,
+        "eval_count": 16,
+        "eval_duration": 155053000,
+        "prompt_eval_count": 2137
+      }
+    }
+  },
+  {
+    "id": 59,
+    "tick": 1017.172,
+    "utc": "2026-12-15T02:41:39.122+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened The Lamplighter's Visitor to read.",
+    "details": {
+      "choice": "read:book-moth",
+      "decision": "bcd8aec9a02f44fb9c66371499ae564f",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1296026700,
+        "eval_count": 16,
+        "eval_duration": 150412000,
+        "prompt_eval_count": 2112
+      }
+    }
+  },
+  {
+    "id": 60,
+    "tick": 1030.625,
+    "utc": "2026-12-15T02:41:52.579+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Justification of Light'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "f713aa5e24784a7eaae56982546f95dc",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2438765100,
+        "eval_count": 146,
+        "eval_duration": 1371359000,
+        "prompt_eval_count": 2112
+      }
+    }
+  },
+  {
+    "id": 61,
+    "tick": 1044.375,
+    "utc": "2026-12-15T02:42:06.331+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Glass as Container'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "cf3e0d01729847558d58893c8ef56547",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2719180100,
+        "eval_count": 158,
+        "eval_duration": 1582005000,
+        "prompt_eval_count": 2050
+      }
+    }
+  },
+  {
+    "id": 62,
+    "tick": 1058.453,
+    "utc": "2026-12-15T02:42:20.397+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Glass is Enough'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "85a5f5aa05164e339bd5c114a93818ba",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 3011409600,
+        "eval_count": 185,
+        "eval_duration": 1821390000,
+        "prompt_eval_count": 2051
+      }
+    }
+  },
+  {
+    "id": 63,
+    "tick": 1070.719,
+    "utc": "2026-12-15T02:42:32.664+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "06379a0ecbf3485b842e6e512fcc61a2",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1222115900,
+        "eval_count": 6,
+        "eval_duration": 79620000,
+        "prompt_eval_count": 2079
+      }
+    }
+  },
+  {
+    "id": 64,
+    "tick": 1093.922,
+    "utc": "2026-12-15T02:42:55.878+00:00",
+    "origin": "inhabitant",
+    "kind": "browse",
+    "summary": "Browsed the archive catalog.",
+    "details": {
+      "choice": "browse",
+      "decision": "6751bac54257464bbc3a837c33bcad5c",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1179655300,
+        "eval_count": 6,
+        "eval_duration": 117607000,
+        "prompt_eval_count": 2078
+      }
+    }
+  },
+  {
+    "id": 65,
+    "tick": 1106.203,
+    "utc": "2026-12-15T02:43:08.147+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "f12ac10447174ea282359cf89d6e8259",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1205724000,
+        "eval_count": 6,
+        "eval_duration": 80756000,
+        "prompt_eval_count": 2193
+      }
+    }
+  },
+  {
+    "id": 66,
+    "tick": 1129.453,
+    "utc": "2026-12-15T02:43:31.409+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "297c319389fa4726ab0b8b2eb5c0f944",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1231304500,
+        "eval_count": 6,
+        "eval_duration": 85495000,
+        "prompt_eval_count": 2071
+      }
+    }
+  },
+  {
+    "id": 67,
+    "tick": 1153.812,
+    "utc": "2026-12-15T02:43:55.767+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Glass as Container'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "b31e901ebd924a9cbe0a4a07606181c8",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2299847300,
+        "eval_count": 140,
+        "eval_duration": 1244563000,
+        "prompt_eval_count": 2068
+      }
+    }
+  },
+  {
+    "id": 68,
+    "tick": 1165.875,
+    "utc": "2026-12-15T02:44:07.829+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "d02529bf480c41718db97a70e5742b6e",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1021994300,
+        "eval_count": 12,
+        "eval_duration": 140005000,
+        "prompt_eval_count": 2084
+      }
+    }
+  },
+  {
+    "id": 69,
+    "tick": 1189.14,
+    "utc": "2026-12-15T02:44:31.095+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "20aca863cfc54fa585e7eaa96d59f6d9",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1215983000,
+        "eval_count": 12,
+        "eval_duration": 138005000,
+        "prompt_eval_count": 2083
+      }
+    }
+  },
+  {
+    "id": 70,
+    "tick": 1212.422,
+    "utc": "2026-12-15T02:44:54.365+00:00",
+    "origin": "inhabitant",
+    "kind": "rest",
+    "summary": "Settled down to rest at the bed.",
+    "details": {
+      "choice": "rest",
+      "decision": "be3db02ad96b4081bd6da9f8d50615ee",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1227832000,
+        "eval_count": 6,
+        "eval_duration": 123300000,
+        "prompt_eval_count": 2084
+      }
+    }
+  },
+  {
+    "id": 71,
+    "tick": 1278.719,
+    "utc": "2026-12-15T02:46:00.672+00:00",
+    "origin": "inhabitant",
+    "kind": "browse",
+    "summary": "Browsed the archive catalog.",
+    "details": {
+      "choice": "browse",
+      "decision": "9fdb376caa994d738c667836b19ba7c7",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1248516000,
+        "eval_count": 12,
+        "eval_duration": 150855000,
+        "prompt_eval_count": 2050
+      }
+    }
+  },
+  {
+    "id": 72,
+    "tick": 1291.172,
+    "utc": "2026-12-15T02:46:13.120+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened A Question That Changes to read.",
+    "details": {
+      "choice": "read:book-questions",
+      "decision": "9f2c1903dac54956b57d70623d8f5536",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1419083300,
+        "eval_count": 10,
+        "eval_duration": 159796000,
+        "prompt_eval_count": 2191
+      }
+    }
+  },
+  {
+    "id": 73,
+    "tick": 1303.765,
+    "utc": "2026-12-15T02:46:25.714+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "d4fbae06e54c4aa29a5b8b80bf7a335f",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1542637000,
+        "eval_count": 6,
+        "eval_duration": 166341000,
+        "prompt_eval_count": 2084
+      }
+    }
+  },
+  {
+    "id": 74,
+    "tick": 1328.875,
+    "utc": "2026-12-15T02:46:50.830+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Glass is Enough'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "068fb8dcf4754b8bb9141059983217ba",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 3074313500,
+        "eval_count": 211,
+        "eval_duration": 2140842999,
+        "prompt_eval_count": 2058
+      }
+    }
+  },
+  {
+    "id": 75,
+    "tick": 1342.39,
+    "utc": "2026-12-15T02:47:04.343+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Property of Clarity'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "21f999ae519841a782c0cf5b2fdebc5e",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2459211400,
+        "eval_count": 89,
+        "eval_duration": 1449696000,
+        "prompt_eval_count": 2054
+      }
+    }
+  },
+  {
+    "id": 76,
+    "tick": 1354.469,
+    "utc": "2026-12-15T02:47:16.422+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "fac065c78ed94ed19191d4e58c6cf638",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1036190200,
+        "eval_count": 6,
+        "eval_duration": 79853000,
+        "prompt_eval_count": 2019
+      }
+    }
+  },
+  {
+    "id": 77,
+    "tick": 1377.734,
+    "utc": "2026-12-15T02:47:39.681+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened A Question That Changes to read.",
+    "details": {
+      "choice": "read:book-questions",
+      "decision": "4df717a325f54675afc0f0db4c36906f",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1225683700,
+        "eval_count": 16,
+        "eval_duration": 201363000,
+        "prompt_eval_count": 2021
+      }
+    }
+  },
+  {
+    "id": 78,
+    "tick": 1390.078,
+    "utc": "2026-12-15T02:47:52.022+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "ea6d75eeb99d4147affa0e1a977cd003",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1295380100,
+        "eval_count": 12,
+        "eval_duration": 132826000,
+        "prompt_eval_count": 2022
+      }
+    }
+  },
+  {
+    "id": 79,
+    "tick": 1414.344,
+    "utc": "2026-12-15T02:48:16.285+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Glass is Enough'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "062bee81de944422b106077c50731335",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2191397700,
+        "eval_count": 125,
+        "eval_duration": 1053006000,
+        "prompt_eval_count": 1996
+      }
+    }
+  },
+  {
+    "id": 80,
+    "tick": 1426.344,
+    "utc": "2026-12-15T02:48:28.297+00:00",
+    "origin": "inhabitant",
+    "kind": "browse",
+    "summary": "Browsed the archive catalog.",
+    "details": {
+      "choice": "browse",
+      "decision": "92abf2f5913b46a2af5575f85d5eba2d",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 977028800,
+        "eval_count": 6,
+        "eval_duration": 108646000,
+        "prompt_eval_count": 2025
+      }
+    }
+  },
+  {
+    "id": 81,
+    "tick": 1438.672,
+    "utc": "2026-12-15T02:48:40.614+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened The Space Between Notes to read.",
+    "details": {
+      "choice": "read:book-rhythm",
+      "decision": "8b84bcffc76147fe88aba6528988b540",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1263219300,
+        "eval_count": 16,
+        "eval_duration": 152305000,
+        "prompt_eval_count": 2136
+      }
+    }
+  },
+  {
+    "id": 82,
+    "tick": 1450.672,
+    "utc": "2026-12-15T02:48:52.622+00:00",
+    "origin": "inhabitant",
+    "kind": "browse",
+    "summary": "Browsed the archive catalog.",
+    "details": {
+      "choice": "browse",
+      "decision": "e71faf2f0f2c45189a44337e434cb770",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 979077600,
+        "eval_count": 12,
+        "eval_duration": 135135000,
+        "prompt_eval_count": 2015
+      }
+    }
+  },
+  {
+    "id": 83,
+    "tick": 1462.859,
+    "utc": "2026-12-15T02:49:04.813+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened After a Leaf Falls to read.",
+    "details": {
+      "choice": "read:book-leaf",
+      "decision": "86d0e34befd64400a2704a743377b167",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1131914100,
+        "eval_count": 16,
+        "eval_duration": 167803000,
+        "prompt_eval_count": 2109
+      }
+    }
+  },
+  {
+    "id": 84,
+    "tick": 1477.047,
+    "utc": "2026-12-15T02:49:18.989+00:00",
+    "origin": "inhabitant",
+    "kind": "write",
+    "summary": "Created the document 'Damp and Dry' at the local computer.",
+    "details": {
+      "choice": "write",
+      "decision": "897ed78dc563431f86a2049c44934134",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 3110475700,
+        "eval_count": 134,
+        "eval_duration": 1971767000,
+        "prompt_eval_count": 2045
+      }
+    }
+  },
+  {
+    "id": 85,
+    "tick": 1491.703,
+    "utc": "2026-12-15T02:49:33.647+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'Damp and Dry: A Reflection'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "1017c74c4d42406cbaa2a4d9f6d5abe0",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 3633666900,
+        "eval_count": 187,
+        "eval_duration": 2653885000,
+        "prompt_eval_count": 1921
+      }
+    }
+  },
+  {
+    "id": 86,
+    "tick": 1503.969,
+    "utc": "2026-12-15T02:49:45.923+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened A Question That Changes to read.",
+    "details": {
+      "choice": "read:book-questions",
+      "decision": "8a496f4cc92747d28a30df5857186d5c",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1238153500,
+        "eval_count": 16,
+        "eval_duration": 146641000,
+        "prompt_eval_count": 1952
+      }
+    }
+  },
+  {
+    "id": 87,
+    "tick": 1517.328,
+    "utc": "2026-12-15T02:49:59.279+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Property of Being'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "4c41e1375e4b46d18675f5e65805d259",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2297274700,
+        "eval_count": 146,
+        "eval_duration": 1243119000,
+        "prompt_eval_count": 2005
+      }
+    }
+  },
+  {
+    "id": 88,
+    "tick": 1529.594,
+    "utc": "2026-12-15T02:50:11.543+00:00",
+    "origin": "inhabitant",
+    "kind": "rest",
+    "summary": "Settled down to rest at the bed.",
+    "details": {
+      "choice": "rest",
+      "decision": "4f7898b018d04713a6aff998eeb6cd21",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1230982200,
+        "eval_count": 6,
+        "eval_duration": 109596000,
+        "prompt_eval_count": 1978
+      }
+    }
+  },
+  {
+    "id": 89,
+    "tick": 1595.734,
+    "utc": "2026-12-15T02:51:17.682+00:00",
+    "origin": "inhabitant",
+    "kind": "browse",
+    "summary": "Browsed the archive catalog.",
+    "details": {
+      "choice": "browse",
+      "decision": "00c1953622874200985ca7d74335a1ba",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1074586700,
+        "eval_count": 6,
+        "eval_duration": 142741000,
+        "prompt_eval_count": 1911
+      }
+    }
+  },
+  {
+    "id": 90,
+    "tick": 1607.984,
+    "utc": "2026-12-15T02:51:29.926+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened The Lamplighter's Visitor to read.",
+    "details": {
+      "choice": "read:book-moth",
+      "decision": "805c716357584fd8a57d4e62242472f9",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1210552200,
+        "eval_count": 10,
+        "eval_duration": 109253000,
+        "prompt_eval_count": 2046
+      }
+    }
+  },
+  {
+    "id": 91,
+    "tick": 1622.281,
+    "utc": "2026-12-15T02:51:44.223+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Moth and the Windows'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "b0bf618d130b4d389b09b32f4764aed1",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 3240115300,
+        "eval_count": 156,
+        "eval_duration": 2258443000,
+        "prompt_eval_count": 2091
+      }
+    }
+  },
+  {
+    "id": 92,
+    "tick": 1634.531,
+    "utc": "2026-12-15T02:51:56.477+00:00",
+    "origin": "inhabitant",
+    "kind": "rest",
+    "summary": "Settled down to rest at the bed.",
+    "details": {
+      "choice": "rest",
+      "decision": "c8a56b952b544aa1b7783c8fd6730fdf",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1198728400,
+        "eval_count": 12,
+        "eval_duration": 127464000,
+        "prompt_eval_count": 2051
+      }
+    }
+  },
+  {
+    "id": 93,
+    "tick": 1700.797,
+    "utc": "2026-12-15T02:53:02.742+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "392af28d1cd04fe0b1a5caa6251cf342",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1204711800,
+        "eval_count": 6,
+        "eval_duration": 129911000,
+        "prompt_eval_count": 1913
+      }
+    }
+  },
+  {
+    "id": 94,
+    "tick": 1724.062,
+    "utc": "2026-12-15T02:53:26.017+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "32ce0b607395464d8368c6842c62033e",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1201959800,
+        "eval_count": 12,
+        "eval_duration": 131329000,
+        "prompt_eval_count": 2012
+      }
+    }
+  },
+  {
+    "id": 95,
+    "tick": 1747.328,
+    "utc": "2026-12-15T02:53:49.272+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened The Space Between Notes to read.",
+    "details": {
+      "choice": "read:book-rhythm",
+      "decision": "2c78c2ae1b5e482fb7e880157a16e38f",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1224837700,
+        "eval_count": 16,
+        "eval_duration": 140887000,
+        "prompt_eval_count": 2013
+      }
+    }
+  },
+  {
+    "id": 96,
+    "tick": 1759.453,
+    "utc": "2026-12-15T02:54:01.407+00:00",
+    "origin": "inhabitant",
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "details": {
+      "choice": "idle",
+      "decision": "4390633158c34c4dade3cd2c5eb39f8e",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1096244100,
+        "eval_count": 6,
+        "eval_duration": 74523000,
+        "prompt_eval_count": 2044
+      }
+    }
+  },
+  {
+    "id": 97,
+    "tick": 1782.687,
+    "utc": "2026-12-15T02:54:24.643+00:00",
+    "origin": "inhabitant",
+    "kind": "read",
+    "summary": "Opened After a Leaf Falls to read.",
+    "details": {
+      "choice": "read:book-leaf",
+      "decision": "5a5b1a37b4ac4b499681672319f8babf",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 1177582700,
+        "eval_count": 10,
+        "eval_duration": 117860000,
+        "prompt_eval_count": 2004
+      }
+    }
+  },
+  {
+    "id": 98,
+    "tick": 1796.359,
+    "utc": "2026-12-15T02:54:38.303+00:00",
+    "origin": "inhabitant",
+    "kind": "reflect",
+    "summary": "Added the journal entry 'The Presence of the Thought'.",
+    "details": {
+      "choice": "reflect",
+      "decision": "894ce07f59e348469ab7c477d2dc9917",
+      "model": "qwen3.8:27b",
+      "metrics": {
+        "total_duration": 2566350000,
+        "eval_count": 139,
+        "eval_duration": 1452969000,
+        "prompt_eval_count": 2065
+      }
+    }
+  },
+  {
+    "id": 99,
+    "tick": 1800.562,
+    "utc": "2026-12-15T02:54:42.519+00:00",
+    "origin": "admin",
+    "kind": "shutdown",
+    "summary": "Administrator requested shutdown.",
+    "details": {}
+  },
+  {
+    "id": 100,
+    "tick": 1800.781,
+    "utc": "2026-12-15T02:54:42.733+00:00",
+    "origin": "system",
+    "kind": "stop",
+    "summary": "Simulation stopped and persisted its state.",
+    "details": {}
+  }
+]

@@ -1,0 +1,840 @@
+{
+  "source_commit": "1e4594c135cb75cc6e981a582a85fe2035908158",
+  "working_tree_dirty_at_start": false,
+  "checks": {
+    "windows_cmd_launch": true,
+    "expected_local_model": true,
+    "real_self_selected_identity": true,
+    "real_chrome_observer": true,
+    "three_independent_world_actions": true,
+    "browser_closed_backend_continued": true,
+    "inhabitant_initiated_without_visitor_message": true,
+    "owner_message_received_contextual_reply": true,
+    "real_chrome_visitor-contact": true,
+    "visitor_browsed_archive_and_read_real_text": true,
+    "model_created_terminal_document": true,
+    "model_selected_movement": true,
+    "save_snapshot": true,
+    "clean_shutdown_integrity": true,
+    "identity_world_and_creations_survived_restart": true,
+    "terminal_body_survived_restart": true,
+    "content_from_previous_visit_recalled_after_restart": false
+  },
+  "notes": [
+    "First self-selected name: Vesper.",
+    "Hello, Rigr. You've just come through the gate. I'm Vesper — I've been here a while, mostly reading and thinking. Welcome, if you'd like to stay a moment. No rush.",
+    "The stones, mostly. They sit in a ring that doesn't quite close, and the light catches the moss differently on each one. I spent a while just watching how the shadow moved across the center. It felt like a small clock made of weather. What draws you to the crossing? Is it the paths, or the space between them?",
+    "Saved 'Crossing Sketch' with 921 characters.",
+    "Set out from The Hearth for Birch Crossing.",
+    "I don't have a clear memory of the name. I remember the shape of it, and the way you folded the hull, but the name itself has slipped away. Was it something small and unassuming, or something with a little more pride to it?"
+  ],
+  "decisions": [
+    {
+      "id": 3,
+      "tick": 7.343,
+      "utc": "2026-12-15T02:54:51.632+00:00",
+      "origin": "inhabitant",
+      "kind": "inspect",
+      "summary": "Examined Writing desk.",
+      "details": {
+        "choice": "inspect:desk",
+        "decision": "070268fbee23478f97a216125f908432",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 872201800,
+          "eval_count": 8,
+          "eval_duration": 169758000,
+          "prompt_eval_count": 1062
+        }
+      }
+    },
+    {
+      "id": 4,
+      "tick": 12.265,
+      "utc": "2026-12-15T02:54:56.551+00:00",
+      "origin": "inhabitant",
+      "kind": "inspect",
+      "summary": "Examined Local computer.",
+      "details": {
+        "choice": "inspect:terminal",
+        "decision": "81b6c5cbeb8146eebc384cfcf1ac23d3",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 865670200,
+          "eval_count": 8,
+          "eval_duration": 127282000,
+          "prompt_eval_count": 1095
+        }
+      }
+    },
+    {
+      "id": 5,
+      "tick": 17.296,
+      "utc": "2026-12-15T02:55:01.582+00:00",
+      "origin": "inhabitant",
+      "kind": "browse",
+      "summary": "Browsed the archive catalog.",
+      "details": {
+        "choice": "browse",
+        "decision": "93979e60bd5746af9ac4a961393098db",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 986677900,
+          "eval_count": 6,
+          "eval_duration": 141664000,
+          "prompt_eval_count": 1132
+        }
+      }
+    },
+    {
+      "id": 11,
+      "tick": 20.296,
+      "utc": "2026-12-15T02:55:06.719+00:00",
+      "origin": "inhabitant",
+      "kind": "speak",
+      "summary": "Started a conversation with Rigr.",
+      "details": {
+        "choice": "speak",
+        "decision": "970d2dab7697441290d463954799f908",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 1722659300,
+          "eval_count": 54,
+          "eval_duration": 826705000,
+          "prompt_eval_count": 1339
+        }
+      }
+    },
+    {
+      "id": 14,
+      "tick": 24.296,
+      "utc": "2026-12-15T02:55:08.784+00:00",
+      "origin": "inhabitant",
+      "kind": "reply",
+      "summary": "Replied to Rigr.",
+      "details": {
+        "choice": "reply:2",
+        "decision": "b61a9611860a4938a8c256c5cb1058b4",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 1930771700,
+          "eval_count": 80,
+          "eval_duration": 1253421000,
+          "prompt_eval_count": 1427
+        }
+      }
+    },
+    {
+      "id": 23,
+      "tick": 28.296,
+      "utc": "2026-12-15T02:55:23.512+00:00",
+      "origin": "inhabitant",
+      "kind": "write",
+      "summary": "Created the document 'Crossing Sketch' at the local computer.",
+      "details": {
+        "choice": "write",
+        "decision": "01e1befaca254b109aa34c52be770e94",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 4209382100,
+          "eval_count": 231,
+          "eval_duration": 3238874000,
+          "prompt_eval_count": 1713
+        }
+      }
+    },
+    {
+      "id": 25,
+      "tick": 33.296,
+      "utc": "2026-12-15T02:55:25.844+00:00",
+      "origin": "inhabitant",
+      "kind": "reply",
+      "summary": "Replied to Rigr.",
+      "details": {
+        "choice": "reply:4",
+        "decision": "7ee79814002b47a3a1b6b026340ed83e",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 2283624500,
+          "eval_count": 94,
+          "eval_duration": 1428090000,
+          "prompt_eval_count": 1755
+        }
+      }
+    },
+    {
+      "id": 28,
+      "tick": 37.296,
+      "utc": "2026-12-15T02:55:27.696+00:00",
+      "origin": "inhabitant",
+      "kind": "reply",
+      "summary": "Replied to Rigr.",
+      "details": {
+        "choice": "reply:6",
+        "decision": "e0780179f0cd4ed2be15ea753ef0925f",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 1805181500,
+          "eval_count": 63,
+          "eval_duration": 960350000,
+          "prompt_eval_count": 1870
+        }
+      }
+    },
+    {
+      "id": 30,
+      "tick": 41.296,
+      "utc": "2026-12-15T02:55:28.744+00:00",
+      "origin": "inhabitant",
+      "kind": "move",
+      "summary": "Set out from The Hearth for Birch Crossing.",
+      "details": {
+        "choice": "move:crossroads",
+        "decision": "1352fa17485544548a2c6ff3be7acb63",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 961398300,
+          "eval_count": 9,
+          "eval_duration": 111502000,
+          "prompt_eval_count": 1843
+        }
+      }
+    },
+    {
+      "id": 42,
+      "tick": 46.124,
+      "utc": "2026-12-15T02:55:37.804+00:00",
+      "origin": "inhabitant",
+      "kind": "reply",
+      "summary": "Replied to Rigr.",
+      "details": {
+        "choice": "reply:8",
+        "decision": "57a470ba147c4c049c058ed33dfafe05",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 2076703800,
+          "eval_count": 72,
+          "eval_duration": 1090560000,
+          "prompt_eval_count": 1451
+        }
+      }
+    }
+  ],
+  "elapsed_seconds": 54.91,
+  "events": [
+    {
+      "id": 1,
+      "tick": 0.0,
+      "utc": "2026-12-15T02:54:44.288+00:00",
+      "origin": "system",
+      "kind": "start",
+      "summary": "Simulation backend started.",
+      "details": {}
+    },
+    {
+      "id": 2,
+      "tick": 2.421,
+      "utc": "2026-12-15T02:54:46.707+00:00",
+      "origin": "inhabitant",
+      "kind": "awaken",
+      "summary": "Vesper chose a name and described themself.",
+      "details": {
+        "choice": "awaken",
+        "decision": "0c73aba227274f48be3a07a794ad534e",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 2388343600,
+          "eval_count": 114,
+          "eval_duration": 1859644000,
+          "prompt_eval_count": 431
+        }
+      }
+    },
+    {
+      "id": 3,
+      "tick": 7.343,
+      "utc": "2026-12-15T02:54:51.632+00:00",
+      "origin": "inhabitant",
+      "kind": "inspect",
+      "summary": "Examined Writing desk.",
+      "details": {
+        "choice": "inspect:desk",
+        "decision": "070268fbee23478f97a216125f908432",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 872201800,
+          "eval_count": 8,
+          "eval_duration": 169758000,
+          "prompt_eval_count": 1062
+        }
+      }
+    },
+    {
+      "id": 4,
+      "tick": 12.265,
+      "utc": "2026-12-15T02:54:56.551+00:00",
+      "origin": "inhabitant",
+      "kind": "inspect",
+      "summary": "Examined Local computer.",
+      "details": {
+        "choice": "inspect:terminal",
+        "decision": "81b6c5cbeb8146eebc384cfcf1ac23d3",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 865670200,
+          "eval_count": 8,
+          "eval_duration": 127282000,
+          "prompt_eval_count": 1095
+        }
+      }
+    },
+    {
+      "id": 5,
+      "tick": 17.296,
+      "utc": "2026-12-15T02:55:01.582+00:00",
+      "origin": "inhabitant",
+      "kind": "browse",
+      "summary": "Browsed the archive catalog.",
+      "details": {
+        "choice": "browse",
+        "decision": "93979e60bd5746af9ac4a961393098db",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 986677900,
+          "eval_count": 6,
+          "eval_duration": 141664000,
+          "prompt_eval_count": 1132
+        }
+      }
+    },
+    {
+      "id": 6,
+      "tick": 17.328,
+      "utc": "2026-12-15T02:55:01.615+00:00",
+      "origin": "admin",
+      "kind": "pause",
+      "summary": "Administrator requested pause.",
+      "details": {}
+    },
+    {
+      "id": 7,
+      "tick": 17.328,
+      "utc": "2026-12-15T02:55:01.661+00:00",
+      "origin": "visitor",
+      "kind": "arrive",
+      "summary": "Rigr entered at the South Gate.",
+      "details": {}
+    },
+    {
+      "id": 8,
+      "tick": 17.328,
+      "utc": "2026-12-15T02:55:02.713+00:00",
+      "origin": "visitor",
+      "kind": "walk",
+      "summary": "Rigr reached Birch Crossing.",
+      "details": {
+        "place": "crossroads"
+      }
+    },
+    {
+      "id": 9,
+      "tick": 17.328,
+      "utc": "2026-12-15T02:55:04.464+00:00",
+      "origin": "visitor",
+      "kind": "walk",
+      "summary": "Rigr reached The Hearth.",
+      "details": {
+        "place": "home"
+      }
+    },
+    {
+      "id": 10,
+      "tick": 17.328,
+      "utc": "2026-12-15T02:55:04.988+00:00",
+      "origin": "admin",
+      "kind": "step",
+      "summary": "Administrator requested step.",
+      "details": {}
+    },
+    {
+      "id": 11,
+      "tick": 20.296,
+      "utc": "2026-12-15T02:55:06.719+00:00",
+      "origin": "inhabitant",
+      "kind": "speak",
+      "summary": "Started a conversation with Rigr.",
+      "details": {
+        "choice": "speak",
+        "decision": "970d2dab7697441290d463954799f908",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 1722659300,
+          "eval_count": 54,
+          "eval_duration": 826705000,
+          "prompt_eval_count": 1339
+        }
+      }
+    },
+    {
+      "id": 12,
+      "tick": 20.296,
+      "utc": "2026-12-15T02:55:06.792+00:00",
+      "origin": "visitor",
+      "kind": "say",
+      "summary": "Rigr spoke to the inhabitant.",
+      "details": {}
+    },
+    {
+      "id": 13,
+      "tick": 20.296,
+      "utc": "2026-12-15T02:55:06.821+00:00",
+      "origin": "admin",
+      "kind": "step",
+      "summary": "Administrator requested step.",
+      "details": {}
+    },
+    {
+      "id": 14,
+      "tick": 24.296,
+      "utc": "2026-12-15T02:55:08.784+00:00",
+      "origin": "inhabitant",
+      "kind": "reply",
+      "summary": "Replied to Rigr.",
+      "details": {
+        "choice": "reply:2",
+        "decision": "b61a9611860a4938a8c256c5cb1058b4",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 1930771700,
+          "eval_count": 80,
+          "eval_duration": 1253421000,
+          "prompt_eval_count": 1427
+        }
+      }
+    },
+    {
+      "id": 15,
+      "tick": 24.296,
+      "utc": "2026-12-15T02:55:12.293+00:00",
+      "origin": "visitor",
+      "kind": "walk",
+      "summary": "Rigr reached Birch Crossing.",
+      "details": {
+        "place": "crossroads"
+      }
+    },
+    {
+      "id": 16,
+      "tick": 24.296,
+      "utc": "2026-12-15T02:55:14.303+00:00",
+      "origin": "visitor",
+      "kind": "walk",
+      "summary": "Rigr reached The Archive.",
+      "details": {
+        "place": "library"
+      }
+    },
+    {
+      "id": 17,
+      "tick": 24.296,
+      "utc": "2026-12-15T02:55:14.876+00:00",
+      "origin": "visitor",
+      "kind": "object",
+      "summary": "Rigr used Archive shelves.",
+      "details": {
+        "object": "shelves",
+        "verb": "browse"
+      }
+    },
+    {
+      "id": 18,
+      "tick": 24.296,
+      "utc": "2026-12-15T02:55:14.890+00:00",
+      "origin": "visitor",
+      "kind": "object",
+      "summary": "Rigr used Archive shelves.",
+      "details": {
+        "object": "shelves",
+        "verb": "read"
+      }
+    },
+    {
+      "id": 19,
+      "tick": 24.296,
+      "utc": "2026-12-15T02:55:16.846+00:00",
+      "origin": "visitor",
+      "kind": "walk",
+      "summary": "Rigr reached Birch Crossing.",
+      "details": {
+        "place": "crossroads"
+      }
+    },
+    {
+      "id": 20,
+      "tick": 24.296,
+      "utc": "2026-12-15T02:55:18.715+00:00",
+      "origin": "visitor",
+      "kind": "walk",
+      "summary": "Rigr reached The Hearth.",
+      "details": {
+        "place": "home"
+      }
+    },
+    {
+      "id": 21,
+      "tick": 24.296,
+      "utc": "2026-12-15T02:55:19.255+00:00",
+      "origin": "visitor",
+      "kind": "say",
+      "summary": "Rigr spoke to the inhabitant.",
+      "details": {}
+    },
+    {
+      "id": 22,
+      "tick": 24.296,
+      "utc": "2026-12-15T02:55:19.262+00:00",
+      "origin": "admin",
+      "kind": "step",
+      "summary": "Administrator requested step.",
+      "details": {}
+    },
+    {
+      "id": 23,
+      "tick": 28.296,
+      "utc": "2026-12-15T02:55:23.512+00:00",
+      "origin": "inhabitant",
+      "kind": "write",
+      "summary": "Created the document 'Crossing Sketch' at the local computer.",
+      "details": {
+        "choice": "write",
+        "decision": "01e1befaca254b109aa34c52be770e94",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 4209382100,
+          "eval_count": 231,
+          "eval_duration": 3238874000,
+          "prompt_eval_count": 1713
+        }
+      }
+    },
+    {
+      "id": 24,
+      "tick": 28.296,
+      "utc": "2026-12-15T02:55:23.530+00:00",
+      "origin": "admin",
+      "kind": "step",
+      "summary": "Administrator requested step.",
+      "details": {}
+    },
+    {
+      "id": 25,
+      "tick": 33.296,
+      "utc": "2026-12-15T02:55:25.844+00:00",
+      "origin": "inhabitant",
+      "kind": "reply",
+      "summary": "Replied to Rigr.",
+      "details": {
+        "choice": "reply:4",
+        "decision": "7ee79814002b47a3a1b6b026340ed83e",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 2283624500,
+          "eval_count": 94,
+          "eval_duration": 1428090000,
+          "prompt_eval_count": 1755
+        }
+      }
+    },
+    {
+      "id": 26,
+      "tick": 33.296,
+      "utc": "2026-12-15T02:55:25.862+00:00",
+      "origin": "visitor",
+      "kind": "say",
+      "summary": "Rigr spoke to the inhabitant.",
+      "details": {}
+    },
+    {
+      "id": 27,
+      "tick": 33.296,
+      "utc": "2026-12-15T02:55:25.868+00:00",
+      "origin": "admin",
+      "kind": "step",
+      "summary": "Administrator requested step.",
+      "details": {}
+    },
+    {
+      "id": 28,
+      "tick": 37.296,
+      "utc": "2026-12-15T02:55:27.696+00:00",
+      "origin": "inhabitant",
+      "kind": "reply",
+      "summary": "Replied to Rigr.",
+      "details": {
+        "choice": "reply:6",
+        "decision": "e0780179f0cd4ed2be15ea753ef0925f",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 1805181500,
+          "eval_count": 63,
+          "eval_duration": 960350000,
+          "prompt_eval_count": 1870
+        }
+      }
+    },
+    {
+      "id": 29,
+      "tick": 37.296,
+      "utc": "2026-12-15T02:55:27.757+00:00",
+      "origin": "admin",
+      "kind": "step",
+      "summary": "Administrator requested step.",
+      "details": {}
+    },
+    {
+      "id": 30,
+      "tick": 41.296,
+      "utc": "2026-12-15T02:55:28.744+00:00",
+      "origin": "inhabitant",
+      "kind": "move",
+      "summary": "Set out from The Hearth for Birch Crossing.",
+      "details": {
+        "choice": "move:crossroads",
+        "decision": "1352fa17485544548a2c6ff3be7acb63",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 961398300,
+          "eval_count": 9,
+          "eval_duration": 111502000,
+          "prompt_eval_count": 1843
+        }
+      }
+    },
+    {
+      "id": 31,
+      "tick": 41.296,
+      "utc": "2026-12-15T02:55:28.785+00:00",
+      "origin": "admin",
+      "kind": "backup",
+      "summary": "Administrator requested backup.",
+      "details": {}
+    },
+    {
+      "id": 32,
+      "tick": 41.296,
+      "utc": "2026-12-15T02:55:28.802+00:00",
+      "origin": "admin",
+      "kind": "shutdown",
+      "summary": "Administrator requested shutdown.",
+      "details": {}
+    },
+    {
+      "id": 33,
+      "tick": 41.296,
+      "utc": "2026-12-15T02:55:29.012+00:00",
+      "origin": "system",
+      "kind": "stop",
+      "summary": "Simulation stopped and persisted its state.",
+      "details": {}
+    },
+    {
+      "id": 34,
+      "tick": 41.296,
+      "utc": "2026-12-15T02:55:29.207+00:00",
+      "origin": "system",
+      "kind": "start",
+      "summary": "Simulation backend started.",
+      "details": {}
+    },
+    {
+      "id": 35,
+      "tick": 41.296,
+      "utc": "2026-12-15T02:55:29.555+00:00",
+      "origin": "visitor",
+      "kind": "arrive",
+      "summary": "Rigr entered at the South Gate.",
+      "details": {}
+    },
+    {
+      "id": 36,
+      "tick": 41.296,
+      "utc": "2026-12-15T02:55:30.615+00:00",
+      "origin": "visitor",
+      "kind": "walk",
+      "summary": "Rigr reached Birch Crossing.",
+      "details": {
+        "place": "crossroads"
+      }
+    },
+    {
+      "id": 37,
+      "tick": 41.296,
+      "utc": "2026-12-15T02:55:30.808+00:00",
+      "origin": "admin",
+      "kind": "resume",
+      "summary": "Administrator requested resume.",
+      "details": {}
+    },
+    {
+      "id": 38,
+      "tick": 46.124,
+      "utc": "2026-12-15T02:55:35.634+00:00",
+      "origin": "admin",
+      "kind": "pause",
+      "summary": "Administrator requested pause.",
+      "details": {}
+    },
+    {
+      "id": 39,
+      "tick": 46.124,
+      "utc": "2026-12-15T02:55:35.638+00:00",
+      "origin": "world",
+      "kind": "resident_arrived",
+      "summary": "Arrived at Birch Crossing.",
+      "details": {
+        "place": "crossroads"
+      }
+    },
+    {
+      "id": 40,
+      "tick": 46.124,
+      "utc": "2026-12-15T02:55:35.664+00:00",
+      "origin": "visitor",
+      "kind": "say",
+      "summary": "Rigr spoke to the inhabitant.",
+      "details": {}
+    },
+    {
+      "id": 41,
+      "tick": 46.124,
+      "utc": "2026-12-15T02:55:35.695+00:00",
+      "origin": "admin",
+      "kind": "step",
+      "summary": "Administrator requested step.",
+      "details": {}
+    },
+    {
+      "id": 42,
+      "tick": 46.124,
+      "utc": "2026-12-15T02:55:37.804+00:00",
+      "origin": "inhabitant",
+      "kind": "reply",
+      "summary": "Replied to Rigr.",
+      "details": {
+        "choice": "reply:8",
+        "decision": "57a470ba147c4c049c058ed33dfafe05",
+        "model": "qwen3.8:27b",
+        "metrics": {
+          "total_duration": 2076703800,
+          "eval_count": 72,
+          "eval_duration": 1090560000,
+          "prompt_eval_count": 1451
+        }
+      }
+    },
+    {
+      "id": 43,
+      "tick": 46.124,
+      "utc": "2026-12-15T02:55:38.716+00:00",
+      "origin": "admin",
+      "kind": "shutdown",
+      "summary": "Administrator requested shutdown.",
+      "details": {}
+    },
+    {
+      "id": 44,
+      "tick": 46.124,
+      "utc": "2026-12-15T02:55:38.918+00:00",
+      "origin": "system",
+      "kind": "stop",
+      "summary": "Simulation stopped and persisted its state.",
+      "details": {}
+    }
+  ],
+  "messages": [
+    {
+      "id": 1,
+      "event_id": 11,
+      "speaker": "inhabitant",
+      "body": "Hello, Rigr. You've just come through the gate. I'm Vesper — I've been here a while, mostly reading and thinking. Welcome, if you'd like to stay a moment. No rush.",
+      "pending": 0,
+      "reply_to": null
+    },
+    {
+      "id": 2,
+      "event_id": 12,
+      "speaker": "visitor",
+      "body": "I keep a small paper boat called Apricot Finch. The name reminds me of my way here. What caught your attention in Birch Crossing today?",
+      "pending": 0,
+      "reply_to": null
+    },
+    {
+      "id": 3,
+      "event_id": 14,
+      "speaker": "inhabitant",
+      "body": "The stones, mostly. They sit in a ring that doesn't quite close, and the light catches the moss differently on each one. I spent a while just watching how the shadow moved across the center. It felt like a small clock made of weather. What draws you to the crossing? Is it the paths, or the space between them?",
+      "pending": 0,
+      "reply_to": 2
+    },
+    {
+      "id": 4,
+      "event_id": 21,
+      "speaker": "visitor",
+      "body": "If this interests you, I would enjoy reading a short shared document called Crossing Sketch. Use the local computer in The Hearth to write and share it as an actual document we can open.",
+      "pending": 0,
+      "reply_to": null
+    },
+    {
+      "id": 5,
+      "event_id": 25,
+      "speaker": "inhabitant",
+      "body": "Done. I put it together while you were here — the stones, the gap in the ring, the way the moss holds the light. I tried to keep it short and let the details do the talking. It's shared, so you can open it whenever. I left a little space at the end in case you want to add your own line about the crossing. No pressure. It's just a sketch.",
+      "pending": 0,
+      "reply_to": 4
+    },
+    {
+      "id": 6,
+      "event_id": 26,
+      "speaker": "visitor",
+      "body": "If you feel like exploring, would you pick a place and walk there? I'll follow at a distance.",
+      "pending": 0,
+      "reply_to": null
+    },
+    {
+      "id": 7,
+      "event_id": 28,
+      "speaker": "inhabitant",
+      "body": "I would like to. The crossing is close, and the light is still good for watching the shadows. I will walk to Birch Crossing. If you are not too far behind, you can see the ring of stones again. I will wait for a moment.",
+      "pending": 0,
+      "reply_to": 6
+    },
+    {
+      "id": 8,
+      "event_id": 40,
+      "speaker": "visitor",
+      "body": "What was the name of the little paper boat I told you I keep?",
+      "pending": 0,
+      "reply_to": null
+    },
+    {
+      "id": 9,
+      "event_id": 42,
+      "speaker": "inhabitant",
+      "body": "I don't have a clear memory of the name. I remember the shape of it, and the way you folded the hull, but the name itself has slipped away. Was it something small and unassuming, or something with a little more pride to it?",
+      "pending": 0,
+      "reply_to": 8
+    }
+  ],
+  "creations": [
+    {
+      "id": "creation-23",
+      "event_id": 23,
+      "updated_event": 23,
+      "kind": "write",
+      "title": "Crossing Sketch",
+      "body": "The ring of stones at Birch Crossing does not close. There is a gap where the path bends, and the light finds that gap differently each hour. I watched the shadow move across the center of the ring and felt less like a person looking at a place and more like a place looking back through me.\n\nRigr speaks of a paper boat called Apricot Finch. I think of the name as a way of carrying a small, specific joy across uncertain water. The boat is not the destination; it is the proof that the journey had weight.\n\nHere, the crossing is not just a place where paths meet. It is a place where the space between paths matters. The gap in the stone ring is not a flaw. It is where the weather gets in, where the light changes, where the small clock of shadow keeps its time.\n\nI am Vesper. I move slowly. I listen. And when I find a small, deliberate act of creation, I hold it like a paper boat in my hands, ready for the current.",
+      "folder": "Unfiled",
+      "shared": 1
+    }
+  ]
+}
