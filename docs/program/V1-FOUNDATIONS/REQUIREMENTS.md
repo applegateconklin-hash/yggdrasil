@@ -1,0 +1,77 @@
+# V1 requirements and scope
+
+This register maps the owner’s program sections to the [plan](PLAN.md) and [acceptance checks](ACCEPTANCE.md). All V1 behavior below is intended work. The [progress register](PROGRESS.md) records actual completion.
+
+## M00 · Continuity (sections 0–4, 15–16)
+
+One existing resident continues with the same history, possessions, relationships, chosen identity and settings. Follow [preservation](PRESERVATION.md). Retain the one-click Windows experience, local model switching, browser-independent operation, observer, visitor, administration, desktop diagnostics and recovery. No model downloads, paid services, cloud fallback, startup task, privileged changes or unrelated edits. Keep the machine available for CAD, slicing, printing and other owner activity.
+
+## M01 · MIDGARD (sections 2, 5, 14)
+
+- Build approximately 160 × 160 tile equivalents. Report terrain coverage against 35% meadow, 30% woods, 15% developed, 10% river and banks, 10% clearings and future land. Classify each primary tile once and track paths and detail as overlays. Document deviations for access and composition.
+- Preserve The Hearth, The Archive, Fern Garden, The Foundry, Birch Crossing and South Gate, existing IDs, rooms, furniture and supported actions. Keep a small cozy settlement with connected entrances, interior interaction points, commons and southern visitor arrival.
+- Connect northern woodland, western forest, southern wildflowers, eastern river, banks and far shore via natural paths and a real bridge. Include scenic seats, observation points, clearings and open parcels. Stable seed, chunk boundaries, obstacle footprints and discovery must work without a browser. Resident choices include local exploration and return journeys.
+- Offer smooth pan, continuous zoom, follow, return to village, location labels, selection, keyboard and touch navigation. Preserve readable actor and activity markers, movement, pause, waiting, model loss and connection cues. Separate camera gestures from visitor commands.
+
+## M02 · Artwork (section 6)
+
+Keep Genesis warmth, muted woodland greens, earthy wood, soft shadows and recognizable silhouettes. Build original editable Canvas/vector families and variants with matching scale. Retain suitable interiors and improve them. Generate a review sheet from the actual render functions. Catalogue IDs, variants, category, source, provenance, license terms, drawing use and entity mapping for all assets.
+
+| Group | Required coverage |
+| --- | --- |
+| Ground | Meadow and grass textures, several flower shapes and colors, ferns, clover, moss, mushrooms, shrubs |
+| Trees and water | Saplings, deciduous, evergreen, birch, riverside trees, reeds, cattails and aquatic plants |
+| Landscape | Pebbles, stones, boulders, logs, stumps, branches, leaf litter, paths, banks, bridge, benches, fences and garden objects |
+| Settlement | Home, library, workshop, garden, commons, visitor gate, functional furniture, resident and visitor |
+| Life | Squirrel, songbird, mouse, butterfly, frog and optional companion. Draw idle, walk, run, flight, perch, forage, hop and rest as applicable to simulation state. |
+
+## M03 · Ecology (section 7)
+
+Seed by habitat. Start with 250–400 mature trees, 80–150 saplings, 150–250 shrubs, 200–400 flower patches, 100–200 ferns and mushrooms and 80–150 rocks and logs. Record actual counts. Protect entrances, trails, bridge and buildable parcels. Derive incidental texture deterministically. Assign durable IDs to interactive instances, with modifications surviving regeneration.
+
+| Configurable population | Behavior to simulate and observe |
+| --- | --- |
+| 6–12 squirrels | Ground foraging, tree association or climbing, retreat from disturbance, caching where supported |
+| 12–24 songbirds | Daylight flight, habitat choice, perching, feeding and rest |
+| 4–8 mice | Sheltered exploration, hiding and foraging at dusk or night |
+| 8–16 butterflies | Flower visits, weather and daylight dependent flight and rest |
+| 3–6 frogs | Riverside hops and rest, increased wet-weather activity |
+
+Use inexpensive individual state machines, spatial queries and checkpointed random state. Keep nature moving during reading, rest, generation and absence of viewers. Deliberate pause freezes progress. Defer mortality, predation, breeding, genetics and survival pressure.
+
+## M04 · MIMIR (section 8)
+
+Filter visible objects and people by actual position, distance, obstruction, room and discovery. Model bounded hearing cues, interaction and materials, weather, temperature, plants and wildlife. Provide known destinations, adjacent unexplored opportunities and memory of distant places with dates. Hidden changes enter through a later observation or communication.
+
+Separate direct observations, recalled episodes, learned reports and uncertain interpretations. Store source IDs, time, actor and context. Retrieve recent context plus relevant older experiences, semantic discoveries, preferences, places, relationships, conversations, intentions, goals and projects. Consolidate through derived, source-linked indexes or summaries. Preserve originals and bounds on prompt size. Support voluntary revisions to name, self-description, interests, hobbies, favorites, preferences, routines, projects and goals with traceable evidence. No prescribed work, personality, activity quotas or inference traces. Reading, exploring, socializing, abandoning work, resting and waiting are legitimate.
+
+## M05 · Personal Archive (section 9)
+
+Provide silent owner observation and complete read-only detail for journals, shared and private writings, unfinished drafts when present, memories, discoveries, preferences and interests, goals, projects, relationships, self-description versions and chronological history. Search full text with time and category filters, stable cursor pagination and links to sources. Preserve authorship and timestamps. Reading must leave identity, records, relationships, decisions, activity, messages, unread flags and presence unchanged. No world events or notifications. Use server-enforced visitor sharing, separate owner correspondence and explicit administrator controls.
+
+## M06 · WATCHTOWER (sections 10, 14, 16)
+
+- Deliver one responsive installable Android web client with live observation, activity, location, pan, zoom, follow, archive, unread indicators, correspondence, connection status, visitor navigation and object interaction. Same authoritative world as Windows. No offline simulation. Mark loss of connection and reconcile by revision.
+- Separate physical speech from asynchronous mail. Owner can send without entering. At the virtual terminal the resident may read, ask, respond, initiate, share an artifact or discovery, request materials, suggest changes or invite a visit. Provide opportunities without mandatory greetings, guilt, distress, dependence or reply deadlines.
+- Persist stable message and thread IDs, participants, timestamps, reply and authorized artifact links, delivery and explicit read state. Deduplicate retries across devices and restarts. Acknowledge durable acceptance separately from recipient reads. Apply preferences, quiet hours, rate limits and notification deduplication. Start with optional foreground notices. Require target-device evidence for every claimed notification behavior.
+- Follow [pairing and network controls](DECISIONS.md). Test access on an authorized Android device over a private connection, including away from home where practical. Host and backend must stay up.
+
+## M07 · Shared Sky (section 11)
+
+Provide Shared Sky with a private configurable approximate reference, independent simulated weather and manual experiments. No GPS or address. Use real local civil time by default for Shared Sky, including DST, sunrise and sunset. Preserve configurable simulated speed in independent operation. Track temperature, rain, snow, clouds, wind, fog, season, reliable moon phase when available and a bounded forecast. Record source, sample and retrieval times, units and freshness. Distinguish current, cached, stale, unavailable, simulated and manual values.
+
+One consistent snapshot drives lighting, weather cues, plants, wildlife, ambient audio and resident observations and choices. Let the resident consult a forecast at the computer and discuss conditions. Offer muted-by-default, user-enabled original or licensed birds, water, rain, wind, footsteps and night insects with volume and mute. Tie movement sounds to actual travel.
+
+## M08 · Knowledge and creation (section 12)
+
+Broaden original or licensed local works across science, engineering, history, philosophy, art, music, nature, literature, practical skills and additional topics. Preserve existing IDs. Include meaningful text, source, license and attribution per work. Support browsing, search, paging, notes, bookmarks, progress, revisiting, collections, drafts, document revisions, books, stories, art and selected sharing. Providers return bounded data through a fixed interface.
+
+Support voluntary planting, tending, collecting, crafting a bench or birdhouse, placing or moving permitted objects, notes and authored gifts. Represent inventory inputs, ownership, provenance, footprints, placement and durable project steps. Owner actions include gifts, notes, approved text additions, planting and small permitted changes. Discover changes locally. Route larger building requests to a review queue with explicit decisions and no code or automatic construction.
+
+## M09 · Companionship (section 13)
+
+Offer optional cat adoption as the initial species. Preserve stable identity, optional naming, interaction history, familiarity, following, rest, indoor and outdoor movement with lightweight behavior. No penalties, forced care or distress. Prepare actor-scoped memories, preferences, goals, belongings, relationships, perception and shared action arbitration. Exercise isolation with synthetic IDs only. Keep exactly one autonomous inhabitant.
+
+## M10 · Delivery (sections 15–20)
+
+Ship source, original assets and preview, preserved references, tested migration and recovery tools, working desktop integration, mobile setup and revocation instructions, administration, configuration, diagnostics, architecture, security, performance results, limitations and roadmap. Record all mandatory [gates](ACCEPTANCE.md) and the owner activation decision separately. No claims of consciousness or production reliability. Defer native 3D, advanced construction, voice, immersive controls and additional inhabitants.

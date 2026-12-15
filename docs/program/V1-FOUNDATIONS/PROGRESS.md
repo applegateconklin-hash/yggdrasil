@@ -1,0 +1,36 @@
+# V1 progress register
+
+**Current phase — planning complete, awaiting Rigr’s plan approval and Goal activation.** No execution goal was active at inspection. No runtime or owner-world change. No V1 release verdict.
+
+## Inspection record · 14 December 2026
+
+- Fetched origin, compared local and remote heads, branches, stash, working tree and history. Starting revision `392d0f3b9aaea87469845c4241225fa1565b8be5`. No separate MIDGARD implementation identified. Inspected runtime, launcher, web client, tests, qualification tools, prior evidence and both design maps.
+- Integrated design-only descendant `d61fbffe0524f860c0d4d07a45873f037458c6a9` by fast-forward. No conflicting work. [Design references](../../design/midgard/visual-references/README.md).
+- `python -m unittest discover -v` passed all 25 tests in 7.159 s at the starting revision on Windows. Baseline only. No real generation or foreground desktop control for planning.
+- Verified 61 local documentation links, parsed both SVGs as XML and checked for an empty runtime diff against the starting revision.
+- In-memory probes confirmed SQLite JSON and FTS5 on the desktop interpreter. Timezone availability differed between interpreters. [Dependency record](DECISIONS.md).
+- Verified that the default database candidate exists and private run paths are ignored. No SQLite connection to the owner world. No migration, copy, backup, resident verification or network exposure performed.
+
+## Milestones
+
+| Step | State | Next proof or dependency |
+| --- | --- | --- |
+| Planning | Ready for review | [Plan](PLAN.md), [scope](REQUIREMENTS.md), [authority](DECISIONS.md) |
+| M00 | Awaiting authorization | Private baseline, rehearsal, rollback and regression |
+| M01 | Pending M00 | W1 geometry and reachable destinations |
+| M02 | Pending M01 | W2 original asset inventory and contact sheet |
+| M03 | Pending M02 | W2 population, recovery and activity during generation |
+| M04 | Pending M03 | C1 local perception, old memory and identity |
+| M05 | Pending M04 | O1 read-only archive and visitor exclusion |
+| M06 | Pending M05 | Q1, P1 and P2. Private network authorization and device tests outstanding |
+| M07 | Pending environment contract | S1 weather modes, source, timing, audio and failure behavior |
+| M08 | Pending knowledge and ownership interfaces | K1 creation, books, projects and proposals |
+| M09 | Pending M08 | A1 optional companion and actor isolation |
+| M10 | Pending integration | F1–F3, R1 and all [mandatory checks](ACCEPTANCE.md) on the candidate |
+
+## Resume procedure
+
+1. Read this register, the plan and decisions. Check current Goal, owner instructions, Git status, fetched branch tips, worktrees and any newer work. Preserve changes and re-evaluate differences before editing.
+2. Once approved and active, create a separate V1 worktree on a development branch from the planning revision. Keep paths for the actual desktop installation distinct. Begin [M00](PRESERVATION.md) with read-only identification. Do not start the disposable backend against production paths or compete for a live inference lease.
+3. For each step append date, worktree branch, tested full SHA, scope, commands, elapsed time, evidence paths, failures, fixes, retests, remaining gates and next action. Update milestone status with the evidence commit. Use Git history to identify the register commit itself. Keep private authority details and operational data out of published records.
+4. If interrupted, inspect any prior process ownership and incomplete transaction markers before resuming. Reconcile the last verified evidence with current code. Continue independent steps while external gates wait. Do not infer approval or successful qualification from elapsed time.

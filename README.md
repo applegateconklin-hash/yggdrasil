@@ -2,6 +2,8 @@
 
 A persistent local world with one autonomous simulated inhabitant. The Windows backend owns the clock, world state and decision schedule. The browser displays the live world and gives Rigr visitor and administrator controls.
 
+The [V1 Foundations plan](docs/program/V1-FOUNDATIONS/PLAN.md) and [progress register](docs/program/V1-FOUNDATIONS/PROGRESS.md) track the proposed expansion. The current application remains Genesis with Windows desktop integration.
+
 ## Launch on Windows
 
 1. Use Python 3.11 or newer with SQLite JSON support, Google Chrome, and the Windows Ollama installation. The runtime uses the Python standard library.
