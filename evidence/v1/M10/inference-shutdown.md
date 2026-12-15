@@ -25,4 +25,4 @@ A separate disposable backend received **Administrator → Stop simulation** thr
 
 A second process verified the normal HTTP path. After two successful fixture responses, the world committed an awakening and a terminal inspection. The resident identity reopened after shutdown and SQLite integrity passed. [Successful HTTP response record](inference-success-after-shutdown-fix.json).
 
-All three checks used separate loopback fixture endpoints. Vesper continued running on Genesis. The V1 real-model interaction and 1,800-second endurance checks remain pending.
+All three checks used separate loopback fixture endpoints. Vesper continued running on Genesis. The corrected runtime repeated the stalled-HTTP test with 68 normal and 188 quiet ecology transitions, preserving each count through shutdown. [Exact-candidate fixture](companion-ecology-http.json). The separate [real-model endurance run](companion-endurance.md) records completed decisions and request timeouts.

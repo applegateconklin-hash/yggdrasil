@@ -1,0 +1,41 @@
+{
+  "source": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+  "scope": "Windows, exact simulation prompts, deterministic response provider, two separate restarted copies",
+  "synthetic_newer_history_records": 10050,
+  "later_real_fixture_messages_before_restart": 6,
+  "synthetic_other_actor_decoy_records": 1,
+  "original_memory_created_via_actual_visitor_message": true,
+  "original_reply_cue_omitted_the_recalled_fact": true,
+  "cued_observation": {
+    "recall_elapsed_ms": 8.898,
+    "query_counts": {
+      "recent": 1,
+      "indexed_term": 10
+    },
+    "observation_utf8_bytes": 5993,
+    "model_observation_sha256": "7b36437292d449f4f5850b436f1938f6a782fa6055d6a9fc391c631ad5e4ae0a",
+    "memory_count": 8,
+    "maximum_memory_excerpt_chars": 82,
+    "original_retrieved": true,
+    "other_actor_memory_absent": true,
+    "reply_committed": true
+  },
+  "neutral_observation": {
+    "recall_elapsed_ms": 8.164,
+    "query_counts": {
+      "recent": 1,
+      "indexed_term": 10
+    },
+    "observation_utf8_bytes": 5940,
+    "model_observation_sha256": "0f01b707f8f9c483d845603686a2ef867f230829125bce41412d4de7d3abeae5",
+    "memory_count": 8,
+    "maximum_memory_excerpt_chars": 60,
+    "original_retrieved": false,
+    "other_actor_memory_absent": true,
+    "reply_committed": true
+  },
+  "original_communicated_provenance_timestamp_and_event_verified": true,
+  "rare_fact_absent_from_all_non_recall_prompt_sections": true,
+  "sqlite_integrity_and_foreign_keys_valid": true,
+  "installed_genesis_same_process_and_world_ready": true
+}

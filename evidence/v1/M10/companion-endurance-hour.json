@@ -1,0 +1,49 @@
+{
+  "candidate": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+  "checkpoint_seconds": 3600.078,
+  "world_tick_seconds": 3600.109,
+  "decisions": 17,
+  "decision_counts": {
+    "awaken": 1,
+    "reflect": 8,
+    "read": 3,
+    "idle": 2,
+    "move": 2,
+    "browse": 1
+  },
+  "error_counts": {
+    "rejected": 0,
+    "malformed": 0,
+    "inference_error": 2,
+    "internal_error": 0
+  },
+  "timeout_recovery": [
+    {
+      "event": 16,
+      "next_action": "reflect",
+      "seconds_to_next_commit": 233.281
+    },
+    {
+      "event": 19,
+      "next_action": "move",
+      "seconds_to_next_commit": 171.312
+    }
+  ],
+  "unprompted_arrivals": [
+    {
+      "event": 13,
+      "to": "library"
+    },
+    {
+      "event": 21,
+      "to": "crossroads"
+    }
+  ],
+  "ecology_transitions": 28687,
+  "no_visits_or_messages": true,
+  "cpu_only_loaded_model_observations": 240,
+  "sampled_zero_model_vram": true,
+  "owner_ready_on_original_process_in_every_isolation_sample": true,
+  "minimum_free_host_gib": 72.25,
+  "status": "check passed one hour; continuous two-hour trial still running"
+}

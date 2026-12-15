@@ -1,0 +1,88 @@
+{
+  "observed_legacy_failure": {
+    "source_commit": "ba84f872fafa7485649ea1f97547f0d0817674eb",
+    "object": "bench",
+    "bench_position": [
+      198,
+      626
+    ],
+    "collision_distance": 24,
+    "stationary_cat_position": [
+      215,
+      612
+    ],
+    "distance_between_centers": 22.023,
+    "resident_reached_the_hearth": true,
+    "cat_remained_at_its_original_position": true
+  },
+  "superseded_endurance_attempt": {
+    "source_commit": "ba84f872fafa7485649ea1f97547f0d0817674eb",
+    "requested_seconds": 7200,
+    "last_completed_measurement_sample_seconds": 240.0,
+    "reason": "Owner-authorized qualification stopped on the disposable backend after the companion defect was reproduced.",
+    "measurement_completed": false,
+    "clean_world_stop": true,
+    "sqlite_integrity": "ok",
+    "foreign_key_errors": 0,
+    "isolated_provider_exited": true,
+    "installed_genesis_ready_in_all_samples": true
+  },
+  "qualified_release": {
+    "source_commit": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+    "runtime_trees": [
+      "6955162da94bbd8d0ae95e012440298507e75641",
+      "0ab14994c42509e27f0e2ece0925c98674ba1527"
+    ],
+    "cognition": "Deterministic proposals. Actual action validation, simulation and installed Chrome.",
+    "events": {
+      "awaken": 3,
+      "move_to_foundry": 6,
+      "craft": 10,
+      "move_to_garden": 12,
+      "decline": 15,
+      "adopt": 17,
+      "place_bench": 19,
+      "greet_cat": 21,
+      "companion_follows": 23,
+      "move_home": 25,
+      "rest": 31
+    },
+    "checks": {
+      "three_delivered_lumber_consumed_by_real_recipe": true,
+      "cat_adoption_opportunity_can_be_declined": true,
+      "resident_created_bench_is_in_the_world": true,
+      "cat_followed_from_garden_to_hearth_on_environment_worker": true,
+      "companion_advanced_while_single_inference_request_was_blocked": true,
+      "same_pet_familiarity_behavior_id_and_placed_bench_after_restart": true,
+      "clean_shutdown_and_valid_database": true
+    },
+    "bench_position": [
+      310,
+      627
+    ],
+    "companion_movement_samples": 56,
+    "distinct_companion_positions": 17,
+    "concurrent_fixture_requests_during_follow_test": 1,
+    "actors": {
+      "companion": 1,
+      "resident": 1,
+      "visitor": 1
+    },
+    "elapsed_seconds": 17.765
+  },
+  "legacy_recovery": {
+    "source_commit": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+    "cognition": "Deterministic provider on a copy of the original reproduced failure.",
+    "old_bench_and_entire_identity_preserved": true,
+    "same_cat_name_identity_and_familiarity": true,
+    "cat_exited_overlap_on_actual_environment_ticks": true,
+    "cat_reached_the_hearth_after_escaping": true,
+    "bench_position": [
+      198.0,
+      626.0
+    ],
+    "positions_sampled": 38,
+    "distinct_positions_sampled": 11,
+    "original_disposable_snapshot_preserved": true
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "tested_source": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+  "provider": "qwen3.8:27b",
+  "model_inference_profile": "isolated real CPU-only Ollama",
+  "autonomous_event_id": 28,
+  "adoption_world_tick": 4125.547,
+  "chosen_action": "adopt",
+  "acceptance_path": [
+    "walk to garden",
+    "arrive in garden",
+    "adopt cat"
+  ],
+  "earlier_arrivals": [
+    "library",
+    "crossroads",
+    "garden"
+  ],
+  "no_visitors_or_messages": true,
+  "administrative_actions_before_adoption": {
+    "resume": 1
+  },
+  "verified_real_eval_tokens": 21,
+  "actors": {
+    "companion": 1,
+    "resident": 1,
+    "visitor": 1
+  },
+  "guardian_and_adoption_event_match": true,
+  "optional_name_authored": true,
+  "persisted_pet_state": "rest",
+  "ecology_turns_since_adoption_at_snapshot": 8,
+  "paused_snapshot_reopened_exact_resident_and_companion": true,
+  "paused_snapshot_started_no_model_requests": true,
+  "live_ui_rendered_saved_companion_on_paused_copy": true,
+  "source_trial_continued_on_same_process": true,
+  "installed_genesis_ready_on_original_process": true,
+  "snapshot_sqlite_integrity_and_foreign_keys_valid": true
+}

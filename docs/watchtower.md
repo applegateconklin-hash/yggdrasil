@@ -36,10 +36,10 @@ For an approved Tailscale deployment, restrict access to the intended phone and 
 4. Compare the confirmation on both screens, then approve that matching request on Windows. The phone can view the map. Archive, visitor controls and correspondence require separate grants.
 5. To install the standalone view, use the browser's install or Home screen action. [Installability guidance](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Guides/Making_PWAs_installable).
 
-For removal, revoke the device in Administrator mode. Remove the specific Serve rule with `tailscale serve --https=8443 http://127.0.0.1:8777 off`. Remove the WATCHTOWER settings at the next authorized restart. Keep unrelated private network routes intact.
+For removal, revoke the device in Administrator mode. For the example route above, remove it with `tailscale serve --bg --https=8443 http://127.0.0.1:8777 off` and check `tailscale serve status`. Remove the WATCHTOWER settings at the next authorized restart. Keep unrelated private network routes intact.
 
 ## Boundaries and current evidence
 
 The private session uses Secure, HttpOnly, SameSite cookies and per-session CSRF validation. A private session cannot open administrative endpoints. Credentials and grants live next to the world in separate local storage and are excluded from transferable world backups. A world restore invalidates active device sessions.
 
-The isolated HTTPS checks used Windows Chrome with a mobile viewport and touch emulation. Physical Android and the approved private route require a separate device run. The app has no background push delivery. After disconnection, the installed view offers a reconnect screen and does not retain private world responses offline.
+The isolated HTTPS checks used Windows Chrome with a mobile viewport and touch emulation. A separate trial used a TLS frontend and the same plain HTTP WATCHTOWER listener used behind a private proxy. It verified exact Host and Origin handling, pairing, limited grants and revocation. [Proxy evidence](../evidence/v1/M10/watchtower-proxy.md). Physical Android and the approved private route require a separate device run. The app has no background push delivery. After disconnection, the installed view offers a reconnect screen and does not retain private world responses offline.

@@ -1,0 +1,26 @@
+{
+  "tested_source": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+  "published_branch_verified": true,
+  "git_archive_embedded_revision_verified": true,
+  "archive_sha256": "dea54ed0407142596f80d87fed8426447c4a12c2d8b450a51bd8f720b3e01703",
+  "archive_file_count": 263,
+  "fresh_directory_without_git_with_spaces": true,
+  "no_private_database_or_certificates_packaged": true,
+  "runtime_with_site_imports_disabled": true,
+  "actual_application_served_world_shell_and_map": true,
+  "separate_deterministic_local_provider": true,
+  "committed_actions": [
+    "awaken",
+    "write"
+  ],
+  "refused_missing_and_wrong_lineage": true,
+  "reopened_same_identity_and_exact_writing": true,
+  "sqlite_integrity_passed_after_shutdown": true,
+  "tests": {
+    "count": 88,
+    "unittest_seconds": 36.541,
+    "wall_seconds": 37.094,
+    "skipped": 0
+  },
+  "installed_genesis_ready_on_same_process_and_world": true
+}

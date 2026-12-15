@@ -1,0 +1,30 @@
+{
+  "source": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+  "scope": "Windows Chrome, sound layers sampled before a zero-gain master output",
+  "authoritative_input": "held disposable backend with controlled weather, location and wildlife",
+  "desktop_capture": false,
+  "speaker_output_enabled": false,
+  "measured_median_rms": {
+    "quiet_baseline": {
+      "330": 0,
+      "880": 0,
+      "1800": 0
+    },
+    "outside_wind": {
+      "330": 0.03233623370848294,
+      "880": 0,
+      "1800": 0
+    },
+    "dry_bridge_water": {
+      "330": 0,
+      "880": 0.024493237748695135,
+      "1800": 0
+    }
+  },
+  "verified_bird_tone_peak_rms": 0.0021844801986486287,
+  "verified_insect_tone_peak_rms": 0.0008347425635623473,
+  "wet_night_without_insect_tones": true,
+  "only_programmed_world_state_used_for_audio": true,
+  "browser_errors": [],
+  "installed_genesis_ready_on_original_process_and_world": true
+}

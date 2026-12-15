@@ -1,0 +1,47 @@
+{
+  "source_commit": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+  "working_tree_dirty_at_start": false,
+  "provider": "Ollama HTTP client on loopback, with a fixture stalling after Connection: close headers",
+  "normal": {
+    "animals": 46,
+    "samples": 12,
+    "requested_interval_seconds": 0.5,
+    "interval_p50_seconds": 0.513,
+    "interval_p95_seconds": 0.5149,
+    "update_p95_ms": 0.3668,
+    "ecology_transitions_during_measurement": 68,
+    "persisted_ecology_transitions": 68,
+    "chat_requests": 1,
+    "single_chat_keep_alive": "2m",
+    "accepted_actions": 0,
+    "shutdown_elapsed_seconds": 0.0061,
+    "peer_observed_connection_close": true,
+    "prior_events_preserved": [
+      "start",
+      "resume",
+      "stop"
+    ],
+    "integrity_and_foreign_keys_valid": true
+  },
+  "quiet": {
+    "animals": 46,
+    "samples": 12,
+    "requested_interval_seconds": 2,
+    "interval_p50_seconds": 2.0135,
+    "interval_p95_seconds": 2.0167,
+    "update_p95_ms": 0.7799,
+    "ecology_transitions_during_measurement": 188,
+    "persisted_ecology_transitions": 188,
+    "chat_requests": 1,
+    "single_chat_keep_alive": "15s",
+    "accepted_actions": 0,
+    "shutdown_elapsed_seconds": 0.0056,
+    "peer_observed_connection_close": true,
+    "prior_events_preserved": [
+      "start",
+      "resume",
+      "stop"
+    ],
+    "integrity_and_foreign_keys_valid": true
+  }
+}

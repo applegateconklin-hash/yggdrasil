@@ -1,0 +1,20 @@
+{
+  "source_commit": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+  "tracked_files": 263,
+  "tracked_private_operational_files": 0,
+  "launch_and_web_entry_points_in_repository": true,
+  "checked_markdown_files": 46,
+  "checked_relative_links": 241,
+  "unresolved_relative_links": [],
+  "tracked_text_pattern_scan": {
+    "windows_owner_path": {
+      "matched_files": 0
+    },
+    "private_key_header": {
+      "matched_files": 0
+    },
+    "common_hosted_service_credentials": {
+      "matched_files": 0
+    }
+  }
+}

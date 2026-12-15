@@ -1,0 +1,33 @@
+{
+  "source": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+  "scope": "complete measurement",
+  "last_observed_durable_event": 47,
+  "committed_decisions": 37,
+  "failure_counts": {
+    "rejected": 0,
+    "malformed": 0,
+    "inference_error": 2,
+    "internal_error": 0
+  },
+  "timeout_recovery": [
+    {
+      "event_id": 16,
+      "tick_seconds": 2319.531,
+      "next_committed_action": "reflect",
+      "next_commit_gap_seconds": 233.281
+    },
+    {
+      "event_id": 19,
+      "tick_seconds": 3016.156,
+      "next_committed_action": "move",
+      "next_commit_gap_seconds": 171.312
+    }
+  ],
+  "ollama_http_chat_status_counts": {
+    "200": 37,
+    "500": 3
+  },
+  "ollama_elapsed_four_minute_cancellations": 2,
+  "configured_timeout_seconds": 240,
+  "planned_final_shutdown_cancellation": 1
+}

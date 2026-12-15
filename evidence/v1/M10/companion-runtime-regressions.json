@@ -1,0 +1,270 @@
+{
+  "source_commit": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+  "tests": {
+    "passed": 88,
+    "elapsed_seconds": 35.67
+  },
+  "checks": {
+    "windows_chrome": {
+      "visible_world": true,
+      "artwork_preview": true,
+      "silent_personal_archive": true,
+      "expanded_region_camera": true,
+      "visitor_navigation": true,
+      "conversation_resize_and_scroll_preservation": true,
+      "multiline_enter_once_ime_safe": true,
+      "trusted_chromium_composition_and_single_durable_send": true,
+      "contextual_interaction_ui": true,
+      "catalog_reading_and_shared_document": true,
+      "conversation_offline_draft_and_ambiguous_ack_retry": true,
+      "farewell_observer_and_async_mail": true,
+      "stewardship_and_library_addition": true,
+      "visitor_inspected_live_foundry_stock": true,
+      "browser_closed_backend_continued": true,
+      "wildlife_advanced_without_viewers": true,
+      "small_screen_no_horizontal_overflow": true,
+      "page_errors": [],
+      "source_commit": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+      "working_tree_dirty_at_start": false
+    },
+    "watchtower_isolated_https": {
+      "isolated_https": true,
+      "approval_required": true,
+      "private_cookie_session": true,
+      "remote_admin_denied": true,
+      "touch_movement": true,
+      "mobile_multiline_send": true,
+      "landscape_draft_preserved_and_sent": true,
+      "noted_farewell": true,
+      "mailbox": true,
+      "foreground_notice_deduplicated_and_read": true,
+      "desktop_and_mobile_foundry_delivery": true,
+      "shared_stock": true,
+      "world_manager_restart_reopened_same_foundry_and_grant": true,
+      "revocation": true,
+      "manifest_and_service_worker": true,
+      "actual_android_device": false,
+      "private_network_deployed": false,
+      "page_errors": [],
+      "source_commit": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+      "working_tree_dirty_at_start": false,
+      "elapsed_seconds": 6.05
+    },
+    "shared_sky_audio": {
+      "source_commit": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+      "working_tree_dirty_at_start": false,
+      "measurement": "Windows Chrome headless Web Audio analyser before a zero-gain speaker output",
+      "checks": {
+        "silent_until_enabled": true,
+        "dry_rms": 0,
+        "rain_changes_map_pixels": true,
+        "rain_at_40_percent_rms": 0.00489313645418808,
+        "rain_at_20_percent_rms": 0.002482288455189916,
+        "volume_output_ratio": 1.971219921664468,
+        "muted_rms": 0,
+        "terminal_and_resident_observation_match_rain": true,
+        "paused_journey_inside_rms": 0.002467297644356241,
+        "paused_journey_to_indoor_ratio": 0.9939608908858546,
+        "ecology_received_same_rain": true,
+        "rain_outside_rms": 0.012083820208588239,
+        "footsteps_during_journey": 9,
+        "footsteps_stopped_after_arrival": true,
+        "outdoor_to_indoor_ratio": 4.868016117677075,
+        "volume_retained_and_muted_on_reload": true
+      },
+      "qualification_completed": true,
+      "page_errors": [],
+      "elapsed_seconds": 21.28
+    },
+    "shared_sky_public_reference": {
+      "source_commit": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+      "working_tree_dirty_at_start": false,
+      "elapsed_seconds": 2.11,
+      "reference": "Zurich public fixture",
+      "source": "Open-Meteo weather model",
+      "status": "current",
+      "sample_utc": "2026-12-15T09:15:00+00:00",
+      "retrieved_utc": "2026-12-15T09:25:52+00:00",
+      "forecast_points": 12,
+      "civil": "2026-12-15T10:25:52+01:00",
+      "sun_source": "provider",
+      "conditions": {
+        "temperature_c": 6.5,
+        "rain_mm": 0.0,
+        "snow_cm": 0.0,
+        "cloud_pct": 5,
+        "wind_kmh": 1.9,
+        "wind_degrees": 22,
+        "visibility_m": 9120.0,
+        "code": 0
+      },
+      "manual_rain_visible": true,
+      "audio_controls_operational": true,
+      "page_errors": []
+    },
+    "real_internet_archive_deterministic_cognition": {
+      "source_commit": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+      "working_tree_dirty_at_start": false,
+      "started_utc": "2026-12-15T09:25:14.530786+00:00",
+      "cognition": "Deterministic fixture. Public HTTP and book text are live.",
+      "checks": {
+        "live_search": [
+          {
+            "search": "Pride and Prejudice",
+            "result_count": 8,
+            "attempts": [
+              {
+                "id": "austen_jane_1775_1817_pride_and_prejudice",
+                "inspection": "Publication and public reading eligibility verified.",
+                "retrieval": "Eligible text is ready. Open the book to begin reading."
+              }
+            ]
+          }
+        ],
+        "live_text": {
+          "id": "austen_jane_1775_1817_pride_and_prejudice",
+          "title": "Pride and Prejudice",
+          "author": "Austen, Jane, 1775-1817",
+          "url": "https://archive.org/details/austen_jane_1775_1817_pride_and_prejudice",
+          "rights": "https://creativecommons.org/publicdomain/mark/1.0/",
+          "provenance": "Internet Archive item metadata",
+          "file": "austen_jane_1775_1817_pride_and_prejudice_djvu.txt",
+          "downloaded_bytes": 707968,
+          "sha256": "8a97eea65e436e20b69fd45bf8031a2cce8fd042da5facd4be1351e58ae72894",
+          "pages": 591
+        },
+        "owner_api_responsiveness": {
+          "samples": 47,
+          "worst_seconds": 0.078
+        },
+        "windows_chrome_headless": true,
+        "restart_offline_bookmark_note_shelf_seed_catalog": true
+      },
+      "elapsed_seconds": 11.16
+    },
+    "windows_native_diagnostics": {
+      "source_commit": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+      "desktop": "Windows native dialogs on a temporary non-input desktop",
+      "fixture_controls": "Only Chrome absence detection and post-warning Chrome handoff were injected",
+      "cases": {
+        "malformed_configuration": {
+          "native_dialog": "YGGDRASIL — Startup failed",
+          "verified_diagnostic": "Could not read the desktop configuration",
+          "dialog_after_seconds": 0.61,
+          "launcher_exit_status": 1,
+          "diagnostic_recorded_in_launcher_log": true,
+          "fixture_world_preserved": true
+        },
+        "corrupt_database": {
+          "native_dialog": "YGGDRASIL — Startup failed",
+          "verified_diagnostic": "file is not a database",
+          "dialog_after_seconds": 3.17,
+          "launcher_exit_status": 1,
+          "diagnostic_recorded_in_launcher_log": true,
+          "fixture_world_preserved": true
+        },
+        "missing_world": {
+          "native_dialog": "YGGDRASIL — Startup failed",
+          "verified_diagnostic": "The selected world database is missing",
+          "dialog_after_seconds": 0.91,
+          "launcher_exit_status": 1,
+          "diagnostic_recorded_in_launcher_log": true,
+          "fixture_world_preserved": true
+        },
+        "port_conflict": {
+          "native_dialog": "YGGDRASIL — Startup failed",
+          "verified_diagnostic": "occupied by another program",
+          "dialog_after_seconds": 0.31,
+          "launcher_exit_status": 1,
+          "diagnostic_recorded_in_launcher_log": true,
+          "fixture_world_preserved": true
+        },
+        "missing_chrome": {
+          "native_dialog": "YGGDRASIL — Startup failed",
+          "verified_diagnostic": "Google Chrome was not found",
+          "dialog_after_seconds": 0.31,
+          "launcher_exit_status": 1,
+          "diagnostic_recorded_in_launcher_log": true,
+          "fixture_world_preserved": true
+        },
+        "ollama_unavailable": {
+          "native_dialog": "YGGDRASIL — Ollama unavailable",
+          "verified_diagnostic": "Start Ollama on port",
+          "dialog_after_seconds": 3.02,
+          "launcher_exit_status": 0,
+          "diagnostic_recorded_in_launcher_log": true,
+          "verified_backend_ready_after_acknowledgement": true,
+          "verified_backend_exited_cleanly": true
+        },
+        "model_unavailable": {
+          "native_dialog": "YGGDRASIL — Configured model unavailable",
+          "verified_diagnostic": "unavailable as a local model",
+          "dialog_after_seconds": 1.5,
+          "native_dialog_pixels": [
+            476,
+            239
+          ],
+          "launcher_exit_status": 0,
+          "diagnostic_recorded_in_launcher_log": true,
+          "verified_backend_ready_after_acknowledgement": true,
+          "verified_backend_exited_cleanly": true
+        }
+      }
+    },
+    "disposable_release_cutover": {
+      "previous": "892104ac2377b9e51f35f07709044774be9ee390",
+      "candidate": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+      "interrupted_switch": {
+        "recovery_to_ready_seconds": 1.41,
+        "restore_to_ready_seconds": 1.36,
+        "legacy_backup_head": 4,
+        "candidate_last_event": [
+          7,
+          "system",
+          "stop"
+        ],
+        "final_legacy_event": [
+          7,
+          "system",
+          "stop"
+        ],
+        "restored_last_event": [
+          7,
+          "system",
+          "stop"
+        ],
+        "lost_uncommitted_work": 0
+      },
+      "changed_candidate": {
+        "rollback_refusal_seconds": 0.56,
+        "legacy_backup_head": 4,
+        "candidate_last_event": [
+          12,
+          "system",
+          "stop"
+        ],
+        "authored_event": 7,
+        "authored_document_reopened": true,
+        "lost_uncommitted_work": 0
+      },
+      "local_fixture_decisions": 1,
+      "wall_seconds": 15.56
+    },
+    "world_manager": {
+      "source": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+      "working_tree_dirty": false,
+      "browser": "Installed Google Chrome in headless Windows mode, mock cognition",
+      "checks": [
+        "checkpoint preview and save",
+        "same identity after restart",
+        "verified pre-restore checkpoint",
+        "separate creation",
+        "switch and new awakening",
+        "archive previous world",
+        "return to original",
+        "launcher selection resolution",
+        "no browser errors"
+      ]
+    }
+  }
+}

@@ -1,0 +1,7 @@
+# WATCHTOWER sessions during checkpoint restore
+
+A disposable paired Foundry client retained its active session after a named World Manager checkpoint restore on the original endurance candidate. The operation correctly restored the saved inventory. An authenticated mobile client could still read that inventory using its earlier session. The documented behavior requires pairing again after restore. [Reproduction and correction](watchtower-checkpoint-session.json).
+
+The staged fix clears WATCHTOWER sessions and pending pairing state after validating the checkpoint and before switching databases. The authenticated admin path now uses that preparation for named restores. A new check observed HTTP 401 for the old session and normal access after fresh pairing. An ordinary restart and an invalid restore confirmation preserve access. A simulated failure while clearing sessions leaves the existing world selected.
+
+The reproduction used the restricted WATCHTOWER listener on Windows loopback with a fixture origin. A separate TLS check used two independently paired worlds. After switching, old-world delivery was denied. Restoring the first world revoked its old session and reverted only its inventory. The second world retained its grant, stock and receipt. A newly paired client could access the restored world. All 89 tests passed against the staged correction. The patched release needs its own exact-runtime qualification record. Vesper’s installed Genesis world remained ready.

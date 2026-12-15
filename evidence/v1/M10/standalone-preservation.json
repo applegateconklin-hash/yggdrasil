@@ -1,0 +1,19 @@
+{
+  "source_commit": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+  "schema": {
+    "before": 1,
+    "upgrade": 11,
+    "restored": 1
+  },
+  "source": "Previously sealed private snapshot with Internet Archive data",
+  "checks": {
+    "unchanged_existing_snapshot": true,
+    "forward_migration_preserves_all_original_tables": true,
+    "same_resident_identity_and_event_high_water": true,
+    "both_sqlite_files_verified_under_immutable_open_without_sidecars": true,
+    "full_integrity_and_foreign_keys": true,
+    "production_files_and_shortcut_outside_test_paths": true,
+    "inference_never_started_on_private_copies": true,
+    "legacy_restore_preserves_all_original_tables": true
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "source_commit": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+  "browser": "installed Windows Chrome, headless, two independent desktop contexts",
+  "inference": "actual runtime Ollama HTTP client, deterministic loopback fixture holding a partial response",
+  "busy_through_all_measured_state_samples": true,
+  "browser_page_errors": 0,
+  "concurrent_sampling_overlap_ms": 7178,
+  "new_ecology_transitions_during_measurement": 93,
+  "observer_state": {
+    "samples": 100,
+    "p95_ms": 4.5,
+    "max_ms": 5.8,
+    "max_decoded_json_bytes": 13118
+  },
+  "visitor_state": {
+    "samples": 100,
+    "p95_ms": 4.3,
+    "max_ms": 5.2,
+    "max_decoded_json_bytes": 11635
+  },
+  "verified_visitor_movement_acknowledgements": {
+    "samples": 100,
+    "p95_ms": 5.9,
+    "max_ms": 18.3,
+    "max_decoded_json_bytes": 151
+  },
+  "single_generation_request": true,
+  "fixture_saw_socket_close_at_shutdown": true,
+  "authenticated_admin_shutdown_to_clean_stop_ms": 62.0,
+  "integrity_and_foreign_keys_valid_after_shutdown": true,
+  "partial_response_did_not_commit_an_action": true,
+  "installed_genesis_ready_on_original_process_and_world": true
+}

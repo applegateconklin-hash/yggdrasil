@@ -1,0 +1,29 @@
+{
+  "source_commit": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+  "platform": "Windows 11",
+  "inference": "deterministic loopback Ollama fixture; separate port",
+  "shortcut_icon_verified": true,
+  "app_launch_verified": true,
+  "window_pixels": [
+    1220,
+    940
+  ],
+  "resize_maximize_minimize_and_restore": true,
+  "same_pid_after_closing_and_reopening": true,
+  "continued_decisions_with_window_closed": true,
+  "selection_survived_process_restart": true,
+  "selected_identity_survived_process_restart": true,
+  "port_conflict_diagnosed": true,
+  "production_shortcut_changed": false,
+  "transport": "Actual Windows desktop launcher and installed Chrome on a disposable non-input desktop",
+  "launch_path": "Windows resolved each fixture shortcut; the exact target and arguments ran on the isolated desktop",
+  "input_desktop_changed": false,
+  "native_window_captures": [
+    "shortcut-app-window.png",
+    "shortcut-selected-world.png"
+  ],
+  "isolated_desktop_windows_verified": 3,
+  "fixture_shortcuts_resolved_and_launched": 3,
+  "disposable_world_listener_stopped": true,
+  "genesis_ready_on_original_process": true
+}

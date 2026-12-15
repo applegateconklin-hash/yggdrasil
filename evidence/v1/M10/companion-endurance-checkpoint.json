@@ -1,0 +1,42 @@
+{
+  "status": "live checkpoint, two-hour trial still running",
+  "candidate": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+  "checkpoint_seconds": 1800.047,
+  "test_target_seconds": 7200,
+  "model": "qwen3.8:27b",
+  "accepted": 10,
+  "decision_types": {
+    "awaken": 1,
+    "idle": 1,
+    "move": 1,
+    "read": 2,
+    "reflect": 5
+  },
+  "failures": {
+    "rejected": 0,
+    "malformed": 0,
+    "inference_error": 0,
+    "internal_error": 0
+  },
+  "animal_transitions": 14394,
+  "visits": 0,
+  "messages": 0,
+  "owner_genesis_ready_in_all_samples": true,
+  "cpu_only_model_residency_in_all_loaded_samples": true,
+  "unprompted_travel": [
+    {
+      "event": 12,
+      "kind": "move",
+      "target": "library",
+      "model": "qwen3.8:27b"
+    },
+    {
+      "event": 13,
+      "kind": "resident_arrived",
+      "place": "library"
+    }
+  ],
+  "administrative_activity_through_checkpoint": {
+    "resume": 1
+  }
+}

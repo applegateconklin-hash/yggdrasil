@@ -1,0 +1,43 @@
+{
+  "runtime": "f0b8e1e56d1c38dd69949bac5db5de380af55749",
+  "fixture": "Windows, deterministic provider and clock, separate copies of one disposable starting database",
+  "observer_sessions": 2,
+  "observed_fixture_read_counts": {
+    "writings": 32,
+    "versions": 16,
+    "memories": 16,
+    "profile": 16,
+    "life": 16,
+    "state": 8
+  },
+  "control_fixture_read_counts": {
+    "writings": 0,
+    "versions": 0,
+    "memories": 0,
+    "profile": 0,
+    "life": 0,
+    "state": 0
+  },
+  "cycles_per_copy": 4,
+  "system_message_observation_schema_config_and_actions_equal": true,
+  "observation_bytes_per_cycle": [
+    4778,
+    5013,
+    5424,
+    5852
+  ],
+  "observations_sha256": "0169544040ab3944ce1584138fc0af01ead17d574e758d3ec3d42573dd6c8e2b",
+  "committed_actions_per_copy": [
+    "inspect",
+    "reflect",
+    "write",
+    "idle"
+  ],
+  "logical_sql_dump_and_change_counter_equal_across_twins": true,
+  "logical_comparison_normalization": "Only random decision IDs replaced in commit order",
+  "read_bursts_left_all_logical_rows_and_change_counters_untouched": true,
+  "full_private_multiline_body_preserved": true,
+  "visitor_cannot_reuse_previous_session_or_read_private_record_or_event": true,
+  "private_responses_marked_no_store": true,
+  "installed_genesis_same_process_and_world_ready": true
+}
