@@ -4,6 +4,7 @@ import math
 from dataclasses import dataclass
 
 from . import companion, mail, making
+from .internet_archive import ArchiveError
 from .knowledge import CATALOG_PAGE, pages
 from .memory import known_evidence
 from .perception import visible_habitat, visible_visitor
@@ -31,7 +32,7 @@ def close_to_resident(state):
     return state["identity"] is not None and visible_visitor(state)
 
 
-def offer(state, db, store, archive, habitat=None, presence=None):
+def offer(state, db, store, archive, habitat=None, presence=None, research=None):
     if state["identity"] is None:
         return {"awaken": "Choose your own name (title) and describe yourself as you are now (body)."}
     place = state["place"]
@@ -145,11 +146,13 @@ def offer(state, db, store, archive, habitat=None, presence=None):
                 choices[f"gift_piece:{piece['id']}"] = f"Offer {piece['title']} to the owner as a gift."
     for item in visible_habitat(habitat, state):
         choices[f"observe:{item['id']}"] = f"Look closely at the nearby {item['asset']}."
+    if research is not None:
+        choices.update(research.choices(state, db))
     return choices
 
 
 FIELDS = {
-    "choice": {"type": "string"}, "title": {"type": "string"}, "body": {"type": "string"},
+    "choice": {"type": "string"}, "topic": {"type": "string"}, "title": {"type": "string"}, "body": {"type": "string"},
     "folder": {"type": "string"}, "shared": {"type": "boolean"},
     "category": {"enum": ["self", "name", "interest", "preference", "goal", "project", "relationship"]},
     "evidence": {"type": "integer"}, "await_reply": {"type": "boolean"},
@@ -158,6 +161,7 @@ FIELDS = {
     "building": {"enum": list(making.BUILDING_KINDS)}, "x": {"type": "number"}, "y": {"type": "number"},
 }
 REQUIRED = {
+    "ia_search": {"topic"}, "ia_note": {"title", "body"}, "ia_recommend": {"title", "body"},
     "name_companion": {"title"}, "draft": {"title", "body"}, "revise": {"title", "body"}, "finish_draft": {"genre"},
     "reading_note": {"title", "body"}, "plant": {"x", "y"}, "place_piece": {"x", "y"},
     "proposal": {"title", "body", "building"},
@@ -201,6 +205,7 @@ class Actions:
         self.habitat = habitat
         self.presence = presence
         self.sky = None
+        self.research = None
 
     def execute(self, db, state, data, decision, metrics):
         duplicate = db.execute("SELECT event_id FROM decisions WHERE id=?", (decision,)).fetchone()
@@ -209,13 +214,19 @@ class Actions:
         if not isinstance(data, dict):
             raise Rejected("The action must be an object.")
         choice = text(data, "choice", 100)
-        if choice not in offer(state, db, self.store, self.archive, self.habitat, self.presence):
+        if choice not in offer(state, db, self.store, self.archive, self.habitat, self.presence, self.research):
             raise Rejected("Action or target is no longer available.")
         kind, _, target = choice.partition(":")
         required = REQUIRED.get(kind, set())
         optional = OPTIONAL.get(kind, set())
         if not required <= data.keys() or data.keys() - {"choice"} - required - optional:
             raise Rejected("Unexpected or missing action fields.")
+        if kind.startswith("ia_"):
+            try:
+                event, summary = self.research.act(db, self.store, state, kind, target, data, decision, metrics)
+            except ArchiveError as exc:
+                raise Rejected(str(exc)) from exc
+            return Outcome(event, summary)
         if "shared" in data and type(data["shared"]) is not bool:
             raise Rejected("Shared must be a boolean.")
         if "genre" in data and data["genre"] not in ("write", "book", "story", "art", "note"):
@@ -235,6 +246,10 @@ class Actions:
         event_details = {"choice": choice, "decision": decision, "model": state["config"]["model"],
                          "metrics": metrics}
         reading_link = (state["activity"].get("resource"), state["activity"].get("page"))
+        if self.research and kind in {"reflect", "remember"}:
+            source = self.research.current_source(db, state)
+            if source:
+                event_details["reading_source"] = source
         if kind in {"mail_send", "mail_reply", "mail_read"}:
             if kind == "mail_read":
                 row = db.execute("SELECT body,kind FROM mail WHERE id=? AND recipient=?", (int(target), self.store.resident_id)).fetchone()

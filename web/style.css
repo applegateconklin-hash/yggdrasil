@@ -192,3 +192,8 @@ dialog h2 { font: 1.9rem Georgia, serif; }
 .stewardship { display: grid; gap: .65rem; }
 .stewardship .letter { border-top: 1px solid var(--line); padding: .65rem 0; }
 .stewardship textarea { width: 100%; }
+
+.archive-book { margin: .85rem 0; padding: 0 0 .85rem; border-bottom: 1px solid var(--line, #3c463e); }
+.archive-book h4 { margin: .45rem 0; }
+.archive-book a { color: var(--gold, #d4bb82); }
+.archive-passage { margin: .8rem 0; padding: .7rem 0 .7rem .9rem; border-left: 2px solid var(--gold, #bda673); line-height: 1.55; }

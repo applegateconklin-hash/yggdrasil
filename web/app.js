@@ -1,3 +1,4 @@
+import {archiveReading} from "/archive-reader.js";
 import {worldRenderer} from "/world.js";
 import {createConversation} from "/conversation.js";
 import {createStewardship} from "/stewardship.js";
@@ -9,7 +10,7 @@ const $ = id => document.getElementById(id);
 const icons = {moving: "›", reading: "▤", researching: "⌕", writing: "✎", resting: "☾",
   conversing: "❞", creating: "✦", reflecting: "◇", idle: "·", exploring: "◉"};
 const modes = {
-  observer: [["resident", "Identity"], ["archive", "Personal Archive"], ["sky", "Sky"], ["events", "Events"], ["creations", "Creations"], ["object", "Inspect"]],
+  observer: [["resident", "Identity"], ["archive", "Personal Archive"], ["research", "Internet Archive"], ["sky", "Sky"], ["events", "Events"], ["creations", "Creations"], ["object", "Inspect"]],
   visitor: [["talk", "Conversation"], ["object", "Interact"], ["creations", "Shared"]],
   mail: [["mail", "Correspondence"]],
   admin: [["admin", "Controls"], ["stewardship", "Stewardship"], ["events", "History"], ["creations", "Creations"]],
@@ -29,6 +30,7 @@ setInterval(() => { if (world && simulation) skyAudio(simulation, world, mode); 
 let deviceState, deviceCode;
 let archiveOptions = {section: "writings", q: "", category: "", from: "", to: ""};
 let archiveResults, archiveSerial = 0;
+let researchReport, researchPending;
 
 function node(tag, value, className) {
   const element = document.createElement(tag);
@@ -179,6 +181,7 @@ function changeTab(next) {
   }
   paintPanel();
   if (next === "archive" && !archiveResults) run(() => loadArchive());
+  if (next === "research" || next === "admin") run(loadResearch);
 }
 function paintMode(next) {
   mode = next;
@@ -187,7 +190,9 @@ function paintMode(next) {
     if (control.dataset.mode === mode) control.setAttribute("aria-current", "page");
     else control.removeAttribute("aria-current");
   });
-  const entries = modes[mode].filter(([key]) => client?.archive !== false || !["archive", "events"].includes(key));
+  const entries = modes[mode].filter(([key]) =>
+    (key !== "research" || client?.transport !== "private") &&
+    (client?.archive !== false || !["archive", "events"].includes(key)));
   $("tabs").replaceChildren(...entries.map(([key, name]) => {
     const control = button(name, () => changeTab(key));
     control.dataset.tab = key;
@@ -276,20 +281,21 @@ function paintPanel() {
     events: () => [events, archivedEvents],
     sky: () => [simulation.sky?.status, simulation.sky?.label, simulation.sky?.conditions, simulation.sky?.forecast],
     archive: () => [archiveResults, archiveOptions],
+    research: () => researchReport,
     creations: () => [creations, olderCreations, moreCreations],
     stewardship: () => [simulation.events?.filter(item => item.origin === "owner" || item.kind === "proposal").slice(0, 5)],
     mail: () => [identity?.name, simulation.mail_unread],
     talk: () => [messages, simulation.message_before, simulation.visit, simulation.controls_visit, visitor.active, findVisitorPlace(visitor), close, identity?.name, status.paused],
     object: () => [selection, objectResult, findVisitorPlace(visitor),
       selection?.type === "world-item" ? simulation.world_items.find(item => item.id === selection.key) : null],
-    admin: () => [config, status.paused, status.busy, status.step_pending, status.error, backups, inventory, deviceState, deviceCode, simulation.ecology?.populations],
+    admin: () => [config, status.paused, status.busy, status.step_pending, status.error, backups, inventory, deviceState, deviceCode, simulation.ecology?.populations, researchReport?.enabled],
   }[tab]();
   const next = JSON.stringify([mode, tab, relevant]);
   if (signature === next) return;
   signature = next;
   ({
     resident: showResident, archive: showArchive, events: showEvents, creations: showCreations, talk: showTalk,
-    object: showObject, admin: showAdmin, mail: showMail, sky: showSky, stewardship: showStewardship,
+    research: () => render(archiveReading(researchReport)), object: showObject, admin: showAdmin, mail: showMail, sky: showSky, stewardship: showStewardship,
   })[tab]();
 }
 function showResident() {
@@ -673,6 +679,24 @@ function skyControls() {
   return control;
 }
 
+async function loadResearch() {
+  if (researchPending || client?.transport === "private" ||
+      !(mode === "admin" || (mode === "observer" && tab === "research"))) return;
+  const revision = viewRevision;
+  researchPending = true;
+  try {
+    const report = await api("internet-archive");
+    if (revision === viewRevision) {
+      researchReport = report;
+      paintPanel();
+    }
+  } finally {
+    researchPending = false;
+  }
+}
+
+setInterval(() => { if (!stopped && simulation && tab === "research") run(loadResearch); }, 4500);
+
 function showAdmin() {
   const {config, status, backups} = simulation;
   const controls = group(
@@ -738,6 +762,14 @@ function showAdmin() {
       }), wildlifeForm);
   }
   children.push(skyControls());
+  if (researchReport) {
+    const enabled = researchReport.enabled;
+    children.push(title("Internet Archive"), muted(enabled ? "Read-only online discovery is enabled." : "Online discovery is disabled."),
+      button(enabled ? "Disable online discovery" : "Enable online discovery", async () => {
+        await post("admin/archive-access", {enabled: !enabled});
+        await loadResearch();
+      }));
+  }
   children.push(deviceControls());
   if (backups.length) {
     const selector = node("select");

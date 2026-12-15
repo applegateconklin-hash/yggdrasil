@@ -6,7 +6,10 @@ import uuid
 from datetime import datetime, timezone
 
 
-CURRENT_VERSION = 9
+from .research import TABLES as RESEARCH_TABLES, initialize as initialize_research
+
+
+CURRENT_VERSION = 10
 LEGACY_TABLES = ("world", "events", "memories", "artifacts", "messages", "decisions")
 LEGACY_FIELDS = {"tick", "config", "identity", "place", "activity", "visitor", "relationship", "recent_readings"}
 
@@ -74,6 +77,8 @@ def verify(db, *, expected=CURRENT_VERSION, full=False):
         raise RuntimeError("World snapshot is missing its library or stewardship data.")
     if actual >= 9 and not {"actors", "companion", "companion_interactions", "memory_owners", "event_witnesses"} <= tables:
         raise RuntimeError("World snapshot is missing actor or companion records.")
+    if actual >= 10 and (not RESEARCH_TABLES <= tables or not db.execute("SELECT 1 FROM ia_runtime WHERE id=1").fetchone()):
+        raise RuntimeError("World snapshot is missing Internet Archive reading records.")
     require_integrity(db, full=full)
     return state
 
@@ -192,7 +197,7 @@ def initialize_creation(db):
 
 
 STEPS = {2: initialize_lineage, 3: initialize_region, 4: initialize_ecology, 5: initialize_memory,
-         6: initialize_conversation, 7: initialize_mail, 8: initialize_creation, 9: initialize_companion}
+         6: initialize_conversation, 7: initialize_mail, 8: initialize_creation, 9: initialize_companion, 10: initialize_research}
 
 
 def upgrade(db):

@@ -21,6 +21,7 @@ from .archive import browse as browse_personal_archive, detail as archive_detail
 from .actions import Rejected
 from .inference import Ollama
 from .knowledge import LocalArchive
+from .internet_archive import Settings as ResearchSettings
 from .migrations import CURRENT_VERSION, valid_world_id
 from .simulation import Simulation
 from .sky import SkySettings
@@ -36,6 +37,7 @@ DESKTOP_PROTOCOL = 2
 LOG = logging.getLogger("yggdrasil")
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
+    "/archive-reader.js": ("archive-reader.js", "text/javascript; charset=utf-8"),
     "/stewardship.js": ("stewardship.js", "text/javascript; charset=utf-8"),
     "/sky.js": ("sky.js", "text/javascript; charset=utf-8"),
     "/watchtower.js": ("watchtower.js", "text/javascript; charset=utf-8"),
@@ -227,6 +229,10 @@ class LocalHandler(BaseHTTPRequestHandler):
                 return
             access = self.server.watchtower
             self.response(200, {"enabled": bool(access), **(access.list_devices() if access else {})})
+        elif path == "/api/internet-archive":
+            if mode not in {"admin", "observer"} or self.private_transport:
+                raise RequestDenied(403, "Reading records are available to the local owner.")
+            self.response(200, sim.archive_research())
         elif path == "/api/world":
             self.response(200, sim.static_world())
         elif path.startswith("/api/terrain/"):
@@ -484,6 +490,7 @@ def main():
     initialization.add_argument("--initialize-world", action="store_true",
                                 help="Permit an empty default deployment to create a world.")
     parser.add_argument("--world-id", help="Require an existing world with this stable deployment identity.")
+    parser.add_argument("--archive-config", type=Path, help="Private optional Internet Archive budgets and public search keys.")
     parser.add_argument("--sky-config", type=Path, help="Private optional Shared Sky reference settings.")
     parser.add_argument("--watchtower-origin", help="Enable the restricted listener for this preapproved HTTPS origin.")
     parser.add_argument("--watchtower-port", type=int, default=8777, help="Private proxy target on 127.0.0.1.")
@@ -506,6 +513,8 @@ def main():
                 parser.error("The private proxy target must use a different port.")
         sky_file = args.sky_config or PROJECT / "data" / "sky.json"
         sky_settings = SkySettings.from_file(sky_file) if args.sky_config or sky_file.is_file() else None
+        research_file = args.archive_config or PROJECT / "data" / "internet-archive.json"
+        research_settings = ResearchSettings.from_file(research_file) if args.archive_config or research_file.is_file() else None
         with ExitStack() as runtime:
             server = runtime.enter_context(LocalServer(args.port, None, args.ollama_port))
             lock_dir = endpoint_lease_dir(PROJECT)
@@ -523,7 +532,8 @@ def main():
             )
             store = Store(args.data, create=create, expected_world=args.world_id)
             try:
-                sim = Simulation(store, Ollama(args.ollama_port), LocalArchive(), sky_settings=sky_settings)
+                sim = Simulation(store, Ollama(args.ollama_port), LocalArchive(), sky_settings=sky_settings,
+                                 research_settings=research_settings)
             except BaseException:
                 store.close()
                 raise
