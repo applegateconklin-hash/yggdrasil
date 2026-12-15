@@ -3,6 +3,7 @@
 import http.client
 import json
 import re
+import socket
 import threading
 import time
 from typing import Protocol
@@ -66,19 +67,29 @@ class Ollama:
     def __init__(self, port=11434):
         self.port = port
         self.lock = threading.Lock()
-        self.active = None
+        self.generating = False
+        self.generation_socket = None
         self.stopped = False
         self.checked = 0.0
         self.inventory = {}
 
     def request(self, path, payload=None, timeout=3, inference=False):
-        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=min(timeout, 3) if inference else timeout)
         if inference:
             with self.lock:
-                if self.stopped or self.active:
+                if self.stopped or self.generating:
                     raise InferenceError("Local generation is occupied or stopping.")
-                self.active = connection
+                self.generating = True
         try:
+            if inference:
+                connection.connect()
+                with self.lock:
+                    if self.stopped:
+                        raise InferenceError("Local generation is stopping.")
+                    # HTTPConnection releases its socket reference on Connection: close, even
+                    # though the response body can still be waiting on that socket.
+                    self.generation_socket = connection.sock
+                    self.generation_socket.settimeout(timeout)
             connection.request("POST" if payload is not None else "GET", path,
                                json.dumps(payload, ensure_ascii=False).encode() if payload is not None else None,
                                {"Content-Type": "application/json"})
@@ -95,7 +106,8 @@ class Ollama:
             connection.close()
             if inference:
                 with self.lock:
-                    self.active = None
+                    self.generation_socket = None
+                    self.generating = False
 
     def status(self, refresh=False):
         with self.lock:
@@ -142,12 +154,10 @@ class Ollama:
         return decode(content), metrics
 
     def cancel(self):
-        import socket
         with self.lock:
             self.stopped = True
-            sock = self.active.sock if self.active else None
-            if sock:
+            if self.generation_socket is not None:
                 try:
-                    sock.shutdown(socket.SHUT_RDWR)
+                    self.generation_socket.shutdown(socket.SHUT_RDWR)
                 except OSError:
                     pass
