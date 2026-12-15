@@ -47,7 +47,9 @@ python -m venv .venv
 .venv\Scripts\python.exe -m tools.live_qualify --browser --output evidence/runs/new-live
 ```
 
-Run the smoke and live qualification sequentially. Both run on isolated SQLite worlds and use the existing Ollama endpoint. The live check reports which actions the model chose in its bounded scenarios. The browser and renderer checks use deterministic providers. The renderer check measures a 60-second pan per viewport using desktop and touch-emulated Chrome. Output directories must be new. The [M10 integration evidence](evidence/v1/M10/README.md) records the V1 candidate. The native-window test uses the optional Pillow dependency and a disposable endpoint. Run `.venv\Scripts\python.exe -m tools.windows_shortcut_qualify evidence/runs/new-native-window` during an authorized desktop window.
+Run the smoke and live qualification sequentially. Both run on isolated SQLite worlds and use the existing Ollama endpoint. The live check reports which actions the model chose in its bounded scenarios. The browser and renderer checks use deterministic providers. The renderer check measures a 60-second pan per viewport using desktop and touch-emulated Chrome. Output directories must be new. The [M10 integration evidence](evidence/v1/M10/README.md) records the V1 candidate.
+
+The Windows launcher checks require the optional Pillow dependency and use disposable endpoints. Run `.venv\Scripts\python.exe -m tools.windows_shortcut_qualify evidence/runs/new-native-window` during an authorized desktop window. Run `.venv\Scripts\python.exe -m tools.startup_diagnostics_qualify evidence/runs/new-startup-diagnostics` for the diagnostic dialogs on a separate Windows desktop.
 
 The unattended runner records sampled timings, activity, host and provider diagnostics, SQLite integrity, and an owned-process restart check. Both real-model runners accept `--ollama-port` to select a compatible local endpoint. Use the endpoint only when it is available for exclusive qualification.
 

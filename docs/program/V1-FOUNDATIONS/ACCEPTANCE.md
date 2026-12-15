@@ -1,6 +1,6 @@
 # Qualification plan
 
-The [M10 evidence](../../../evidence/v1/M10/README.md) records which Windows, migration, browser and local fixture checks passed. Historical [Genesis](../../../evidence/README.md) and [desktop](../../../evidence/desktop/README.md) runs establish regressions to protect. The earlier live runs do not satisfy the current V1 endurance gate. Actual Android pairing and operation remain unverified while private connectivity is disabled.
+The [M10 evidence](../../../evidence/v1/M10/README.md) records which Windows, migration, browser and local fixture checks passed. [Native Windows startup diagnostics](../../../evidence/v1/M10/startup-diagnostics.md) records the F1 failure and warning checks. Historical [Genesis](../../../evidence/README.md) and [desktop](../../../evidence/desktop/README.md) runs establish regressions to protect. The earlier live runs do not satisfy the current V1 endurance gate. Actual Android pairing and operation remain unverified while private connectivity is disabled.
 
 ## Test discipline
 

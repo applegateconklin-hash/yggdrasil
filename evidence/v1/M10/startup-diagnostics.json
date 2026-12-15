@@ -1,0 +1,69 @@
+{
+  "source_commit": "8d4ef094d30888d0aedc5015df4743a158016c33",
+  "desktop": "Windows native dialogs on a temporary non-input desktop",
+  "fixture_controls": "Only Chrome absence detection and post-warning Chrome handoff were injected",
+  "cases": {
+    "malformed_configuration": {
+      "native_dialog": "YGGDRASIL \u2014 Startup failed",
+      "verified_diagnostic": "Could not read the desktop configuration",
+      "dialog_after_seconds": 0.45,
+      "launcher_exit_status": 1,
+      "diagnostic_recorded_in_launcher_log": true,
+      "fixture_world_preserved": true
+    },
+    "corrupt_database": {
+      "native_dialog": "YGGDRASIL \u2014 Startup failed",
+      "verified_diagnostic": "file is not a database",
+      "dialog_after_seconds": 3.16,
+      "launcher_exit_status": 1,
+      "diagnostic_recorded_in_launcher_log": true,
+      "fixture_world_preserved": true
+    },
+    "missing_world": {
+      "native_dialog": "YGGDRASIL \u2014 Startup failed",
+      "verified_diagnostic": "The selected world database is missing",
+      "dialog_after_seconds": 0.91,
+      "launcher_exit_status": 1,
+      "diagnostic_recorded_in_launcher_log": true,
+      "fixture_world_preserved": true
+    },
+    "port_conflict": {
+      "native_dialog": "YGGDRASIL \u2014 Startup failed",
+      "verified_diagnostic": "occupied by another program",
+      "dialog_after_seconds": 0.31,
+      "launcher_exit_status": 1,
+      "diagnostic_recorded_in_launcher_log": true,
+      "fixture_world_preserved": true
+    },
+    "missing_chrome": {
+      "native_dialog": "YGGDRASIL \u2014 Startup failed",
+      "verified_diagnostic": "Google Chrome was not found",
+      "dialog_after_seconds": 0.3,
+      "launcher_exit_status": 1,
+      "diagnostic_recorded_in_launcher_log": true,
+      "fixture_world_preserved": true
+    },
+    "ollama_unavailable": {
+      "native_dialog": "YGGDRASIL \u2014 Ollama unavailable",
+      "verified_diagnostic": "Start Ollama on port",
+      "dialog_after_seconds": 3.02,
+      "launcher_exit_status": 0,
+      "diagnostic_recorded_in_launcher_log": true,
+      "verified_backend_ready_after_acknowledgement": true,
+      "verified_backend_exited_cleanly": true
+    },
+    "model_unavailable": {
+      "native_dialog": "YGGDRASIL \u2014 Configured model unavailable",
+      "verified_diagnostic": "unavailable as a local model",
+      "dialog_after_seconds": 1.52,
+      "native_dialog_pixels": [
+        476,
+        239
+      ],
+      "launcher_exit_status": 0,
+      "diagnostic_recorded_in_launcher_log": true,
+      "verified_backend_ready_after_acknowledgement": true,
+      "verified_backend_exited_cleanly": true
+    }
+  }
+}
