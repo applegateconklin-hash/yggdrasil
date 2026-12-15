@@ -141,9 +141,16 @@ def main():
             phone.get_by_role("button", name="Start world", exact=True).tap()
             expect(phone.get_by_role("status")).to_have_text("World running", timeout=25_000)
             first = probe(settings)
+            def drop_completed_reply(route):
+                assert route.fetch().ok
+                route.abort()
+
+            phone.route("**/world-controls/api/stop", drop_completed_reply, times=1)
             phone.get_by_role("button", name="Stop world", exact=True).tap()
             expect(phone.get_by_role("status")).to_have_text("World stopped", timeout=30_000)
             assert helper.poll() is None and probe(settings) is None
+            phone.get_by_role("button", name="Check last request", exact=True).tap()
+            expect(phone.get_by_role("alert")).to_contain_text("host completed that request")
             phone.get_by_role("button", name="Start world", exact=True).tap()
             expect(phone.get_by_role("status")).to_have_text("World running", timeout=25_000)
             assert probe(settings)["pid"] != first["pid"]
@@ -151,11 +158,21 @@ def main():
             phone.get_by_text("Start a fresh world", exact=True).tap()
             phone.get_by_label("New world name").fill("Separate test world")
             phone.get_by_label("Start a separate world").check()
-            phone.get_by_role("button", name="Start fresh world", exact=True).tap()
+            with phone.expect_request(lambda req: req.url.endswith("/api/fresh")
+                                      and req.method == "POST") as fresh_request:
+                phone.get_by_role("button", name="Start fresh world", exact=True).tap()
             expect(phone.get_by_role("alert")).to_contain_text("separate world is selected", timeout=30_000)
             assert probe(settings)["world_id"] != world_id
             manager = local_request(origin_local, "/api/world-manager", mode="admin")
             assert any(item["id"] == world_id for item in manager["worlds"])
+            repeated = phone.evaluate("""async command => {
+              const dial = await fetch('/world-controls/api/state').then(response => response.json());
+              return fetch('/world-controls/api/fresh', {method:'POST', headers:{
+                'Content-Type':'application/json','X-Yggdrasil-CSRF':dial.csrf
+              }, body:JSON.stringify(command)}).then(response => response.json());
+            }""", fresh_request.value.post_data_json)
+            assert repeated["replayed"] and repeated["world"] == manager["current"]
+            assert len(local_request(origin_local, "/api/world-manager", mode="admin")["worlds"]) == len(manager["worlds"])
             with closing(Store(world, create=False, expected_world=world_id)) as original_world:
                 assert original_world.state(original_world.db)["identity"] == original
                 assert original_world.db.execute("SELECT body FROM artifacts WHERE title='Keep this'").fetchone()[0] == (
@@ -164,9 +181,13 @@ def main():
             local_command(settings, "revoke", {"id": pending["id"]})
             expect(phone.get_by_role("status")).to_contain_text("Pair this phone", timeout=10_000)
             browser.close()
+        assert local_command(settings, "shutdown", {})["stopping"]
+        assert helper.wait(timeout=10) == 0 and probe(settings)["ready"]
     result = {"windows_headless_touch": True, "pairing_and_revocation": True, "start_from_stopped": True,
               "control_survives_backend_stop": True, "restart_same_world": True,
               "fresh_world_distinct": True, "original_identity_and_writing_kept": True,
+              "interrupted_reply_recovered": True, "fresh_request_replayed_without_another_world": True,
+              "controller_stopped_without_stopping_world": True,
               "physical_android": False, "production_activation": False}
     (root / "summary.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     print(json.dumps(result, indent=2))

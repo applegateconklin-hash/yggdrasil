@@ -1,5 +1,7 @@
 const byId = id => document.getElementById(id);
 let state, busy = false;
+const receiptKey = "yggdrasil-world-control-receipt";
+let lastRequest = localStorage.getItem(receiptKey);
 
 async function request(path, body) {
   const options = body === undefined ? {} : {
@@ -25,12 +27,26 @@ function paint() {
   const running = state?.status === "running";
   byId("start").disabled = busy || state?.status !== "stopped";
   byId("stop").disabled = busy || !running;
+  byId("last-request").hidden = !lastRequest;
+  byId("last-request").disabled = busy;
   byId("fresh").querySelector("button").disabled = busy || !running;
   byId("open").hidden = !running;
   byId("connection").textContent = connected
     ? ({running: "World running", stopped: "World stopped", starting: "World is changing state"})[state.status]
     : state?.pending ? "Verify " + state.confirmation + " on the Windows host."
       : "Pair this phone with a Windows world control code.";
+}
+
+function clearReceipt() {
+  lastRequest = null;
+  localStorage.removeItem(receiptKey);
+}
+
+async function operate(action, extra = {}) {
+  lastRequest = crypto.randomUUID();
+  localStorage.setItem(receiptKey, lastRequest);
+  await request(action, {world: state.world, instance: state.instance, request_id: lastRequest, ...extra});
+  clearReceipt();
 }
 
 async function refresh() {
@@ -66,13 +82,25 @@ byId("pair").addEventListener("submit", event => {
     byId("pair").reset();
   });
 });
-byId("start").addEventListener("click", () => run(() => request("start", {world: state.world})));
-byId("stop").addEventListener("click", () => run(() => request("stop", {world: state.world})));
+byId("start").addEventListener("click", () => run(() => operate("start")));
+byId("stop").addEventListener("click", () => run(() => operate("stop")));
+byId("last-request").addEventListener("click", () => run(async () => {
+  const result = await request("requests/" + lastRequest);
+  if (result.receipt === "completed") {
+    clearReceipt();
+    notice("The host completed that request. Current world status is shown above.");
+  } else if (result.receipt === "unknown") {
+    clearReceipt();
+    notice("The host has no receipt for that request. Check the current world status before trying again.");
+  } else {
+    notice("The host accepted the request but has not confirmed completion. Check the current world status.");
+  }
+}));
 byId("fresh").addEventListener("submit", event => {
   event.preventDefault();
   const name = new FormData(event.currentTarget).get("name");
   run(async () => {
-    await request("fresh", {world: state.world, name, confirm: true});
+    await operate("fresh", {name, confirm: true});
     byId("fresh").reset();
     notice("The separate world is selected. The previous world remains in World Manager.");
   });

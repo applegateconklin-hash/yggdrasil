@@ -125,6 +125,7 @@ class LocalServer(ThreadingHTTPServer):
             "stopping": self.closing, "pid": os.getpid(), "ollama_port": self.ollama_port,
             "world": world_key(sim.store.path) if sim else None, "model": model,
             "world_id": sim.store.world_id if sim else None, "schema_version": CURRENT_VERSION,
+            "world_runtime": sim.runtime_id if sim else None,
         }
 
 
@@ -443,6 +444,10 @@ class LocalHandler(BaseHTTPRequestHandler):
                 elif action.startswith("steward/"):
                     result = sim.steward(action.removeprefix("steward/"), data)
                 else:
+                    if action == "shutdown" and data and data != {
+                        "world": sim.store.world_id, "revision": sim.runtime_id
+                    }:
+                        raise RequestDenied(409, "The selected world changed before shutdown.")
                     result = sim.admin(action, data)
                     if action == "restore" and self.server.watchtower:
                         self.server.watchtower.invalidate()

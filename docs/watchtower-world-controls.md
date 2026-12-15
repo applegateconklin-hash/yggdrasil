@@ -6,6 +6,12 @@ a distinct world and archives the previous selection in Windows World Manager. T
 inhabitant and its history remain available there. The ordinary Observer and Visitor grants carry
 no lifecycle permission.
 
+Lifecycle commands have a per-device request identifier and a durable receipt. If the phone disconnects
+after submitting one, **Check last request** reads that receipt. An unconfirmed result calls for checking
+the displayed world state before initiating a new request. A replay with the original identifier returns
+the completed result without performing the action again. Delayed commands cannot target a different
+running instance, even if it is the same saved world. Simultaneous requests receive a busy response.
+
 ## Activate on Windows
 
 Use the [release procedure](program/V1-FOUNDATIONS/PRESERVATION.md) during an authorized maintenance window.
@@ -37,5 +43,21 @@ open the desktop shortcut once or start the helper headlessly. Fresh awakening p
 and Windows **World Manager** can select it again.
 
 Remove only the control path with `tailscale serve --bg --https=8443 --set-path=/world-controls off`.
-Revoke control devices on Windows and remove the optional configuration at the next authorized release
-switch. Retain the selected world and matching runtime during rollback.
+Revoke control devices on Windows and use `python -m yggdrasil.host_control stop-helper` to stop the
+controller independently. It waits for a free operation lock and reports a busy result while a lifecycle
+command is active. Remove the optional configuration as part of the authorized release switch.
+
+## Production verification and recovery
+
+1. Retain the staged archive, qualified commit and existing Serve status. Identify the real desktop shortcut,
+   selected world and installation paths. Preserve the old runtime, configuration, World Manager registry,
+   protected backups and existing WATCHTOWER phone grants. Do not edit the running installation in place.
+2. With an approved maintenance window, stop the verified source gracefully and take a fresh consistent
+   private backup. Stage the existing worlds and registry in the candidate. Verify stable identities and
+   application data. Use the existing release-switch journal to select the versioned candidate.
+3. Before resuming autonomy, verify the deployment, both promised loopback listeners, the unchanged root
+   WATCHTOWER route and the new controls route. Pair the intended phone separately and confirm its receipt
+   and permissions. Do not perform fresh awakening on the production world as a qualification exercise.
+4. If activation fails, remove just the controls mount, stop the new helper with its operator command, and
+   check that ordinary WATCHTOWER is available. Follow the release-switch journal for runtime rollback if
+   needed. Keep any newer world records and reconcile with the owner before selecting an older copy.
