@@ -1,0 +1,153 @@
+{
+  "source_commit": "d1c0549fcf54916901b5ab0e32dd632608ded413",
+  "tested_endurance_runtime_commit": "d1fb125691a313745533b1ec62f4c4c2689a9fbc",
+  "runtime_trees": {
+    "backend": "1d82131b7d1aaa1496dad9103f3a5df8d0cb5d68",
+    "web": "0ab14994c42509e27f0e2ece0925c98674ba1527"
+  },
+  "ollama_version": "0.40.22",
+  "fixture": "Two disposable copies with synthetic visitor communications",
+  "browser": "Installed Windows Chrome in headless mode",
+  "directed": {
+    "runner_exit_code": 1,
+    "runner_end": "Clean Administrator stop after the resident chose to remain in place",
+    "elapsed_seconds": 1207.88,
+    "checks": {
+      "owned_backend_launch": true,
+      "expected_local_model": true,
+      "real_self_selected_identity": true,
+      "real_chrome_observer": true,
+      "tested_endurance_identity_reopened": true,
+      "three_independent_world_actions": true,
+      "inhabitant_initiated_without_visitor_message": true,
+      "owner_message_received_contextual_reply": true,
+      "real_chrome_visitor-contact": true,
+      "visitor_browsed_archive_and_read_real_text": true,
+      "model_created_terminal_document": true
+    },
+    "events": [
+      {
+        "id": 24,
+        "origin": "inhabitant",
+        "kind": "speak"
+      },
+      {
+        "id": 25,
+        "origin": "visitor",
+        "kind": "say"
+      },
+      {
+        "id": 27,
+        "origin": "inhabitant",
+        "kind": "reply"
+      },
+      {
+        "id": 36,
+        "origin": "system",
+        "kind": "inference_error"
+      },
+      {
+        "id": 38,
+        "origin": "inhabitant",
+        "kind": "write"
+      },
+      {
+        "id": 40,
+        "origin": "inhabitant",
+        "kind": "reply"
+      },
+      {
+        "id": 43,
+        "origin": "inhabitant",
+        "kind": "reply"
+      },
+      {
+        "id": 46,
+        "origin": "system",
+        "kind": "stop"
+      }
+    ]
+  },
+  "continuity": {
+    "checks": {
+      "same_resident_after_restart": true,
+      "shared_terminal_document_body_exact_after_restart": true,
+      "qwen_recalled_the_prior_visit_after_restart": true,
+      "alternate_model_committed_action": true,
+      "alternate_model_preserved_stable_identity": true,
+      "actual_model_movement_observed": false,
+      "explicit_farewell_ended_visit": true,
+      "final_sqlite_integrity": true,
+      "clean_stop_persisted": true,
+      "original_directed_fixture_preserved": true,
+      "genesis_ready_on_original_process": true,
+      "all_isolation_monitor_reads_passed": true
+    },
+    "model_actions": [
+      {
+        "id": 53,
+        "kind": "reply",
+        "model": "qwen3.8:27b"
+      },
+      {
+        "id": 56,
+        "kind": "reflect",
+        "model": "gpt-oss:20b"
+      },
+      {
+        "id": 59,
+        "kind": "reply",
+        "model": "gpt-oss:20b"
+      },
+      {
+        "id": 61,
+        "kind": "reflect",
+        "model": "gpt-oss:20b"
+      }
+    ],
+    "visitor_and_stop_events": [
+      {
+        "id": 62,
+        "origin": "visitor",
+        "kind": "leave"
+      },
+      {
+        "id": 64,
+        "origin": "system",
+        "kind": "stop"
+      }
+    ]
+  },
+  "document": {
+    "title": "Crossing Sketch",
+    "characters": 884,
+    "body_sha256": "d4bdbef1bbe7d166ec304a0d7163c6cb1e38165425c347cad845660188ed5bc8"
+  },
+  "isolation": {
+    "directed": {
+      "samples": 82,
+      "samples_with_loaded_model": 80,
+      "loaded_model_tags": [
+        "qwen3.8:27b"
+      ],
+      "observed_model_vram_bytes": [
+        0
+      ],
+      "genesis_ready_on_original_process_in_every_sample": true,
+      "minimum_available_host_memory_gib": 75.9
+    },
+    "continuity": {
+      "samples": 24,
+      "samples_with_loaded_model": 22,
+      "loaded_model_tags": [
+        "gpt-oss:20b",
+        "qwen3.8:27b"
+      ],
+      "observed_model_vram_bytes": [
+        0
+      ],
+      "genesis_ready_on_original_process_in_every_sample": true,
+      "minimum_available_host_memory_gib": 79.02
+    }
+  }
+}

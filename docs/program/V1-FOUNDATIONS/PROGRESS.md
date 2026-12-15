@@ -34,12 +34,12 @@
 | M03 | Development ecology qualified | [Evidence](../../../evidence/v1/M03/README.md). Real inference and device evidence follow during integrated qualification. |
 | M04 | Development perception and recall qualified | [Evidence](../../../evidence/v1/M04/README.md). Final live-model and Shared Sky checks remain. |
 | M05 | Development archive and roles qualified | [Evidence](../../../evidence/v1/M05/README.md). WATCHTOWER network and multiple-device roles follow in M06. |
-| M06 | Development qualified; physical gates pending | [Evidence](../../../evidence/v1/M06/README.md). Q1–Q4 and P1 have deterministic or browser evidence. Actual private network, physical Windows/Android and real-model observations are outstanding. |
+| M06 | Development and isolated clients qualified | [Evidence](../../../evidence/v1/M06/README.md). Native Windows, isolated touch Chrome and directed real-model contact are recorded. Actual private networking and Android are pending. |
 | M07 | Development weather qualified | [Evidence](../../../evidence/v1/M07/README.md). Actual private reference and listening tests remain release checks. |
-| M08 | Development creation qualified | [Evidence](../../../evidence/v1/M08/README.md). Final real-model and production separation checks remain. |
+| M08 | Development creation and directed terminal writing qualified | [Evidence](../../../evidence/v1/M08/README.md). A real Qwen document survived restart. Both Foundry delivery interfaces shared a single inventory in isolated HTTPS trials. [M10 evidence](../../../evidence/v1/M10/README.md). |
 | M09 | Development checkpoint qualified | [Evidence](../../../evidence/v1/M09/README.md). Optional companion, durable movement and actor isolation tested. The clean checkpoint passed 61 automated tests. |
 | M08 addendum | Directed capability qualified and compatible Genesis release deployed | [Live HTTPS, Windows Chrome, Ollama, preservation and activation](../../../evidence/v1/INTERNET-ARCHIVE-001/README.md). No spontaneous Archive use was observed in either bounded trial. Carry the reader and reversible catalog preference into M10 regression. |
-| M10 | Windows, recovery and 30-minute CPU-only real inference passed on disposable worlds | [Real Ollama endurance and restart](../../../evidence/v1/M10/cpu-endurance.md), [release rehearsal](../../../evidence/v1/M10/release-cutover.md), [browser controls and rendering](../../../evidence/v1/M10/browser-pacing-and-recovery.md), [Shared Sky](../../../evidence/v1/M10/shared-sky-audio.md). GPU performance, directed model interaction and actual remote Android remain open. |
+| M10 | Windows, recovery, real-model interaction and 30-minute CPU-only endurance passed on disposable worlds | [Unattended endurance](../../../evidence/v1/M10/cpu-endurance.md), [directed interaction](../../../evidence/v1/M10/real-model-interaction.md), [release rehearsal](../../../evidence/v1/M10/release-cutover.md), [Shared Sky](../../../evidence/v1/M10/shared-sky-audio.md). GPU performance, real-model resident travel, actual remote Android and physical audio listening remain unverified. |
 
 ## Follow-up delivery
 

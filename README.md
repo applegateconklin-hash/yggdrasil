@@ -31,6 +31,8 @@ See [Architecture and persistence](docs/architecture.md), [World and actions](do
 
 ## Qualification commands
 
+On Windows, the full suite needs IANA time zone data for the Shared Sky tests. If the test interpreter lacks it, install `tzdata` in that environment with `python -m pip install tzdata`.
+
 ```powershell
 python -m unittest discover -v
 python -m tools.smoke --output evidence/runs/new-smoke --seconds 1800
@@ -40,7 +42,7 @@ For browser qualification with an existing Chrome installation, install the opti
 
 ```powershell
 python -m venv .venv
-.venv\Scripts\python.exe -m pip install playwright==1.66.0
+.venv\Scripts\python.exe -m pip install tzdata playwright==1.66.0
 .venv\Scripts\python.exe -m tools.browser_qualify --output evidence/runs/new-browser
 .venv\Scripts\python.exe -m tools.render_qualify evidence/runs/new-render
 .venv\Scripts\python.exe -m tools.world_manager_qualify evidence/runs/new-world-manager
@@ -52,6 +54,8 @@ Run the smoke and live qualification sequentially. Both run on isolated SQLite w
 The Windows launcher checks require the optional Pillow dependency and use disposable endpoints. Run `.venv\Scripts\python.exe -m tools.windows_shortcut_qualify evidence/runs/new-native-window` during an authorized desktop window. Run `.venv\Scripts\python.exe -m tools.startup_diagnostics_qualify evidence/runs/new-startup-diagnostics` for the diagnostic dialogs on a separate Windows desktop.
 
 The unattended runner records sampled timings, activity, host and provider diagnostics, SQLite integrity, and an owned-process restart check. Both real-model runners accept `--ollama-port` to select a compatible local endpoint. Use the endpoint only when it is available for exclusive qualification.
+
+On the owner’s Windows host, `python -m tools.qualify_cpu_ollama evidence/runs/private/new-cpu-smoke endurance` runs a 30-minute disposable trial using installed local weights on a separate CPU-only Ollama process. It verifies isolation from the running Genesis service and records CPU and memory caps. [Measured endurance](evidence/v1/M10/cpu-endurance.md).
 
 ## Release status
 
