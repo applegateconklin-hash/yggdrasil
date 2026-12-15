@@ -244,7 +244,8 @@ public final class MainActivity extends Activity {
             failed = false;
             ready = false;
             showNotice("Connecting", "Connecting over your private Tailscale link…");
-            web.loadUrl(url);
+            if (url.equals(web.getUrl())) web.reload();
+            else web.loadUrl(url);
         }
     }
 
@@ -282,6 +283,11 @@ public final class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, false);
         web.setWebChromeClient(new WebChromeClient() {
+            @Override public void onReceivedTitle(WebView view, String title) {
+                if ("WATCHTOWER disconnected".equals(title)) showCachedOfflinePage();
+            }
+
+
             @Override public boolean onCreateWindow(WebView view, boolean dialog, boolean gesture, Message message) {
                 return false;
             }
@@ -312,7 +318,12 @@ public final class MainActivity extends Activity {
             }
 
             @Override public void onPageFinished(WebView view, String url) {
-                if (failed || origin == null || !origin.allows(url) || !url.equals(view.getUrl())) return;
+                if (origin == null || !origin.allows(url) || !url.equals(view.getUrl())) return;
+                if ("WATCHTOWER disconnected".equals(view.getTitle())) {
+                    showCachedOfflinePage();
+                    return;
+                }
+                if (failed) return;
                 ready = true;
                 status.setText(section.equals("controls") ? "Host controls connected" : "Private connection");
                 notice.setVisibility(View.GONE);
@@ -342,6 +353,10 @@ public final class MainActivity extends Activity {
                 else failure("Offline", "Connect Tailscale, then reconnect to WATCHTOWER.");
             }
         });
+    }
+
+    private void showCachedOfflinePage() {
+        failure("Offline", "Reconnect Tailscale or check the Windows host, then tap Reconnect.");
     }
 
     private void setupChannel(WebView view, String url) {

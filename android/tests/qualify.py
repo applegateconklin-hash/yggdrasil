@@ -91,16 +91,18 @@ class Acceptance:
     def reconnect(self):
         self.ui.tap("Controls")
         self.ui.find("World running")
-        self.ui.shell("cmd", "connectivity", "airplane-mode", "enable")
+        rule = ("OUTPUT", "-d", "10.0.2.2", "-p", "tcp", "--dport", "18443", "-j", "REJECT")
+        self.ui.shell("iptables", "-I", *rule)
         try:
             self.ui.tap("World")
-            self.ui.find("Offline", timeout=20)
+            until(lambda: any(node.get("text") in {"Offline", "Backend offline", "Server unavailable", "WATCHTOWER disconnected"}
+                              for node in self.ui.ui().iter("node")), timeout=25)
         finally:
-            self.ui.shell("cmd", "connectivity", "airplane-mode", "disable")
+            self.ui.shell("iptables", "-D", *rule)
         try:
-            self.ui.find("Private connection online", timeout=20)
+            self.ui.find("Private connection online", timeout=6)
         except LookupError:
-            self.ui.tap("Reconnect")
+            self.ui.tap("Reconnect", class_name="android.widget.Button")
             self.ui.find("Private connection online", timeout=20)
         self.ui.find("Rowan")
         self.record("android_network_interruption_reconnected")
@@ -158,6 +160,8 @@ class Acceptance:
             self.ui.find("World running", timeout=25)
 
     def lifecycle(self):
+        self.ui.tap("Controls")
+        self.ui.find("World running")
         first = probe(self.settings)
         (self.fixture / "replay-verified").unlink(missing_ok=True)
         (self.fixture / "drop-stop").touch()
@@ -181,9 +185,14 @@ class Acceptance:
         self.record("android_session_persisted_after_force_stop")
 
     def fresh(self):
+        self.ui.tap("Controls")
+        self.ui.find("World running")
         original = probe(self.settings)
         self.ui.tap("Start a fresh world")
         enter_text(self.ui, "Disposable Android awakening")
+        self.ui.tap("Start fresh world")
+        assert probe(self.settings)["world_id"] == original["world_id"]
+        self.record("fresh_requires_explicit_android_confirmation")
         self.ui.tap("Start a separate world")
         self.ui.tap("Start fresh world")
         self.ui.find("The separate world is selected.", exact=False, timeout=35)

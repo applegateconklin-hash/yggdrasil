@@ -31,6 +31,13 @@ To run the origin-policy checks, compile `ServerOrigin.java` with
 `tests/ServerOriginTest.java` into a temporary directory using `javac -d <directory> ...`
 and run `java -cp <directory> com.brokkr.watchtower.ServerOriginTest`.
 
+For the JSONL share check, run `diagnostics_fixture.py` with the MIMIR checkout at
+`7d10dd5aa683a729ce1b3df992276e7c16509df8` on the Python module path. It serves a disposable
+diagnostics record at HTTPS port 18444 using the same fixture certificate. On the test
+phone, use `diagnostics_acceptance.py pair` and verify the displayed fixture confirmation,
+then run its `export` phase with that confirmation. The host fixture records a real
+diagnostic event using a deterministic provider. Keep its confirmation screenshot private.
+
 The repo stores sanitized screenshots, manifest and evidence hashes. Client qualification does
 not stand in for a physical S24 Ultra test, Tailscale Android peer verification or live model
 inference tests on the Windows host.

@@ -27,7 +27,7 @@ The app has no bundled server address, world, Ollama model, credential or pairin
 5. Open **Controls** for the independent Windows lifecycle service. Pair it separately with a
    short-lived Windows host-control code and verify the phone confirmation. The controls page
    stays reachable when the simulation has stopped if the PC, Tailscale, and host helper are
-   running. Use **Check last request** after an interrupted operation. Fresh awakening asks
+   running. Tap **Reconnect** after Tailscale comes back. Use **Check last request** after an interrupted operation. Fresh awakening asks
    for a new world label and an explicit confirmation and retains the original world.
 
 This app requires the [private WATCHTOWER HTTPS route](../docs/watchtower.md). The
@@ -39,7 +39,7 @@ Decision diagnostics are available only on a host release that implements and au
 
 ## Build and verify on Windows
 
-Install a portable JDK 21 and Android SDK tools. Use platform **android-35**, build tools
+Install a portable JDK 21 and the [Android SDK command-line tools](https://developer.android.com/tools). Use platform **android-35**, build tools
 **35.0.0**, and current platform tools for adb. Build uses the SDK's AAPT2, D8, Zipalign and
 Apksigner. There is no Gradle or dynamic application dependency. Keep the signing key and its
 password separate from the checkout. Reuse that signing key for every upgrade. The build

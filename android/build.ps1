@@ -5,8 +5,8 @@ param(
     [Parameter(Mandatory)][string]$Keystore,
     [string]$Alias = 'watchtower',
     [string]$Output,
-    [int]$VersionCode = 2,
-    [string]$VersionName = '1.0.1'
+    [int]$VersionCode = 3,
+    [string]$VersionName = '1.0.2'
 )
 $ErrorActionPreference = 'Stop'
 if (-not $env:WATCHTOWER_SIGNING_PASSWORD) { throw 'Set WATCHTOWER_SIGNING_PASSWORD in this process.' }
@@ -52,8 +52,8 @@ $classJar = Join-Path $stage 'watchtower.jar'
 $manifest = Join-Path $stage 'AndroidManifest.xml'
 [xml]$manifestDocument = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'AndroidManifest.xml'))
 $androidNamespace = 'http://schemas.android.com/apk/res/android'
-$manifestDocument.DocumentElement.SetAttribute('versionCode', $androidNamespace, [string]$VersionCode)
-$manifestDocument.DocumentElement.SetAttribute('versionName', $androidNamespace, $VersionName)
+[void]$manifestDocument.DocumentElement.SetAttribute('versionCode', $androidNamespace, [string]$VersionCode)
+[void]$manifestDocument.DocumentElement.SetAttribute('versionName', $androidNamespace, $VersionName)
 $manifestDocument.Save($manifest)
 
 Invoke-BuildStep $aapt @('compile','--dir',(Join-Path $PSScriptRoot 'res'),'-o',$compiled)
