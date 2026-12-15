@@ -37,9 +37,9 @@
 | M06 | Development qualified; physical gates pending | [Evidence](../../../evidence/v1/M06/README.md). Q1–Q4 and P1 have deterministic or browser evidence. Actual private network, physical Windows/Android and real-model observations are outstanding. |
 | M07 | Development weather qualified | [Evidence](../../../evidence/v1/M07/README.md). Actual private reference and listening tests remain release checks. |
 | M08 | Development creation qualified | [Evidence](../../../evidence/v1/M08/README.md). Final real-model and production separation checks remain. |
-| M09 | Development checkpoint qualified | [Evidence](../../../evidence/v1/M09/README.md). Optional companion, durable movement and actor isolation tested. |
-| M08 addendum | Immediate implementation | K2 public Archive provider and compatible rollout. |
-| M10 | Pending integration | F1–F3, R1 and all [mandatory checks](ACCEPTANCE.md) on the candidate |
+| M09 | Development checkpoint qualified | [Evidence](../../../evidence/v1/M09/README.md). Optional companion, durable movement and actor isolation tested. The clean checkpoint passed 61 automated tests. |
+| M08 addendum | Network and compatibility qualified on disposable worlds | [Live HTTPS, Windows Chrome and persistence](../../../evidence/v1/INTERNET-ARCHIVE-001/README.md). K2 still needs real independent Ollama choices and separate owner activation. |
+| M10 | Integration underway | F1–F3, R1 and all [mandatory checks](ACCEPTANCE.md) on the candidate |
 
 ## Resume procedure
 

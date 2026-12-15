@@ -26,4 +26,4 @@ Books, passage progress, notes, provenance, bookmarks and completed reading hist
 
 ## Qualification
 
-`python -m tools.archive_qualify evidence/runs/private/archive-check --browser` uses a new disposable database, live Archive HTTPS and installed headless Chrome. It uses deterministic cognition and does not use Ollama. Omit `--browser` to exercise the network and persistence without Playwright. Real-model qualification uses a separate run with exclusive access to the local inference endpoint.
+`python -m tools.archive_qualify evidence/runs/private/archive-check --browser` uses a new disposable database, live Archive HTTPS and installed headless Chrome. It uses deterministic cognition and does not use Ollama. Omit `--browser` to exercise the network and persistence without Playwright. For independent real-model qualification, use `python -m tools.smoke --internet-archive --seconds 1800 --output evidence/runs/private/archive-autonomy` only when the local inference endpoint is available for this isolated world. The inhabitant may choose other activities. The run records the choices observed.
