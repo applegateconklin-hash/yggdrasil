@@ -78,7 +78,7 @@ def cached_summary(key, cached):
     if (not isinstance(info, dict) or any(not isinstance(info.get(field), str) for field in SUMMARY_FIELDS)
             or info["id"] != key or not info["title"].strip() or info["url"] != url):
         return None
-    return {field: info[field] for field in SUMMARY_FIELDS}
+    return info
 
 
 def result_ids(cached):

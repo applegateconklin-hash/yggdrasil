@@ -147,8 +147,8 @@ class FixtureReader:
 
     def book(self, key, model):
         self.calls.append(("book", key))
-        return {"info": INFO | {"sha256": "1" * 64}, "sections": ["Fixture first passage.", INJECTION,
-                                                                  "Fixture last passage."]}
+        return {"info": INFO | {"file": "reading.txt", "downloaded_bytes": 1900, "sha256": "1" * 64},
+                "sections": ["Fixture first passage.", INJECTION, "Fixture last passage."]}
 
 
 class ReadingTests(unittest.TestCase):
@@ -207,6 +207,9 @@ class ReadingTests(unittest.TestCase):
         report = self.sim.archive_research()
         self.assertEqual(report["current"]["page"], 2)
         self.assertEqual(report["books"][0]["shelf"], "bookshelf")
+        self.assertEqual(report["books"][0]["file"], "reading.txt")
+        self.assertEqual(report["books"][0]["downloaded_bytes"], 1900)
+        self.assertEqual(report["books"][0]["sha256"], "1" * 64)
         self.assertEqual(report["bookmarks"][0]["page"], 1)
         self.assertTrue(report["notes"][0]["recommendation"])
         self.assertEqual(report["notes"][1]["url"], INFO["url"])
