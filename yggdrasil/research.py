@@ -7,6 +7,7 @@ from threading import Event, Thread
 import time
 
 from .internet_archive import ORIGIN, ArchiveError, Client, Settings, identifier
+from .mimir import first_unlogged
 
 
 TABLES = {"ia_runtime", "ia_books", "ia_text", "ia_jobs", "ia_search_cache", "ia_history", "ia_bookmarks", "ia_notes"}
@@ -91,6 +92,11 @@ def result_ids(cached):
 
 def book_pages(db, key):
     return db.execute("SELECT count(*) FROM ia_text WHERE book=?", (key,)).fetchone()[0]
+
+
+def unread_page(db, key, total):
+    read = {row[0] for row in db.execute("SELECT DISTINCT page FROM ia_history WHERE book=?", (key,))}
+    return first_unlogged(total, read)
 
 
 def selected(db):
@@ -208,8 +214,12 @@ class Research:
                     result[f"ia_inspect:{item}"] = f"Verify publication and public reading eligibility for {label}."
                 elif status == 1 and not book_pages(db, item):
                     result[f"ia_fetch:{item}"] = f"Retrieve eligible text for {label}."
-            if book_pages(db, item):
-                result[f"ia_open:{item}"] = f"Open or resume a passage from {label}."
+            total = book_pages(db, item)
+            if total and row["rights_verified"] == 1:
+                result[f"ia_open:{item}"] = f"Open {label} at saved page {row['page'] + 1} of {total}."
+                unread = unread_page(db, item, total)
+                if unread is not None:
+                    result[f"ia_unread:{item}"] = f"Read page {unread + 1} of {label}, not yet recorded as read."
             if not row["shelf"]:
                 result[f"ia_list:{item}"] = f"Save {label} to your reading list."
             if row["shelf"] != "bookshelf":
@@ -218,7 +228,7 @@ class Research:
         current = book_record(db, item) if item else None
         if current:
             result["ia_close"] = "Close the book and preserve its reading position."
-        if current and cached_summary(item, current["info"]) is not None:
+        if current and current["rights_verified"] == 1 and cached_summary(item, current["info"]) is not None:
             total = book_pages(db, item)
             if current["page"] + 1 < total:
                 result["ia_next"] = "Read the next passage from your open Archive book."
@@ -242,7 +252,7 @@ class Research:
             searches = self.settings.searches()
             if not isinstance(key, str) or key not in searches:
                 raise ArchiveError("Choose a listed public search key. Private free text is not accepted.")
-        if kind in {"ia_open", "ia_inspect", "ia_fetch", "ia_list", "ia_shelf"}:
+        if kind in {"ia_open", "ia_unread", "ia_inspect", "ia_fetch", "ia_list", "ia_shelf"}:
             identifier(key)
             row = book_record(db, key)
             if not row or cached_summary(key, row["info"]) is None:
@@ -272,12 +282,16 @@ class Research:
             db.execute("UPDATE ia_runtime SET active=NULL WHERE id=1")
             description = "Closed the Archive book and kept its place."
         else:
-            if kind != "ia_open":
+            if kind not in {"ia_open", "ia_unread"}:
                 key = config["active"]
             row = book_record(db, key)
-            if row is None:
+            if row is None or row["rights_verified"] != 1:
                 raise ArchiveError("Open an eligible book first.")
             page = row["page"] + (1 if kind == "ia_next" else -1 if kind == "ia_previous" else 0)
+            if kind == "ia_unread":
+                page = unread_page(db, key, book_pages(db, key))
+                if page is None:
+                    raise ArchiveError("Every cached passage has already been read.")
             if kind == "ia_resume_mark":
                 mark = db.execute("SELECT page FROM ia_bookmarks WHERE book=? ORDER BY event DESC LIMIT 1", (key,)).fetchone()
                 if not mark:
@@ -301,9 +315,12 @@ class Research:
                 note = (title.strip(), body.strip(), int(kind == "ia_recommend"))
                 description = "Wrote a source-linked reading recommendation." if note[2] else "Wrote a source-linked reading note."
             else:
+                details["new_passage"] = db.execute(
+                    "SELECT 1 FROM ia_history WHERE book=? AND page=? LIMIT 1", (key, page)).fetchone() is None
                 db.execute("UPDATE ia_books SET page=?,updated=? WHERE id=?", (page, stamp, key))
                 db.execute("UPDATE ia_runtime SET active=? WHERE id=1", (key,))
-                description = f"Read passage {page + 1} of {info['title']}."
+                verb = "Read" if details["new_passage"] else "Revisited"
+                description = f"{verb} passage {page + 1} of {info['title']}."
         event = store.event(db, state, "inhabitant", kind, description, **details)
         db.execute("INSERT INTO decisions VALUES(?,?,?)", (decision, event, state["config"]["model"]))
         if kind in OUTBOUND:
@@ -319,7 +336,9 @@ class Research:
         elif passage is not None:
             proof = hashlib.sha256(passage.encode()).hexdigest()
             db.execute("INSERT INTO ia_history VALUES(?,?,?,?)", (event, key, page, proof))
-            store.remember(db, event, "discovery", f"Read a passage of {info['title']} ({source_url(key)}, passage {page + 1}).")
+            if details["new_passage"]:
+                store.remember(db, event, "discovery",
+                               f"Read a passage of {info['title']} ({source_url(key)}, passage {page + 1}).")
         activity_kind = "researching" if kind in OUTBOUND else (
             "writing" if note or kind in {"ia_shelf", "ia_list"} else "reading")
         if kind == "ia_close":
@@ -339,7 +358,7 @@ class Research:
         info = cached_summary(key, record["info"]) if record else None
         return {"book": key, "page": record["page"] + 1, "url": info["url"]} if info else None
 
-    def projection(self, db, *, owner=False, at_terminal=True):
+    def projection(self, db, *, owner=False, at_terminal=True, include_passage=True):
         config = selected(db)
         report = {"enabled": bool(config["enabled"]), "message": config["message"]}
         if not at_terminal and not owner:
@@ -349,8 +368,9 @@ class Research:
         if current and (info := cached_summary(current["id"], current["info"])) is not None:
             report["current"] = info | {
                 "page": current["page"] + 1, "pages": book_pages(db, current["id"]),
-                "passage": section(db, current["id"], current["page"]),
             }
+            if include_passage:
+                report["current"]["passage"] = section(db, current["id"], current["page"])
         if owner:
             report["books"] = [
                 info | {"page": row["page"] + 1, "pages": book_pages(db, row["id"]),
@@ -368,13 +388,17 @@ class Research:
         else:
             if report["enabled"]:
                 report["searches"] = {key: f"{field}: {text}" for key, (field, text) in self.settings.searches().items()}
+                if config["last_topic"]:
+                    report["last_search"] = {"topic": config["last_topic"], "result_page": config["last_page"],
+                                             "more": bool(config["more"])}
                 report["results"] = []
                 for item in result_ids(config["last_results"])[:4]:
                     row = book_record(db, item)
                     if row and (info := cached_summary(item, row["info"])) is not None:
                         shown = {key: info[key] for key in ("id", "title", "author", "subject", "published", "publisher")}
                         shown.update(description=info["description"][:160], eligibility_verified=row["rights_verified"] == 1,
-                                     unavailable=row["rights_verified"] == -1)
+                                     unavailable=row["rights_verified"] == -1,
+                                     cached_pages=book_pages(db, row["id"]))
                         report["results"].append(shown)
         return report
 
@@ -438,6 +462,7 @@ class Research:
                 return
             now = self.clock()
             arg = task["argument"]
+            receipt = {}
             if task["action"] in {"ia_search", "ia_more"}:
                 books = []
                 for info in result["books"]:
@@ -449,13 +474,17 @@ class Research:
                         db.execute("INSERT INTO ia_books(id,info,updated) VALUES (?,?,?)",
                                    (key, json.dumps(info, ensure_ascii=False), now))
                     books.append(key)
+                prior = selected(db)
+                receipt["changed"] = not (prior["last_topic"] == arg and prior["last_page"] == task["page"]
+                                          and result_ids(prior["last_results"]) == books)
                 db.execute("INSERT OR REPLACE INTO ia_search_cache VALUES (?,?,?)",
                            (arg + ":" + str(task["page"]), json.dumps(result, ensure_ascii=False), now))
                 db.execute("DELETE FROM ia_search_cache WHERE key NOT IN "
                            "(SELECT key FROM ia_search_cache ORDER BY retrieved DESC LIMIT 32)")
                 db.execute("UPDATE ia_runtime SET last_topic=?,last_page=?,last_results=?,more=?,message=? WHERE id=1",
                            (arg, task["page"], json.dumps(books), int(result["more"]),
-                            f"Archive returned {len(books)} results with public rights declarations."))
+                            f"Archive returned {len(books)} results with public rights declarations."
+                            if receipt["changed"] else f"Archive returned the same {len(books)} results."))
             else:
                 content = result.get("sections")
                 if content:
@@ -476,7 +505,7 @@ class Research:
                 db.execute("UPDATE ia_runtime SET message=? WHERE id=1", (label,))
             label = selected(db)["message"]
             self.store.event(db, self.store.state(db), "system", "archive_result", label,
-                             source=PAPER_ID, request_event=task["event"])
+                             source=PAPER_ID, request_event=task["event"], **receipt)
             db.execute("UPDATE ia_jobs SET status='complete' WHERE event=?", (task["event"],))
             db.execute("DELETE FROM ia_jobs WHERE status IN ('complete','failed','cancelled') "
                        "AND event NOT IN (SELECT event FROM ia_jobs ORDER BY event DESC LIMIT 32)")

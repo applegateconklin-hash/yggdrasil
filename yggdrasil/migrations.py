@@ -6,9 +6,10 @@ import uuid
 from datetime import datetime, timezone
 
 from .foundry import initialize as initialize_foundry
+from .mimir import initialize as initialize_mimir
 from .research import TABLES as RESEARCH_TABLES, initialize as initialize_research
 
-CURRENT_VERSION = 11
+CURRENT_VERSION = 12
 LEGACY_TABLES = ("world", "events", "memories", "artifacts", "messages", "decisions")
 LEGACY_FIELDS = {"tick", "config", "identity", "place", "activity", "visitor", "relationship", "recent_readings"}
 
@@ -80,6 +81,8 @@ def verify(db, *, expected=CURRENT_VERSION, full=False):
         raise RuntimeError("World snapshot is missing Internet Archive reading records.")
     if actual >= 11 and "foundry_deliveries" not in tables:
         raise RuntimeError("World snapshot is missing Foundry deliveries.")
+    if actual >= 12 and not {"local_passages", "intentions"} <= tables:
+        raise RuntimeError("World snapshot is missing MIMIR progress records.")
     require_integrity(db, full=full)
     return state
 
@@ -198,7 +201,8 @@ def initialize_creation(db):
 
 
 STEPS = {2: initialize_lineage, 3: initialize_region, 4: initialize_ecology, 5: initialize_memory,
-         6: initialize_conversation, 7: initialize_mail, 8: initialize_creation, 9: initialize_companion, 10: initialize_research, 11: initialize_foundry}
+         6: initialize_conversation, 7: initialize_mail, 8: initialize_creation, 9: initialize_companion,
+         10: initialize_research, 11: initialize_foundry, 12: initialize_mimir}
 
 
 def upgrade(db):

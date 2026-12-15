@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
 
-from tests.support import MockProvider
+from tests.support import MockProvider, until
 from tools.local_api import local_request
 from yggdrasil.knowledge import LocalArchive
 from yggdrasil.server import LocalServer, WatchtowerServer
@@ -153,6 +153,24 @@ class WatchtowerTests(unittest.TestCase):
         self.assertTrue(all(len(token) == 64 and token not in visitor["Cookie"] for token in tokens))
         self.access.revoke(device)
         self.assertEqual(self.request("/api/state", headers=visitor)[0], 401)
+
+    def test_diagnostics_export_is_owner_only(self):
+        endpoint = "/api/decision-diagnostics"
+        self.assertEqual(self.request(endpoint)[0], 401)
+        visitor, _ = self.pair(["visitor"])
+        self.assertEqual(self.request(endpoint + "/export", headers=visitor)[0], 403)
+        owner, _ = self.pair(["observer"])
+        self.assertEqual(self.request("/api/admin/decision-diagnostics", {"enabled": True}, owner)[0], 403)
+        self.assertFalse(self.request(endpoint, headers=owner)[1]["enabled"])
+        local_request(self.local.origin, "/api/admin/decision-diagnostics", {"enabled": True})
+        self.sim.provider.outputs.append({"choice": "awaken", "title": "Alder", "body": "An independent fixture."})
+        local_request(self.local.origin, "/api/admin/step", {})
+        until(lambda: self.sim.diagnostics.records() or None)
+        status, exported, headers = self.request(endpoint + "/export", headers=owner)
+        self.assertEqual(status, 200)
+        self.assertIn("yggdrasil-decision-diagnostics.jsonl", headers["Content-Disposition"])
+        self.assertEqual(json.loads(exported)["outcome"], "committed")
+        self.assertNotIn(b"An independent fixture.", exported)
 
     def test_foundry_grant_only_and_simultaneous_delivery_retry(self):
         payload = {"world": self.sim.store.world_id, "material": "wood", "quantity": 100,

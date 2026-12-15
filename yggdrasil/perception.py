@@ -42,6 +42,14 @@ def visible_habitat(habitat, state):
     return sorted(items, key=lambda item: (dist((x, y), (item["x"], item["y"])), item["id"]))[:6]
 
 
+def visible_wildlife(state, wildlife):
+    point = resident_position(state)
+    if visitor_place(*point) in INTERIORS:
+        return []
+    visible = [animal for animal in wildlife if can_see(point, (animal["x"], animal["y"]))]
+    return sorted(visible, key=lambda animal: (dist(point, (animal["x"], animal["y"])), animal["id"]))[:4]
+
+
 def describe(state, habitat, wildlife):
     current = resident_position(state)
     zone = visitor_place(*current)
@@ -54,8 +62,8 @@ def describe(state, habitat, wildlife):
     ][:6]
     nearby_wildlife = [
         {"id": animal["id"], "species": animal["species"], "activity": animal["state"]}
-        for animal in wildlife if not indoors and can_see(current, (animal["x"], animal["y"]))
-    ][:4]
+        for animal in visible_wildlife(state, wildlife)
+    ]
     sounds = []
     if not indoors and abs(current[0] - river_center(current[1])) < 230:
         sounds.append("Running water nearby.")
@@ -75,3 +83,19 @@ def describe(state, habitat, wildlife):
             if visible_visitor(state) else [],
         },
     }
+
+
+def scene_changes(previous, current):
+    """Compare consecutive observations only when both describe the same place."""
+    if previous is None or previous["location"] != current["location"]:
+        return {}
+    changes = {}
+    for key in ("objects", "plants_and_landscape", "wildlife", "people"):
+        before = {item["id"]: item for item in previous["direct"][key]}
+        after = {item["id"]: item for item in current["direct"][key]}
+        appeared = sorted(after.keys() - before.keys())
+        out_of_view = sorted(before.keys() - after.keys())
+        changed = sorted(key for key in before.keys() & after.keys() if before[key] != after[key])
+        if appeared or out_of_view or changed:
+            changes[key] = {"now_visible": appeared, "no_longer_visible": out_of_view, "changed": changed}
+    return changes

@@ -147,7 +147,8 @@ class WorldTests(unittest.TestCase):
                 body = "quartz lupine" if i == 60 else f"Observation number {i}"
                 self.store.remember(db, event, "experience", body)
             found = self.store.recall(db, "quartz")
-            self.assertEqual(len(found), 8)
+            self.assertLessEqual(len(found), 8)
+            self.assertEqual(found[0]["content"], "quartz lupine")
             self.assertIn("quartz lupine", {item["content"] for item in found})
             self.assertNotIn("Observation number 0", {item["content"] for item in found})
 

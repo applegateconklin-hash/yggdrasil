@@ -289,7 +289,8 @@ function paintPanel() {
   if (!simulation || !world) return;
   const {identity, creations, messages, events, config, status, backups, visitor, can_talk: close} = simulation;
   const relevant = {
-    resident: () => [identity, simulation.relationship, simulation.companion?.name, simulation.companion?.familiarity, simulation.companion?.state, events.filter(e => e.origin === "inhabitant").slice(0, 3)],
+    resident: () => [identity, simulation.relationship, simulation.companion?.name, simulation.companion?.familiarity,
+      simulation.companion?.state, events.filter(e => e.origin === "inhabitant").slice(0, 3), simulation.intentions],
     events: () => [events, archivedEvents],
     sky: () => [simulation.sky?.status, simulation.sky?.label, simulation.sky?.conditions, simulation.sky?.forecast],
     archive: () => [archiveResults, archiveOptions],
@@ -302,7 +303,9 @@ function paintPanel() {
     talk: () => [messages, simulation.message_before, simulation.visit, simulation.controls_visit, visitor.active, findVisitorPlace(visitor), close, identity?.name, status.paused],
     object: () => [selection, objectResult, findVisitorPlace(visitor),
       selection?.type === "world-item" ? simulation.world_items.find(item => item.id === selection.key) : null],
-    admin: () => [config, status.paused, status.busy, status.step_pending, status.error, backups, simulation.world_manager, inventory, deviceState, deviceCode, simulation.ecology?.populations, researchReport?.enabled, researchReport?.archive_only],
+    admin: () => [config, status.paused, status.busy, status.step_pending, status.error, backups, simulation.world_manager,
+      inventory, deviceState, deviceCode, simulation.ecology?.populations, researchReport?.enabled,
+      researchReport?.archive_only, simulation.decision_diagnostics],
   }[tab]();
   const next = JSON.stringify([mode, tab, relevant]);
   if (signature === next) return;
@@ -346,6 +349,13 @@ function showResident() {
   }
   if (relationship?.encounters) parts.push(muted(
     relationship.encounters + " visits from Rigr · " + relationship.exchanges + " inhabitant messages"));
+  if (simulation.intentions?.length) {
+    parts.push(title("Current intentions"), list(simulation.intentions, item =>
+      append(node("li", undefined, "item"), node("p", item.title), muted(item.note),
+        node("small", [item.status, item.progress?.kind,
+          item.progress?.saved_page && "Saved page " + item.progress.saved_page,
+          item.progress?.last_read_page && "Read page " + item.progress.last_read_page].filter(Boolean).join(" · "))), ""));
+  }
   parts.push(title("Recent activity"), eventList(events.filter(e => e.origin === "inhabitant").slice(0, 3)));
   render(...parts);
 }
@@ -440,22 +450,38 @@ function eventList(events) {
       new Date(event.utc).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}),
     event.origin === "admin" ? "admin" : "")), "No events recorded.");
 }
-async function exportActionLog() {
-  const csv = await api("events/export", undefined, true, true);
-  const url = URL.createObjectURL(csv);
+async function downloadFile(path, filename) {
+  const file = await api(path, undefined, true, true);
+  const url = URL.createObjectURL(file);
   const link = node("a");
   link.href = url;
-  link.download = "yggdrasil-actions.csv";
+  link.download = filename;
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
+async function showDecisionDiagnostics() {
+  const result = await api("decision-diagnostics");
+  const lines = result.records.map(row => {
+    const attempt = row.attempts.at(-1);
+    const details = [row.model, row.place, attempt?.selected_action, row.outcome,
+      attempt && attempt.latency_ms + " ms", row.event_id && "Event " + row.event_id];
+    return new Date(row.utc).toLocaleString() + " · " + details.filter(Boolean).join(" · ");
+  });
+  openReading("DIAGNOSTICS", "Recent decisions", lines.join("\n\n") || "No decision diagnostics have been recorded.",
+    (result.enabled ? "Recording on" : "Recording off") + " · " + result.dropped + " records dropped");
+}
+
 function showEvents() {
   const events = [...new Map([...simulation.events, ...archivedEvents].map(e => [e.id, e])).values()]
     .sort((a, b) => b.id - a.id);
-  const children = [title("World events"), group(button("Export inhabitant actions (CSV)", exportActionLog)),
+  const children = [title("World events"), group(
+    button("Export inhabitant actions (CSV)", () => downloadFile("events/export", "yggdrasil-actions.csv")),
+    button("Decision diagnostics", showDecisionDiagnostics),
+    button("Export decision diagnostics (JSONL)", () =>
+      downloadFile("decision-diagnostics/export", "yggdrasil-decision-diagnostics.jsonl"))),
     eventList(events)];
   if (events.at(-1)?.id > 1) {
     children.push(button("Load older events", async () => {
@@ -734,7 +760,9 @@ function showAdmin() {
   const {config, status, backups} = simulation;
   const controls = group(
     button(status.paused ? "Resume" : "Pause", () => post("admin/" + (status.paused ? "resume" : "pause")), "primary"),
-    button("Single step", () => post("admin/step"), "", !status.paused || status.busy || status.step_pending));
+    button("Single step", () => post("admin/step"), "", !status.paused || status.busy || status.step_pending),
+    button(simulation.decision_diagnostics.enabled ? "Turn off decision diagnostics" : "Record decision diagnostics",
+      () => post("admin/decision-diagnostics", {enabled: !simulation.decision_diagnostics.enabled})));
   if (!simulation.world_manager) {
     controls.append(button("Save snapshot", async () => { const result = await post("admin/backup"); toast("Saved " + result.id); }));
   }

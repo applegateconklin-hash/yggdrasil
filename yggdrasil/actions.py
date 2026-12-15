@@ -1,13 +1,14 @@
 """Allowlisted action offers and authoritative action execution."""
 
+import hashlib
 import math
 from dataclasses import dataclass
 
-from . import companion, foundry, mail, making
+from . import companion, foundry, mail, making, mimir
 from .internet_archive import ArchiveError
 from .knowledge import CATALOG_PAGE, pages
 from .memory import known_evidence
-from .perception import visible_habitat, visible_visitor
+from .perception import visible_habitat, visible_visitor, visible_wildlife
 from .world import OBJECTS, PLACES, available_places, resident_position, route
 
 
@@ -28,15 +29,32 @@ def finish(state, kind, label, seconds=0, **details):
                          "until": state["tick"] + seconds, **details}
 
 
+def writing_time(body):
+    return min(45, max(5, math.ceil(len(body.split()) / 4)))
+
+
+def record_catalog(state, key, results):
+    versions = state.setdefault("seen_catalog_results", {})
+    digest = hashlib.sha256("\n".join(row["id"] for row in results).encode()).hexdigest()
+    old = versions.pop(key, None)
+    versions[key] = digest
+    while len(versions) > 16:
+        versions.pop(next(iter(versions)))
+    state["activity"]["catalog_result"] = {"count": len(results), "changed": old != digest}
+
+
 def close_to_resident(state):
     return state["identity"] is not None and visible_visitor(state)
 
 
-def offer(state, db, store, archive, habitat=None, presence=None, research=None):
+def offer(state, db, store, archive, habitat=None, presence=None, research=None, wildlife=()):
     if state["identity"] is None:
         return {"awaken": "Choose your own name (title) and describe yourself as you are now (body)."}
     place = state["place"]
+    actor = state["identity"]["id"]
+    known = {row[0] for row in db.execute("SELECT place FROM discovered_places WHERE actor=?", (actor,))}
     choices = {f"move:{key}": f"Walk toward {PLACES[key]['name']}."
+               + (" You've visited before." if key in known else "")
                for key in available_places(db, state)}
     choices.update({
         "idle": "Wait and do nothing for a little while.",
@@ -45,7 +63,13 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None)
                    "Use title for the name (or 'self'), body for the new description or status, "
                    "and evidence for an observed event ID that supports this change.",
         "remember": "Save a discovery or interpretation (body), citing a supporting observed event ID (evidence).",
+        "intent_start": "Save a voluntary intention (title, next step in body, optional available resource link).",
     })
+    for intent in mimir.intention_page(db, actor, state.get("intentions_offset", 0)):
+        choices[f"intent_update:{intent['id']}"] = (
+            f"Revise or change the status of your intention: {intent['title']}.")
+    if db.execute("SELECT count(*) FROM intentions WHERE actor=?", (actor,)).fetchone()[0] > mimir.INTENTION_PAGE:
+        choices["intent_review"] = "Look at the next group of your saved intentions."
     if presence and close_to_resident(state):
         choices.update(presence.choice(db))
     departure = presence.observed_departure(db) if presence else None
@@ -75,7 +99,16 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None)
         books = {book["id"]: book for book in (*offered, *catalog[bounds:bounds + CATALOG_PAGE],
                                                 *(book for book in catalog if book["id"] in recent))}
         for book in books.values():
-            choices[f"read:{book['id']}"] = f"Read or resume {book['title']} ({book['subject']})."
+            key = book["id"]
+            work = archive.read(key)
+            if not work:
+                continue
+            resume, unread = mimir.local_progress(db, actor, key, len(pages(work)))
+            title = book["title"]
+            choices[f"read:{key}"] = (f"Open {title} ({book['subject']}) at its first page." if resume is None else
+                                      f"Reopen {title} at saved page {resume + 1}. This keeps your place.")
+            if resume is not None and unread is not None:
+                choices[f"read_unread:{key}"] = f"Read page {unread + 1} of {title}, which has no recorded reading yet."
         for saved in db.execute("SELECT resource,bookmark FROM reading_progress WHERE actor=? "
                                 "AND bookmark IS NOT NULL ORDER BY updated_event DESC LIMIT 3", (state["identity"]["id"],)):
             work = archive.read(saved["resource"])
@@ -101,7 +134,6 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None)
                 choices[f"revise:{work['id']}"] = f"Revise {work['title']} and preserve its earlier version (title, body)."
             if work["kind"] == "draft":
                 choices[f"finish_draft:{work['id']}"] = f"Finish {work['title']} (genre and optional shared setting)."
-    actor = state["identity"]["id"]
     materials = foundry.visible_inventory(db, actor, place)
     animal = companion.read(db, actor)
     if companion.opportunity(state, animal):
@@ -147,6 +179,8 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None)
                 choices[f"gift_piece:{piece['id']}"] = f"Offer {piece['title']} to the owner as a gift."
     for item in visible_habitat(habitat, state):
         choices[f"observe:{item['id']}"] = f"Look closely at the nearby {item['asset']}."
+    for animal in visible_wildlife(state, wildlife):
+        choices[f"observe_wildlife:{animal['id']}"] = f"Watch the visible {animal['species']} for a moment."
     if research is not None:
         choices.update(research.choices(state, db))
     return choices
@@ -160,6 +194,7 @@ FIELDS = {
     "mail_kind": {"enum": list(mail.KINDS)}, "attachment": {"type": "string"},
     "genre": {"enum": ["write", "book", "story", "art", "note"]},
     "building": {"enum": list(making.BUILDING_KINDS)}, "x": {"type": "number"}, "y": {"type": "number"},
+    "status": {"enum": list(mimir.INTENTION_STATUSES)}, "link": {"type": "string"},
 }
 REQUIRED = {
     "ia_search": {"topic"}, "ia_note": {"title", "body"}, "ia_recommend": {"title", "body"},
@@ -170,10 +205,12 @@ REQUIRED = {
     "awaken": {"title", "body"}, "search": {"body"}, "write": {"title", "body"},
     "craft": {"title", "body"}, "reflect": {"title", "body"}, "remember": {"body", "evidence"},
     "profile": {"title", "body", "category", "evidence"}, "speak": {"body"}, "reply": {"body"}, "farewell": {"body"},
+    "intent_start": {"title", "body"}, "intent_update": {"status"},
 }
 OPTIONAL = {"adopt": {"title"}, "write": {"folder", "shared", "genre"}, "draft": {"folder"}, "finish_draft": {"shared"}, "craft": {"folder", "shared"}, "organize": {"folder", "shared"},
             "speak": {"await_reply"}, "reply": {"await_reply"},
-            "mail_send": {"attachment"}, "mail_reply": {"attachment"}}
+            "mail_send": {"attachment"}, "mail_reply": {"attachment"}, "intent_start": {"link"},
+            "intent_update": {"title", "body", "link"}}
 
 
 def schema(choices):
@@ -207,6 +244,7 @@ class Actions:
         self.presence = presence
         self.sky = None
         self.research = None
+        self.wildlife = lambda: ()
 
     def execute(self, db, state, data, decision, metrics):
         duplicate = db.execute("SELECT event_id FROM decisions WHERE id=?", (decision,)).fetchone()
@@ -215,7 +253,8 @@ class Actions:
         if not isinstance(data, dict):
             raise Rejected("The action must be an object.")
         choice = text(data, "choice", 100)
-        if choice not in offer(state, db, self.store, self.archive, self.habitat, self.presence, self.research):
+        offered = offer(state, db, self.store, self.archive, self.habitat, self.presence, self.research, self.wildlife())
+        if choice not in offered:
             raise Rejected("Action or target is no longer available.")
         kind, _, target = choice.partition(":")
         required = REQUIRED.get(kind, set())
@@ -247,11 +286,17 @@ class Actions:
         event_details = {"choice": choice, "decision": decision, "model": state["config"]["model"],
                          "metrics": metrics}
         reading_link = (state["activity"].get("resource"), state["activity"].get("page"))
+        intent = None
         if self.research and kind in {"reflect", "remember"}:
             source = self.research.current_source(db, state)
             if source:
                 event_details["reading_source"] = source
-        if kind in {"mail_send", "mail_reply", "mail_read"}:
+        if kind in {"intent_start", "intent_update"}:
+            intent = self.prepare_intention(db, target, data, name, body, offered)
+            event_details.update(intent_status=intent[2], intention=int(target) if target else None)
+            finish(state, "reflecting", "Making a note about an intention", 5)
+            result = ("Saved a self-selected intention." if not target else "Updated a self-selected intention."), None
+        elif kind in {"mail_send", "mail_reply", "mail_read"}:
             if kind == "mail_read":
                 row = db.execute("SELECT body,kind FROM mail WHERE id=? AND recipient=?", (int(target), self.store.resident_id)).fetchone()
                 if row is None:
@@ -281,6 +326,15 @@ class Actions:
         else:
             result = getattr(self, f"act_{kind}")(db, state, target, name, body, folder, data)
         summary, memory = result
+        if kind in mimir.LOCAL_READS:
+            page = state["activity"]["page"]
+            seen = db.execute("SELECT 1 FROM local_passages WHERE actor=? AND resource=? AND page=?",
+                              (self.store.resident_id, target, page)).fetchone()
+            event_details.update(page=page + 1, new_passage=not bool(seen))
+            if seen:
+                memory = None
+        if kind in {"browse", "catalog_next", "search"}:
+            event_details["catalog_result"] = state["activity"]["catalog_result"]
         if kind == "profile":
             event_details.update(evidence=evidence, category=data["category"])
         elif kind == "remember":
@@ -289,7 +343,15 @@ class Actions:
         db.execute("INSERT INTO decisions VALUES(?,?,?)", (decision, event, state["config"]["model"]))
         if memory:
             self.store.remember(db, event, memory[0], memory[1])
-        if kind in {"mail_send", "mail_reply"}:
+        if intent:
+            actor = self.store.resident_id
+            if target:
+                db.execute("UPDATE intentions SET title=?,note=?,status=?,link=?,updated_event=? WHERE id=? AND actor=?",
+                           (*intent, event, int(target), actor))
+            else:
+                db.execute("INSERT INTO intentions VALUES (?,?,?,?,?,?,?)", (event, actor, *intent, event))
+            state["intentions_offset"] = 0
+        elif kind in {"mail_send", "mail_reply"}:
             sent = db.execute("SELECT utc FROM events WHERE id=?", (event,)).fetchone()[0]
             mail.insert(db, event=event, sender=self.store.resident_id, recipient=recipient, body=body,
                         kind=data["mail_kind"], key=decision, sent=sent, reply=reply, thread=thread,
@@ -324,12 +386,15 @@ class Actions:
                 db.execute("UPDATE artifacts SET kind=?,shared=?,updated_event=? WHERE id=?",
                            (data["genre"], int(data.get("shared", False)), event, target))
             making.record_version(db, target, self.store.resident_id)
-        elif kind in {"read", "next_page", "previous_page", "bookmark", "open_bookmark"}:
+        elif kind in mimir.LOCAL_READS | {"bookmark"}:
             selected_page = state["activity"]["page"]
             db.execute("INSERT INTO reading_progress(actor,resource,page,bookmark,updated_event) VALUES (?,?,?,?,?) "
                        "ON CONFLICT(actor,resource) DO UPDATE SET page=excluded.page,"
                        "bookmark=COALESCE(excluded.bookmark,reading_progress.bookmark),updated_event=excluded.updated_event",
                        (self.store.resident_id, target, selected_page, selected_page if kind == "bookmark" else None, event))
+            if kind != "bookmark":
+                db.execute("INSERT OR IGNORE INTO local_passages VALUES (?,?,?,?)",
+                           (self.store.resident_id, target, selected_page, event))
         elif kind in {"adopt", "name_companion", "meet_companion"}:
             actor = self.store.resident_id
             if kind == "adopt":
@@ -389,6 +454,30 @@ class Actions:
         self.store.save(db, state)
         return Outcome(event, summary)
 
+    def prepare_intention(self, db, target, data, title, body, offered):
+        actor = self.store.resident_id
+        current = db.execute("SELECT title,note,link FROM intentions WHERE id=? AND actor=?", (target, actor)).fetchone()
+        status = data.get("status", "active")
+        if status not in mimir.INTENTION_STATUSES or (target and not current):
+            raise Rejected("Choose an existing intention and an available status.")
+        link = text(data, "link", 100, False) if "link" in data else (current["link"] if current else "")
+        if link and (not current or link != current["link"]):
+            source, _, key = link.partition(":")
+            allowed = ((source == "artifact" and db.execute("SELECT 1 FROM artifacts WHERE id=?", (key,)).fetchone())
+                       or (source == "book" and (f"read:{key}" in offered or db.execute(
+                           "SELECT 1 FROM reading_progress WHERE actor=? AND resource=?", (actor, key)).fetchone()))
+                       or (source == "archive" and db.execute("SELECT 1 FROM ia_books WHERE id=?", (key,)).fetchone()))
+            if not allowed:
+                raise Rejected("The intention link must refer to an available artifact or discovered book.")
+        return title or current["title"], body or current["note"], status, link
+
+    def act_intent_review(self, db, state, target, title, body, folder, data):
+        count = db.execute("SELECT count(*) FROM intentions WHERE actor=?", (self.store.resident_id,)).fetchone()[0]
+        following = state.get("intentions_offset", 0) + mimir.INTENTION_PAGE
+        state["intentions_offset"] = following if following < count else 0
+        finish(state, "reflecting", "Looking over personal intentions", 4)
+        return "Reviewed another group of saved intentions.", None
+
     def act_awaken(self, db, state, target, title, body, folder, data):
         state["identity"] = {"id": self.store.resident_id, "name": title, "description": body,
                              **{key: [] for key in ("interest", "preference", "goal", "project", "relationship")}}
@@ -422,19 +511,24 @@ class Actions:
 
     def act_browse(self, db, state, target, title, body, folder, data):
         state["catalog_offset"] = 0
-        finish(state, "reading", "Browsing the archive catalog", 3, results=self.archive.browse()[:CATALOG_PAGE])
+        results = self.archive.browse()[:CATALOG_PAGE]
+        finish(state, "reading", "Browsing the archive catalog", 3, results=results)
+        record_catalog(state, "page:0", results)
         return "Browsed the archive catalog.", None
 
     def act_catalog_next(self, db, state, target, title, body, folder, data):
         offset = state.get("catalog_offset", 0) + CATALOG_PAGE
         state["catalog_offset"] = offset
-        finish(state, "reading", "Browsing the next catalog page", 3, results=self.archive.browse()[offset:offset+CATALOG_PAGE])
+        results = self.archive.browse()[offset:offset + CATALOG_PAGE]
+        finish(state, "reading", "Browsing the next catalog page", 3, results=results)
+        record_catalog(state, f"page:{offset}", results)
         return "Browsed the next catalog page.", None
 
     def act_search(self, db, state, target, title, body, folder, data):
         query = text(data, "body", 160)
         hits = self.archive.search(query)
         finish(state, "researching", f"Searching the archive for {query}", 3, results=hits)
+        record_catalog(state, f"search:{query.casefold()}", hits)
         return f"Searched for {query!r}. Found {len(hits)} matching works.", None
 
     def read_page(self, db, state, target, page):
@@ -453,6 +547,15 @@ class Actions:
                             (self.store.resident_id, target)).fetchone()
         return self.read_page(db, state, target, stored[0] if stored else 0)
 
+    def act_read_unread(self, db, state, target, title, body, folder, data):
+        work = self.archive.read(target)
+        if not work:
+            raise Rejected("The reading is unavailable.")
+        _, page = mimir.local_progress(db, self.store.resident_id, target, len(pages(work)))
+        if page is None:
+            raise Rejected("Every page of this work already has a reading record.")
+        return self.read_page(db, state, target, page)
+
     def act_next_page(self, db, state, target, title, body, folder, data):
         return self.read_page(db, state, target, state["activity"]["page"] + 1)
 
@@ -470,7 +573,7 @@ class Actions:
         return "Bookmarked the current reading page.", None
 
     def act_reading_note(self, db, state, target, title, body, folder, data):
-        finish(state, "writing", f"Writing {title}", 4)
+        finish(state, "writing", f"Writing {title}", writing_time(body))
         return f"Wrote the reading note {title!r}.", ("interpretation", body)
 
     def act_inspect(self, db, state, target, title, body, folder, data):
@@ -486,9 +589,17 @@ class Actions:
         finish(state, "exploring", f"Looking at a {selection['asset']}", 4, resource=target)
         return detail, ("experience", detail)
 
+    def act_observe_wildlife(self, db, state, target, title, body, folder, data):
+        animal = next((item for item in visible_wildlife(state, self.wildlife()) if item["id"] == target), None)
+        if not animal:
+            raise Rejected("That animal is no longer visible.")
+        finish(state, "exploring", f"Watching a {animal['species']}", 6)
+        summary = f"Observed a {animal['species']} ({animal['state']})."
+        return summary, ("experience", summary)
+
     def act_write(self, db, state, target, title, body, folder, data):
         location = "the local computer" if state["place"] == "home" else "the archive table"
-        finish(state, "writing", f"Writing {title} at {location}", 5)
+        finish(state, "writing", f"Writing {title} at {location}", writing_time(body))
         return f"Created the document {title!r} at {location}.", ("experience", f"I created the document {title}.")
 
     def act_craft(self, db, state, target, title, body, folder, data):
@@ -496,7 +607,7 @@ class Actions:
         return f"Created the object {title!r} at the workbench.", ("experience", f"I created the object {title}.")
 
     def act_reflect(self, db, state, target, title, body, folder, data):
-        finish(state, "writing", "Writing in the personal journal", 5)
+        finish(state, "writing", "Writing in the personal journal", writing_time(body))
         return f"Added the journal entry {title!r}.", ("interpretation", body)
 
     def act_remember(self, db, state, target, title, body, folder, data):
@@ -534,11 +645,11 @@ class Actions:
         return "Replied to Rigr.", memory
 
     def act_draft(self, db, state, target, title, body, folder, data):
-        finish(state, "writing", f"Drafting {title}", 5)
+        finish(state, "writing", f"Drafting {title}", writing_time(body))
         return f"Started a private draft titled {title!r}.", ("experience", f"I started a draft titled {title}.")
 
     def act_revise(self, db, state, target, title, body, folder, data):
-        finish(state, "writing", f"Revising {title}", 5)
+        finish(state, "writing", f"Revising {title}", writing_time(body))
         return f"Revised {title!r}.", ("experience", f"I revised {title}.")
 
     def act_finish_draft(self, db, state, target, title, body, folder, data):

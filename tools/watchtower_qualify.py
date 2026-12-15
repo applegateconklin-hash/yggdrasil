@@ -83,6 +83,8 @@ def verify(browser, local, remote, sim, output):
     host_page.goto(local.origin)
     expect(host_page.locator("#connection")).to_have_text("Local world online")
     host_page.get_by_role("button", name="Administrator", exact=True).click()
+    host_page.get_by_role("button", name="Record decision diagnostics", exact=True).click()
+    expect(host_page.get_by_role("button", name="Turn off decision diagnostics", exact=True)).to_be_visible()
     finish_step(host_page, local.origin, "awaken")
     expect(host_page.get_by_role("heading", name="WATCHTOWER devices")).to_be_visible()
     for grant in ("Read the Personal Archive", "Enter as a visitor", "Read and send letters", "Give Foundry materials"):
@@ -113,6 +115,10 @@ def verify(browser, local, remote, sim, output):
         assert result.suggested_filename == "yggdrasil-actions.csv"
     actions = desktop_log.value.path().read_bytes()
     assert actions == mobile_log.value.path().read_bytes() and b",inhabitant,awaken," in actions
+    with phone.expect_download() as decision_log:
+        phone.get_by_role("button", name="Export decision diagnostics (JSONL)").tap()
+    entries = [json.loads(line) for line in decision_log.value.path().read_text().splitlines()]
+    assert any(entry.get("outcome") == "committed" for entry in entries)
     host_page.get_by_role("button", name="Controls", exact=True).click()
 
     phone.get_by_role("button", name="Visitor", exact=True).tap()
@@ -216,6 +222,7 @@ def verify(browser, local, remote, sim, output):
     assert not errors, errors
     return {"isolated_https": True, "approval_required": True, "private_cookie_session": True, "remote_admin_denied": True,
             "desktop_and_mobile_action_downloads_match": True,
+            "owner_mobile_diagnostic_download": True,
             "touch_movement": True, "mobile_multiline_send": True, "landscape_draft_preserved_and_sent": True,
             "noted_farewell": True, "mailbox": True, "foreground_notice_deduplicated_and_read": True,
             "desktop_and_mobile_foundry_delivery": True, "shared_stock": True,

@@ -22,6 +22,7 @@ from urllib.parse import parse_qs, urlsplit
 from .access import LocalSessions, MODES
 from .archive import browse as browse_personal_archive, detail as archive_detail
 from .actions import Rejected
+from .diagnostics import LIMIT as DIAGNOSTIC_LIMIT
 from .inference import Ollama
 from .knowledge import LocalArchive
 from .internet_archive import Settings as ResearchSettings
@@ -254,6 +255,33 @@ class LocalHandler(BaseHTTPRequestHandler):
                 self.start_response(200, "text/csv; charset=utf-8", length, filename="yggdrasil-actions.csv")
             shutil.copyfileobj(download, self.wfile)
 
+    def send_decision_diagnostics(self, sim, session, before, download):
+        rows = sim.diagnostics.records(before, DIAGNOSTIC_LIMIT if download else 50)
+        queued = {row["event_id"]: row for row in rows if row.get("outcome") == "queued" and row.get("event_id")}
+        if queued:
+            with self.server.flow, sim.store.lock:
+                if self.server.sim is sim:
+                    receipts = sim.store.db.execute(
+                        "SELECT e.id,e.kind,d.event_id,d.id FROM events e JOIN decisions d "
+                        "ON d.event_id=json_extract(e.details,'$.request_event') "
+                        "WHERE e.id>=? AND e.kind IN ('archive_result','archive_unavailable') ORDER BY e.id",
+                        (min(queued),)).fetchall()
+                    for event, kind, request, decision in receipts:
+                        if request in queued and queued[request]["decision"] == decision:
+                            queued[request]["archive_receipt"] = {"event_id": event, "kind": kind}
+        if download:
+            content = "".join(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n" for row in rows).encode()
+        with self.server.flow:
+            if self.server.sim is not sim or self.session() != session or not self.can_view_archive(session[0]):
+                self.response(403, {"error": "The viewing session changed. Open Events and try again."})
+                return
+            if not download:
+                self.response(200, {"records": rows, "enabled": sim.diagnostics.enabled, "dropped": sim.diagnostics.dropped})
+                return
+            self.start_response(200, "application/x-ndjson; charset=utf-8", len(content),
+                                filename="yggdrasil-decision-diagnostics.jsonl")
+        self.wfile.write(content)
+
     def handle_get(self, path, query):
         sim = self.server.sim
         if path in ASSETS:
@@ -336,6 +364,14 @@ class LocalHandler(BaseHTTPRequestHandler):
                 self.response(403, {"error": "Export requires an owner observation session."})
                 return
             return lambda: self.send_action_log(sim, session)
+        elif path in {"/api/decision-diagnostics", "/api/decision-diagnostics/export"}:
+            if not self.can_view_archive(mode):
+                raise RequestDenied(403, "Decision diagnostics require an owner observation session.")
+            before = query.get("before", [""])[0]
+            if before and (not before.isascii() or not before.isdecimal() or len(before) > 18 or int(before) < 1):
+                raise Rejected("Invalid diagnostics cursor.")
+            return lambda: self.send_decision_diagnostics(sim, session, int(before) if before else None,
+                                                          path.endswith("/export"))
         elif path.startswith("/api/archive/"):
             if not self.can_view_archive(mode):
                 self.response(403, {"error": "Personal Archive access requires an owner observation session."})

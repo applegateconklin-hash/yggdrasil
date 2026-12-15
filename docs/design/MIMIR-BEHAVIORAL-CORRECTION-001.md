@@ -1,0 +1,25 @@
+# MIMIR Behavioral Correction 001
+
+## Root cause and evidence
+
+Reproduce the historical window with `python -m tools.mimir_baseline <verified-private-snapshot> --through-event <verified-cutoff>`. The report counts action rows by origin and type and distinguishes local catalog browsing, Archive requests, retrieved passages, and authored journals. For historical local reads without page receipts, the preserved read memory identifies repeated excerpts. A repeated title and a near-duplicate body are separate measurements. The private owner report is kept outside Git.
+
+- [Memory selection](../../yggdrasil/memory.py) previously pinned four recent records without inspecting their source. [The journal action](../../yggdrasil/actions.py) stored every body as an interpretation memory. Consecutive journals could therefore occupy all four reserved slots even when the content was unrelated to the current place. The old topic also included the last activity and previous conversation, even without a pending visitor turn.
+- [Local reading and offers](../../yggdrasil/actions.py) previously reopened the saved page on every Read. Turning a page was available while the reading activity was current. Returning after another activity made the old page the immediate option again. Durable local passage receipts now separate returning from finding another passage. Older local page coverage remains unknown.
+- [Scene perception](../../yggdrasil/perception.py) already filtered some indoor and outdoor observations. The [decision projection](../../yggdrasil/simulation.py) always displayed outdoor conditions, and an animal could be listed without a corresponding observation action. Perception now records where the sky information came from and compares consecutive views in the same place. Wildlife actions recheck visibility at execution time.
+- [Internet Archive selection](../../yggdrasil/research.py) already had separate discovery, eligibility, retrieval and reading operations. It now shows cached reading status and related result receipts and offers the next unrecorded cached passage. Outbound requests continue to accept only the installed public search keys and existing rights and network checks.
+- Reflection, reading and general writing used similar fixed activity durations, with the decision interval often dominating. Comparable authored writing now uses a shared word-count duration, from five to 45 simulated seconds at four words per second. Compare repetition per action as well as per elapsed hour so pacing alone cannot establish an improvement.
+
+These mechanisms are demonstrated at source level. Original prompts and model preferences were not recorded. Matched model trials are required to establish the size and direction of any behavioral effect.
+
+## Owner controls
+
+- Keep selecting **Observer → Events** in either desktop Chrome or WATCHTOWER. The existing inhabitant-action CSV retains its columns. **Decision diagnostics** shows recent decisions. The JSONL export connects to action records by decision ID and event ID.
+- On Windows, **Administrator → Controls → Record decision diagnostics** enables recording for the selected world. The sidecar is local and defaults to off. It retains at most 2,000 recent records for seven days. It contains structured counts, event links, timing, and result codes. A bounded queue can drop telemetry when storage is unavailable. Recording is independent of the model inputs and action history.
+- The Identity view shows resident-authored intentions in the current group. Model-selected actions can save, review, change status, or link them to a known artifact or reading. An authored completion status and an observed linked result are reported separately.
+
+## Qualification and release
+
+1. Run `python -m unittest discover -s tests`, the headless WATCHTOWER qualification, and a disposable Internet Archive workflow. Keep directed Archive tests separate from spontaneous model behavior.
+2. Use `python -m tools.mimir_qualify --fixtures-only --output <new-private-directory>` to rehearse the three matched fixtures without a model. The overnight full run uses the same command without `--fixtures-only`. V1 baseline and candidate run in counterbalanced order for 45 minutes per arm against one isolated CPU-only Qwen endpoint. The report tracks production readiness and stops on a resource-boundary failure. `--smoke` runs one short pair for operational checks. Read the arm-level counts and opportunity evidence together. A short or underpowered run cannot establish behavioral qualification.
+3. Use [the preservation procedure](../program/V1-FOUNDATIONS/PRESERVATION.md) for the candidate's schema 12 rollout. Migration adds intention and local passage tables and an Archive history index. Rehearse from a verified private snapshot and compare all pre-existing application tables. Capture a fresh private backup in any separately authorized activation window, stage the selected world and its catalog, and retain its previous runtime, device grant and world files. Validate the paused candidate before resume. Preserve both lineages if rollback would hide newer records.
