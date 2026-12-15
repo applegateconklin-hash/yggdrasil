@@ -98,13 +98,14 @@ class LocalServer(ThreadingHTTPServer):
     request_queue_size = 12
     allow_reuse_address = os.name != "nt"
 
-    def __init__(self, port, simulation, ollama_port=DEFAULT_OLLAMA_PORT):
+    def __init__(self, port, simulation, ollama_port=DEFAULT_OLLAMA_PORT, *, serve_web=True):
         self.sim = simulation
         self.closing = False
         self.sessions = LocalSessions()
         self.flow = threading.RLock()
         self.manager = None
         self.ollama_port = ollama_port
+        self.serve_web = serve_web
         self.watchtower = None
         super().__init__(("127.0.0.1", port), LocalHandler)
         self.origin = f"http://127.0.0.1:{self.server_port}"
@@ -285,6 +286,9 @@ class LocalHandler(BaseHTTPRequestHandler):
     def handle_get(self, path, query):
         sim = self.server.sim
         if path in ASSETS:
+            if not self.server.serve_web:
+                self.response(404, {"error": "This instance serves the JSON API only."})
+                return
             file, mime = ASSETS[path]
             asset = PROJECT / "web" / file if file else None
             if asset is not None and not asset.is_file():
@@ -596,8 +600,9 @@ class WatchtowerHandler(LocalHandler):
 
 
 class WatchtowerServer(LocalServer):
-    def __init__(self, port, simulation, access, *, flow=None):
+    def __init__(self, port, simulation, access, *, flow=None, serve_web=True):
         self.sim = simulation
+        self.serve_web = serve_web
         self.closing = False
         self.watchtower = access
         self.flow = flow or threading.RLock()
@@ -622,6 +627,8 @@ def main():
     parser.add_argument("--sky-config", type=Path, help="Private optional Shared Sky reference settings.")
     parser.add_argument("--watchtower-origin", help="Enable the restricted listener for this preapproved HTTPS origin.")
     parser.add_argument("--watchtower-port", type=int, default=8777, help="Private proxy target on 127.0.0.1.")
+    parser.add_argument("--api-only", action="store_true",
+                        help="Run the simulation and JSON API without the browser assets.")
     parser.add_argument("--open", action=argparse.BooleanOptionalAction, default=False,
                         help="Open the world in the default browser.")
     args = parser.parse_args()
@@ -635,7 +642,10 @@ def main():
             parser.error("Choose between 1 and 64 CPU inference threads.")
         if args.world_id is not None and not valid_world_id(args.world_id):
             parser.error("World identity must be 32 lowercase hexadecimal characters.")
-        if not all((PROJECT / "web" / file).is_file() for file, _ in ASSETS.values()):
+        if args.api_only and args.open:
+            parser.error("--open requires browser assets and cannot be used with --api-only.")
+        serve_web = not args.api_only
+        if serve_web and not all((PROJECT / "web" / file).is_file() for file, _ in ASSETS.values()):
             raise RuntimeError("Browser assets are missing. Repair the YGGDRASIL project files.")
         if args.watchtower_origin:
             safe_origin(args.watchtower_origin)
@@ -646,7 +656,7 @@ def main():
         research_file = args.archive_config or PROJECT / "data" / "internet-archive.json"
         research_settings = ResearchSettings.from_file(research_file) if args.archive_config or research_file.is_file() else None
         with ExitStack() as runtime:
-            server = runtime.enter_context(LocalServer(args.port, None, args.ollama_port))
+            server = runtime.enter_context(LocalServer(args.port, None, args.ollama_port, serve_web=serve_web))
             lock_dir = endpoint_lease_dir(PROJECT)
             account_dir = Path(os.environ["LOCALAPPDATA"]) / "YGGDRASIL" / "leases" if (
                 os.name == "nt" and os.environ.get("LOCALAPPDATA")
@@ -689,7 +699,8 @@ def main():
             access = prepare_world(manager.selection())
             attach_world(sim, access)
             if access:
-                proxy = runtime.enter_context(WatchtowerServer(args.watchtower_port, sim, access, flow=server.flow))
+                proxy = runtime.enter_context(WatchtowerServer(
+                    args.watchtower_port, sim, access, flow=server.flow, serve_web=serve_web))
                 worker = threading.Thread(target=proxy.serve_forever, name="yggdrasil-watchtower", daemon=True)
                 worker.start()
                 runtime.callback(worker.join, 3)

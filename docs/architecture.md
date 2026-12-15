@@ -4,6 +4,12 @@
 
 The standard-library Python backend runs a decision worker independently of the HTTP server. The browser uses same-origin JSON snapshots at approximately 900 ms intervals as its live synchronization transport. It interpolates resident movement along the accepted route and issues validated visitor direction requests. Polling keeps the initial Windows launch dependency-free. A later renderer can use the same world geometry, object IDs, authoritative state and validated command interface.
 
+The desktop and WATCHTOWER interfaces use the runtime's JSON API. Closing an interface leaves the
+decision and environment workers running. For an installation that omits the UI bundle entirely,
+start `python -m yggdrasil --api-only --data <world.sqlite3> --require-existing`. This mode serves
+authenticated JSON and keeps the existing loopback and private-access rules. The browser launcher
+and Android WebView use the standard UI-serving mode.
+
 | Responsibility | Implementation |
 | --- | --- |
 | World geometry and entities | `world.py` defines places, routes, walkable geometry and stable object IDs |
