@@ -1,0 +1,9 @@
+# M06 WATCHTOWER development qualification
+
+The tested clean runtime was `156cf7b9f65cefeab13d585019f805a24c06ad45`. All 51 automated tests passed on Windows. The source and test fixtures use the development world only. Upgrade rehearsals from five supported schemas preserved the six original tables and stable identity on private copies verified against the existing baseline.
+
+- [Windows Chrome workflow](windows-chrome.json) verified desktop transcript resize, scroll position, draft preservation across expansion, Enter, Shift+Enter and IME, mailbox sending, one-click farewell and return to observation. The resident and wildlife remained active after the window closed. [Expanded conversation](conversation-expanded.png).
+- [Isolated HTTPS workflow](isolated-https.json) verified approval before pairing, dedicated listener, cookie session and revocation, remote admin denial, touch controls, mobile multiline sending, a noted farewell, mailbox, app manifest and service worker. [Emulated mobile conversation](mobile-conversation.png) and [mailbox](mobile-mailbox.png). The local test certificate was disposable. Chrome ran on Windows with Android-style touch and viewport emulation.
+- Deterministic tests exercised duplicate sends, configurable grace and typing expiry, new replies, in-flight stale turns, neutral disconnect, simultaneous farewell retries, durable history after reload, separate mail, read receipts, revoked attachments, quiet hours and notification deduplication.
+
+Physical Android use, an approved private network, actual Windows foreground acceptance and representative real-model farewells remain unverified. The release must rerun these gates. No pairing secrets, device stores or private owner messages are published here. The public screenshots and transcript history come from synthetic fixtures.
