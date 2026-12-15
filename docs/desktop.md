@@ -29,4 +29,4 @@ Accepted keys are `port`, `ollama_port`, `world` and `start_ollama`. Standard-po
 | Chrome unavailable | Locate or install Google Chrome, or use the Genesis CMD launcher with your default browser. |
 | Existing simulation | The app window reopens on the verified backend. The launcher log records the reused process ID. |
 
-The default logs are `data\desktop\launcher.log`, `data\desktop\backend.log`, `data\desktop\ollama.log` if the launcher started Ollama, and `data\desktop\chrome.log`. Administrator events continue to be stored in the world database.
+The default logs are `data\desktop\launcher.log`, `data\desktop\backend.log`, `data\desktop\ollama.log` if the launcher started Ollama, and `data\desktop\chrome.log`. Administrator events continue to be stored in the world database. Stopping the simulation leaves Ollama available for the next launch. An open Chrome window shows the stopped state until it closes or reloads.

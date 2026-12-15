@@ -1,0 +1,11 @@
+{
+  "visible_world": true,
+  "visitor_navigation": true,
+  "contextual_interaction_ui": true,
+  "catalog_reading_and_shared_document": true,
+  "browser_closed_backend_continued": true,
+  "small_screen_no_horizontal_overflow": true,
+  "page_errors": [],
+  "source_commit": "e3aa2e4cda23fe849a4c2daaaa75157aca9d83c8",
+  "working_tree_dirty_at_start": false
+}

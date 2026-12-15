@@ -1,0 +1,41 @@
+{
+  "integrity": "ok",
+  "last_events": [
+    [
+      32,
+      "stop",
+      "system"
+    ],
+    [
+      31,
+      "shutdown",
+      "admin"
+    ],
+    [
+      30,
+      "reflect",
+      "inhabitant"
+    ],
+    [
+      29,
+      "read",
+      "inhabitant"
+    ]
+  ],
+  "identity": {
+    "id": "inhabitant-1",
+    "name": "Vesper",
+    "description_event": 2
+  },
+  "place": "library",
+  "world_tick": 357.485,
+  "configuration": {
+    "model": "qwen3.8:27b",
+    "interval": 11,
+    "timeout": 120,
+    "retries": 1,
+    "context": 4096,
+    "tokens": 640,
+    "paused": false
+  }
+}

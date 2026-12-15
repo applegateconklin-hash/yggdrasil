@@ -43,7 +43,7 @@ python -m venv .venv
 .venv\Scripts\python.exe -m tools.live_qualify --browser --output evidence/runs/new-live
 ```
 
-Run the smoke and live qualification sequentially. Both run on isolated SQLite worlds and use the existing Ollama endpoint. The deterministic browser check uses a mock provider. The live check reports which actions the model chose in its bounded scenarios. Output directories must be new. [Genesis qualification](evidence/README.md) records the observed results.
+Run the smoke and live qualification sequentially. Both run on isolated SQLite worlds and use the existing Ollama endpoint. The deterministic browser check uses a mock provider. The live check reports which actions the model chose in its bounded scenarios. Output directories must be new. [Genesis qualification](evidence/README.md) and [Windows desktop qualification](evidence/desktop/README.md) record the observed results.
 
 ## Next development
 

@@ -25,6 +25,7 @@ The main runtime uses Ollama’s structured chat and local model inventory. [Oll
 
 | Endpoint | Purpose |
 | --- | --- |
+| GET /api/ready | Loopback desktop-launch readiness, protocol, backend PID, world key and actual model |
 | GET /api/world | Static geometry, locations, objects and reading catalog |
 | GET /api/state | Live clock, actors, current activity, configuration and recent records |
 | GET /api/events?before=ID | Page of events with their origin and structured details |

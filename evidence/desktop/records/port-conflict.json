@@ -1,0 +1,12 @@
+{
+  "case": "port-conflict",
+  "working_directory": "%SYSTEMROOT%",
+  "launcher_pid": 2812,
+  "settings": {
+    "port": 62762,
+    "world": "D:\\YGGDRASIL\\evidence\\runs\\desktop-qualification\\port-conflict\\test-world.sqlite3",
+    "start_ollama": false
+  },
+  "launcher_exit_code": 1,
+  "world_created": false
+}

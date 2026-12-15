@@ -1,0 +1,17 @@
+{
+  "first_window_handle": 468896,
+  "closed_window_count": 0,
+  "reopened_window_handle": 600098,
+  "restarted_window_handle": 337948,
+  "window_size_before": {
+    "width": 1889,
+    "height": 2083
+  },
+  "window_size_after": {
+    "width": 1878,
+    "height": 2083
+  },
+  "native_maximize_restore_minimize_exercised": true,
+  "explorer_used_the_redirected_desktop_and_double_click": true,
+  "native_error_observed": "The initial false port conflict displayed a Windows startup dialog before the timeout fix."
+}

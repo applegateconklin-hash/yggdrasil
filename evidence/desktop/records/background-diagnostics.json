@@ -1,0 +1,16 @@
+{
+  "standalone_ollama_pid": 16324,
+  "port": 55394,
+  "version": "0.40.22",
+  "ready": true,
+  "configured_qwen_available": true,
+  "missing_model_diagnostic": [
+    "Configured model unavailable",
+    "The configured model 'missing-local:desktop-test' is unavailable as a local model. Open Administrator to choose an installed model. Models must be installed separately."
+  ],
+  "cloud_disabled_marker": true,
+  "unavailable_ollama_diagnostic": "Start Ollama on port 51663, then reopen YGGDRASIL.",
+  "existing_ollama_stayed_online": true,
+  "database_diagnostic": "YGGDRASIL could not start. file is not a database",
+  "invalid_database_preserved": true
+}

@@ -1,0 +1,1625 @@
+{
+  "stages": {
+    "first-launch": {
+      "ready": {
+        "application": "YGGDRASIL",
+        "desktop_protocol": 1,
+        "ready": true,
+        "stopping": false,
+        "pid": 57188,
+        "ollama_port": 11434,
+        "world": "2b3f61e64b13b91e4c4db7e58ad4d8c4c2dc7190808a7195b443a9a6ff3171f4",
+        "model": "qwen3.8:27b"
+      },
+      "identity": {
+        "description_event": 2,
+        "name": "Vesper",
+        "id": "inhabitant-1"
+      },
+      "captured_at": "2026-12-14T19:22:18.2025816-08:00",
+      "inhabitant_events": [
+        {
+          "id": 6,
+          "kind": "read",
+          "summary": "Opened A Question That Changes to read.",
+          "details": {
+            "choice": "read:book-questions",
+            "decision": "40a93777dd2341b09e8417e0bb0e56fd",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1191167600,
+              "eval_count": 10,
+              "eval_duration": 210829000,
+              "prompt_eval_count": 1295
+            }
+          }
+        },
+        {
+          "id": 5,
+          "kind": "browse",
+          "summary": "Browsed the archive catalog.",
+          "details": {
+            "choice": "browse",
+            "decision": "5705017dcb944a31922108eb696af807",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1254165800,
+              "eval_count": 6,
+              "eval_duration": 246728000,
+              "prompt_eval_count": 1139
+            }
+          }
+        },
+        {
+          "id": 3,
+          "kind": "move",
+          "summary": "Set out from The Hearth for The Archive.",
+          "details": {
+            "choice": "move:library",
+            "decision": "29889580ca494558b0d2f3568c2322b7",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1065860500,
+              "eval_count": 8,
+              "eval_duration": 224189000,
+              "prompt_eval_count": 1112
+            }
+          }
+        },
+        {
+          "id": 2,
+          "kind": "awaken",
+          "summary": "Vesper chose a name and described themself.",
+          "details": {
+            "choice": "awaken",
+            "decision": "6a561eb4288c48e494341dcb03e2054b",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 10433204100,
+              "eval_count": 113,
+              "eval_duration": 2821859000,
+              "prompt_eval_count": 467
+            }
+          }
+        }
+      ],
+      "process_records": [
+        {
+          "process_id": 57188,
+          "parent_process_id": 29420,
+          "name": "python.exe",
+          "command": "%USERPROFILE%\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -m yggdrasil --port 8765 --ollama-port 11434 --data D:\\YGGDRASIL\\data\\world.sqlite3",
+          "created_at": "2026-12-15T03:21:23.5384550Z"
+        },
+        {
+          "process_id": 48976,
+          "parent_process_id": 29420,
+          "name": "chrome.exe",
+          "command": "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --user-data-dir=D:\\YGGDRASIL\\data\\desktop\\chrome-profile --no-first-run --no-default-browser-check --disable-background-mode --disable-background-networking --app=http://127.0.0.1:8765/",
+          "created_at": "2026-12-15T03:21:24.0927070Z"
+        }
+      ],
+      "tick": 54.203,
+      "place": "library",
+      "stage": "first-launch"
+    },
+    "chrome-closed": {
+      "inhabitant_events": [
+        {
+          "id": 16,
+          "kind": "idle",
+          "summary": "Chose to wait for a while.",
+          "details": {
+            "choice": "idle",
+            "decision": "e8e07a2282074e41936928090e3ee78c",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1424766300,
+              "eval_count": 6,
+              "eval_duration": 198763000,
+              "prompt_eval_count": 1645
+            }
+          }
+        },
+        {
+          "id": 15,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'The Shape of the Day'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "82ca8220c82849e68b99fd9208380dbf",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 2628876400,
+              "eval_count": 92,
+              "eval_duration": 1361536000,
+              "prompt_eval_count": 1747
+            }
+          }
+        },
+        {
+          "id": 14,
+          "kind": "read",
+          "summary": "Opened A Question That Changes to read.",
+          "details": {
+            "choice": "read:book-questions",
+            "decision": "dff78e5be3424ee3a269be1aa9fa276c",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1473473100,
+              "eval_count": 10,
+              "eval_duration": 302641000,
+              "prompt_eval_count": 1627
+            }
+          }
+        },
+        {
+          "id": 13,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'The Shape of the Day'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "0b1e34c0c48547f4adb3cc30c241ee33",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 3379430900,
+              "eval_count": 93,
+              "eval_duration": 2207164000,
+              "prompt_eval_count": 1613
+            }
+          }
+        },
+        {
+          "id": 12,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'A Question for My Own Hands'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "108f864b38c447e2b7a3201ef9650eaf",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 4696139000,
+              "eval_count": 148,
+              "eval_duration": 3524805000,
+              "prompt_eval_count": 1600
+            }
+          }
+        },
+        {
+          "id": 11,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'On the Shape of Small Gestures'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "11bd0d9b7cf44712a86b7b3b7fcdaf80",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 3561957700,
+              "eval_count": 95,
+              "eval_duration": 2449731000,
+              "prompt_eval_count": 1503
+            }
+          }
+        },
+        {
+          "id": 10,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'On Lighting Lamps That Are Not Needed'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "01461fe9f9284cda8b42c15450380440",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 4712297400,
+              "eval_count": 129,
+              "eval_duration": 3559631000,
+              "prompt_eval_count": 1515
+            }
+          }
+        },
+        {
+          "id": 9,
+          "kind": "read",
+          "summary": "Opened The Lamplighter's Visitor to read.",
+          "details": {
+            "choice": "read:book-moth",
+            "decision": "8f1c36d00f2d4dcb947ef2d69d033579",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1273695000,
+              "eval_count": 10,
+              "eval_duration": 182332000,
+              "prompt_eval_count": 1443
+            }
+          }
+        },
+        {
+          "id": 8,
+          "kind": "browse",
+          "summary": "Browsed the archive catalog.",
+          "details": {
+            "choice": "browse",
+            "decision": "dad77b9de0c3482ea62daf9e8b5b17fc",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1287828900,
+              "eval_count": 6,
+              "eval_duration": 242885000,
+              "prompt_eval_count": 1302
+            }
+          }
+        },
+        {
+          "id": 7,
+          "kind": "remember",
+          "summary": "Recorded a personal interpretation.",
+          "details": {
+            "choice": "remember",
+            "decision": "8556853e5cc54b489d2d7957db163cb7",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 2420104300,
+              "eval_count": 56,
+              "eval_duration": 1401115000,
+              "prompt_eval_count": 1357
+            },
+            "evidence": 6
+          }
+        },
+        {
+          "id": 6,
+          "kind": "read",
+          "summary": "Opened A Question That Changes to read.",
+          "details": {
+            "choice": "read:book-questions",
+            "decision": "40a93777dd2341b09e8417e0bb0e56fd",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1191167600,
+              "eval_count": 10,
+              "eval_duration": 210829000,
+              "prompt_eval_count": 1295
+            }
+          }
+        },
+        {
+          "id": 5,
+          "kind": "browse",
+          "summary": "Browsed the archive catalog.",
+          "details": {
+            "choice": "browse",
+            "decision": "5705017dcb944a31922108eb696af807",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1254165800,
+              "eval_count": 6,
+              "eval_duration": 246728000,
+              "prompt_eval_count": 1139
+            }
+          }
+        },
+        {
+          "id": 3,
+          "kind": "move",
+          "summary": "Set out from The Hearth for The Archive.",
+          "details": {
+            "choice": "move:library",
+            "decision": "29889580ca494558b0d2f3568c2322b7",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1065860500,
+              "eval_count": 8,
+              "eval_duration": 224189000,
+              "prompt_eval_count": 1112
+            }
+          }
+        },
+        {
+          "id": 2,
+          "kind": "awaken",
+          "summary": "Vesper chose a name and described themself.",
+          "details": {
+            "choice": "awaken",
+            "decision": "6a561eb4288c48e494341dcb03e2054b",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 10433204100,
+              "eval_count": 113,
+              "eval_duration": 2821859000,
+              "prompt_eval_count": 467
+            }
+          }
+        }
+      ],
+      "process_records": [
+        {
+          "created_at": "2026-12-15T03:21:23.5384550Z",
+          "name": "python.exe",
+          "parent_process_id": 29420,
+          "process_id": 57188,
+          "command": "%USERPROFILE%\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -m yggdrasil --port 8765 --ollama-port 11434 --data D:\\YGGDRASIL\\data\\world.sqlite3"
+        }
+      ],
+      "tick": 195.657,
+      "identity": {
+        "description_event": 2,
+        "name": "Vesper",
+        "id": "inhabitant-1"
+      },
+      "stage": "chrome-closed",
+      "ready": {
+        "application": "YGGDRASIL",
+        "desktop_protocol": 1,
+        "ready": true,
+        "stopping": false,
+        "pid": 57188,
+        "ollama_port": 11434,
+        "world": "2b3f61e64b13b91e4c4db7e58ad4d8c4c2dc7190808a7195b443a9a6ff3171f4",
+        "model": "qwen3.8:27b"
+      },
+      "captured_at": "2026-12-14T19:24:39.5734962-08:00",
+      "place": "library"
+    },
+    "reconnected": {
+      "place": "library",
+      "tick": 262.328,
+      "ready": {
+        "application": "YGGDRASIL",
+        "desktop_protocol": 1,
+        "ready": true,
+        "stopping": false,
+        "pid": 57188,
+        "ollama_port": 11434,
+        "world": "2b3f61e64b13b91e4c4db7e58ad4d8c4c2dc7190808a7195b443a9a6ff3171f4",
+        "model": "qwen3.8:27b"
+      },
+      "process_records": [
+        {
+          "command": "%USERPROFILE%\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -m yggdrasil --port 8765 --ollama-port 11434 --data D:\\YGGDRASIL\\data\\world.sqlite3",
+          "created_at": "2026-12-15T03:21:23.5384550Z",
+          "process_id": 57188,
+          "name": "python.exe",
+          "parent_process_id": 29420
+        },
+        {
+          "command": "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --user-data-dir=D:\\YGGDRASIL\\data\\desktop\\chrome-profile --no-first-run --no-default-browser-check --disable-background-mode --disable-background-networking --app=http://127.0.0.1:8765/",
+          "created_at": "2026-12-15T03:25:23.4085640Z",
+          "process_id": 17660,
+          "name": "chrome.exe",
+          "parent_process_id": 46192
+        }
+      ],
+      "inhabitant_events": [
+        {
+          "id": 21,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'The Unnecessary Lamp'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "52c99071d39c4e568d0692f1286de0a3",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 2570629900,
+              "eval_count": 102,
+              "eval_duration": 1526202000,
+              "prompt_eval_count": 1466
+            }
+          }
+        },
+        {
+          "id": 20,
+          "kind": "inspect",
+          "summary": "Examined Archive shelves.",
+          "details": {
+            "choice": "inspect:shelves",
+            "decision": "3b895f0317f444ee93a5af9c920a6a8a",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1339523700,
+              "eval_count": 9,
+              "eval_duration": 187780000,
+              "prompt_eval_count": 1544
+            }
+          }
+        },
+        {
+          "id": 19,
+          "kind": "inspect",
+          "summary": "Examined Archive shelves.",
+          "details": {
+            "choice": "inspect:shelves",
+            "decision": "a28d7c02b3b24236980e13b2f1ccb71c",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1402437800,
+              "eval_count": 9,
+              "eval_duration": 181886000,
+              "prompt_eval_count": 1725
+            }
+          }
+        },
+        {
+          "id": 18,
+          "kind": "read",
+          "summary": "Opened The Long Arm to read.",
+          "details": {
+            "choice": "read:book-lever",
+            "decision": "af249feae651432499620baef4035dc3",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1577042800,
+              "eval_count": 10,
+              "eval_duration": 259313000,
+              "prompt_eval_count": 1758
+            }
+          }
+        },
+        {
+          "id": 17,
+          "kind": "read",
+          "summary": "Opened The Lamplighter's Visitor to read.",
+          "details": {
+            "choice": "read:book-moth",
+            "decision": "2ee2a634fb3d41b39c080bf13a30fd49",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1425248100,
+              "eval_count": 10,
+              "eval_duration": 278030000,
+              "prompt_eval_count": 1638
+            }
+          }
+        },
+        {
+          "id": 16,
+          "kind": "idle",
+          "summary": "Chose to wait for a while.",
+          "details": {
+            "choice": "idle",
+            "decision": "e8e07a2282074e41936928090e3ee78c",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1424766300,
+              "eval_count": 6,
+              "eval_duration": 198763000,
+              "prompt_eval_count": 1645
+            }
+          }
+        },
+        {
+          "id": 15,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'The Shape of the Day'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "82ca8220c82849e68b99fd9208380dbf",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 2628876400,
+              "eval_count": 92,
+              "eval_duration": 1361536000,
+              "prompt_eval_count": 1747
+            }
+          }
+        },
+        {
+          "id": 14,
+          "kind": "read",
+          "summary": "Opened A Question That Changes to read.",
+          "details": {
+            "choice": "read:book-questions",
+            "decision": "dff78e5be3424ee3a269be1aa9fa276c",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1473473100,
+              "eval_count": 10,
+              "eval_duration": 302641000,
+              "prompt_eval_count": 1627
+            }
+          }
+        },
+        {
+          "id": 13,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'The Shape of the Day'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "0b1e34c0c48547f4adb3cc30c241ee33",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 3379430900,
+              "eval_count": 93,
+              "eval_duration": 2207164000,
+              "prompt_eval_count": 1613
+            }
+          }
+        },
+        {
+          "id": 12,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'A Question for My Own Hands'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "108f864b38c447e2b7a3201ef9650eaf",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 4696139000,
+              "eval_count": 148,
+              "eval_duration": 3524805000,
+              "prompt_eval_count": 1600
+            }
+          }
+        },
+        {
+          "id": 11,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'On the Shape of Small Gestures'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "11bd0d9b7cf44712a86b7b3b7fcdaf80",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 3561957700,
+              "eval_count": 95,
+              "eval_duration": 2449731000,
+              "prompt_eval_count": 1503
+            }
+          }
+        },
+        {
+          "id": 10,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'On Lighting Lamps That Are Not Needed'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "01461fe9f9284cda8b42c15450380440",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 4712297400,
+              "eval_count": 129,
+              "eval_duration": 3559631000,
+              "prompt_eval_count": 1515
+            }
+          }
+        },
+        {
+          "id": 9,
+          "kind": "read",
+          "summary": "Opened The Lamplighter's Visitor to read.",
+          "details": {
+            "choice": "read:book-moth",
+            "decision": "8f1c36d00f2d4dcb947ef2d69d033579",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1273695000,
+              "eval_count": 10,
+              "eval_duration": 182332000,
+              "prompt_eval_count": 1443
+            }
+          }
+        },
+        {
+          "id": 8,
+          "kind": "browse",
+          "summary": "Browsed the archive catalog.",
+          "details": {
+            "choice": "browse",
+            "decision": "dad77b9de0c3482ea62daf9e8b5b17fc",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1287828900,
+              "eval_count": 6,
+              "eval_duration": 242885000,
+              "prompt_eval_count": 1302
+            }
+          }
+        },
+        {
+          "id": 7,
+          "kind": "remember",
+          "summary": "Recorded a personal interpretation.",
+          "details": {
+            "choice": "remember",
+            "decision": "8556853e5cc54b489d2d7957db163cb7",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 2420104300,
+              "eval_count": 56,
+              "eval_duration": 1401115000,
+              "prompt_eval_count": 1357
+            },
+            "evidence": 6
+          }
+        },
+        {
+          "id": 6,
+          "kind": "read",
+          "summary": "Opened A Question That Changes to read.",
+          "details": {
+            "choice": "read:book-questions",
+            "decision": "40a93777dd2341b09e8417e0bb0e56fd",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1191167600,
+              "eval_count": 10,
+              "eval_duration": 210829000,
+              "prompt_eval_count": 1295
+            }
+          }
+        },
+        {
+          "id": 5,
+          "kind": "browse",
+          "summary": "Browsed the archive catalog.",
+          "details": {
+            "choice": "browse",
+            "decision": "5705017dcb944a31922108eb696af807",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1254165800,
+              "eval_count": 6,
+              "eval_duration": 246728000,
+              "prompt_eval_count": 1139
+            }
+          }
+        },
+        {
+          "id": 3,
+          "kind": "move",
+          "summary": "Set out from The Hearth for The Archive.",
+          "details": {
+            "choice": "move:library",
+            "decision": "29889580ca494558b0d2f3568c2322b7",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1065860500,
+              "eval_count": 8,
+              "eval_duration": 224189000,
+              "prompt_eval_count": 1112
+            }
+          }
+        },
+        {
+          "id": 2,
+          "kind": "awaken",
+          "summary": "Vesper chose a name and described themself.",
+          "details": {
+            "choice": "awaken",
+            "decision": "6a561eb4288c48e494341dcb03e2054b",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 10433204100,
+              "eval_count": 113,
+              "eval_duration": 2821859000,
+              "prompt_eval_count": 467
+            }
+          }
+        }
+      ],
+      "captured_at": "2026-12-14T19:25:46.2702421-08:00",
+      "stage": "reconnected",
+      "identity": {
+        "description_event": 2,
+        "id": "inhabitant-1",
+        "name": "Vesper"
+      }
+    },
+    "before-stop": {
+      "captured_at": "2026-12-14T19:26:41.0569448-08:00",
+      "ready": {
+        "application": "YGGDRASIL",
+        "desktop_protocol": 1,
+        "ready": true,
+        "stopping": false,
+        "pid": 57188,
+        "ollama_port": 11434,
+        "world": "2b3f61e64b13b91e4c4db7e58ad4d8c4c2dc7190808a7195b443a9a6ff3171f4",
+        "model": "qwen3.8:27b"
+      },
+      "identity": {
+        "name": "Vesper",
+        "id": "inhabitant-1",
+        "description_event": 2
+      },
+      "place": "library",
+      "inhabitant_events": [
+        {
+          "id": 27,
+          "kind": "read",
+          "summary": "Opened Drawing with Edges to read.",
+          "details": {
+            "choice": "read:book-edges",
+            "decision": "e73614abfb7e44fe8d94cbf28f513324",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1376175400,
+              "eval_count": 10,
+              "eval_duration": 262685000,
+              "prompt_eval_count": 1483
+            }
+          }
+        },
+        {
+          "id": 26,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'Questions as Weather'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "c8f23089c8964b05a4c1258e9e111c51",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 4823304600,
+              "eval_count": 133,
+              "eval_duration": 3720079000,
+              "prompt_eval_count": 1472
+            }
+          }
+        },
+        {
+          "id": 23,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'Naming the Good'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "ee84150c39604d14aea6b2eaae0d5ca9",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 3364349800,
+              "eval_count": 105,
+              "eval_duration": 2275248000,
+              "prompt_eval_count": 1698
+            }
+          }
+        },
+        {
+          "id": 22,
+          "kind": "read",
+          "summary": "Opened A Question That Changes to read.",
+          "details": {
+            "choice": "read:book-questions",
+            "decision": "ad9df148edb840e38a3e5ce117a669b5",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1407583100,
+              "eval_count": 10,
+              "eval_duration": 270052000,
+              "prompt_eval_count": 1476
+            }
+          }
+        },
+        {
+          "id": 21,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'The Unnecessary Lamp'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "52c99071d39c4e568d0692f1286de0a3",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 2570629900,
+              "eval_count": 102,
+              "eval_duration": 1526202000,
+              "prompt_eval_count": 1466
+            }
+          }
+        },
+        {
+          "id": 20,
+          "kind": "inspect",
+          "summary": "Examined Archive shelves.",
+          "details": {
+            "choice": "inspect:shelves",
+            "decision": "3b895f0317f444ee93a5af9c920a6a8a",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1339523700,
+              "eval_count": 9,
+              "eval_duration": 187780000,
+              "prompt_eval_count": 1544
+            }
+          }
+        },
+        {
+          "id": 19,
+          "kind": "inspect",
+          "summary": "Examined Archive shelves.",
+          "details": {
+            "choice": "inspect:shelves",
+            "decision": "a28d7c02b3b24236980e13b2f1ccb71c",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1402437800,
+              "eval_count": 9,
+              "eval_duration": 181886000,
+              "prompt_eval_count": 1725
+            }
+          }
+        },
+        {
+          "id": 18,
+          "kind": "read",
+          "summary": "Opened The Long Arm to read.",
+          "details": {
+            "choice": "read:book-lever",
+            "decision": "af249feae651432499620baef4035dc3",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1577042800,
+              "eval_count": 10,
+              "eval_duration": 259313000,
+              "prompt_eval_count": 1758
+            }
+          }
+        },
+        {
+          "id": 17,
+          "kind": "read",
+          "summary": "Opened The Lamplighter's Visitor to read.",
+          "details": {
+            "choice": "read:book-moth",
+            "decision": "2ee2a634fb3d41b39c080bf13a30fd49",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1425248100,
+              "eval_count": 10,
+              "eval_duration": 278030000,
+              "prompt_eval_count": 1638
+            }
+          }
+        },
+        {
+          "id": 16,
+          "kind": "idle",
+          "summary": "Chose to wait for a while.",
+          "details": {
+            "choice": "idle",
+            "decision": "e8e07a2282074e41936928090e3ee78c",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1424766300,
+              "eval_count": 6,
+              "eval_duration": 198763000,
+              "prompt_eval_count": 1645
+            }
+          }
+        },
+        {
+          "id": 15,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'The Shape of the Day'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "82ca8220c82849e68b99fd9208380dbf",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 2628876400,
+              "eval_count": 92,
+              "eval_duration": 1361536000,
+              "prompt_eval_count": 1747
+            }
+          }
+        },
+        {
+          "id": 14,
+          "kind": "read",
+          "summary": "Opened A Question That Changes to read.",
+          "details": {
+            "choice": "read:book-questions",
+            "decision": "dff78e5be3424ee3a269be1aa9fa276c",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1473473100,
+              "eval_count": 10,
+              "eval_duration": 302641000,
+              "prompt_eval_count": 1627
+            }
+          }
+        },
+        {
+          "id": 13,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'The Shape of the Day'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "0b1e34c0c48547f4adb3cc30c241ee33",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 3379430900,
+              "eval_count": 93,
+              "eval_duration": 2207164000,
+              "prompt_eval_count": 1613
+            }
+          }
+        },
+        {
+          "id": 12,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'A Question for My Own Hands'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "108f864b38c447e2b7a3201ef9650eaf",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 4696139000,
+              "eval_count": 148,
+              "eval_duration": 3524805000,
+              "prompt_eval_count": 1600
+            }
+          }
+        },
+        {
+          "id": 11,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'On the Shape of Small Gestures'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "11bd0d9b7cf44712a86b7b3b7fcdaf80",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 3561957700,
+              "eval_count": 95,
+              "eval_duration": 2449731000,
+              "prompt_eval_count": 1503
+            }
+          }
+        },
+        {
+          "id": 10,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'On Lighting Lamps That Are Not Needed'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "01461fe9f9284cda8b42c15450380440",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 4712297400,
+              "eval_count": 129,
+              "eval_duration": 3559631000,
+              "prompt_eval_count": 1515
+            }
+          }
+        },
+        {
+          "id": 9,
+          "kind": "read",
+          "summary": "Opened The Lamplighter's Visitor to read.",
+          "details": {
+            "choice": "read:book-moth",
+            "decision": "8f1c36d00f2d4dcb947ef2d69d033579",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1273695000,
+              "eval_count": 10,
+              "eval_duration": 182332000,
+              "prompt_eval_count": 1443
+            }
+          }
+        },
+        {
+          "id": 8,
+          "kind": "browse",
+          "summary": "Browsed the archive catalog.",
+          "details": {
+            "choice": "browse",
+            "decision": "dad77b9de0c3482ea62daf9e8b5b17fc",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1287828900,
+              "eval_count": 6,
+              "eval_duration": 242885000,
+              "prompt_eval_count": 1302
+            }
+          }
+        },
+        {
+          "id": 7,
+          "kind": "remember",
+          "summary": "Recorded a personal interpretation.",
+          "details": {
+            "choice": "remember",
+            "decision": "8556853e5cc54b489d2d7957db163cb7",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 2420104300,
+              "eval_count": 56,
+              "eval_duration": 1401115000,
+              "prompt_eval_count": 1357
+            },
+            "evidence": 6
+          }
+        },
+        {
+          "id": 6,
+          "kind": "read",
+          "summary": "Opened A Question That Changes to read.",
+          "details": {
+            "choice": "read:book-questions",
+            "decision": "40a93777dd2341b09e8417e0bb0e56fd",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1191167600,
+              "eval_count": 10,
+              "eval_duration": 210829000,
+              "prompt_eval_count": 1295
+            }
+          }
+        },
+        {
+          "id": 5,
+          "kind": "browse",
+          "summary": "Browsed the archive catalog.",
+          "details": {
+            "choice": "browse",
+            "decision": "5705017dcb944a31922108eb696af807",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1254165800,
+              "eval_count": 6,
+              "eval_duration": 246728000,
+              "prompt_eval_count": 1139
+            }
+          }
+        },
+        {
+          "id": 3,
+          "kind": "move",
+          "summary": "Set out from The Hearth for The Archive.",
+          "details": {
+            "choice": "move:library",
+            "decision": "29889580ca494558b0d2f3568c2322b7",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1065860500,
+              "eval_count": 8,
+              "eval_duration": 224189000,
+              "prompt_eval_count": 1112
+            }
+          }
+        },
+        {
+          "id": 2,
+          "kind": "awaken",
+          "summary": "Vesper chose a name and described themself.",
+          "details": {
+            "choice": "awaken",
+            "decision": "6a561eb4288c48e494341dcb03e2054b",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 10433204100,
+              "eval_count": 113,
+              "eval_duration": 2821859000,
+              "prompt_eval_count": 467
+            }
+          }
+        }
+      ],
+      "process_records": [
+        {
+          "created_at": "2026-12-15T03:21:23.5384550Z",
+          "name": "python.exe",
+          "parent_process_id": 29420,
+          "process_id": 57188,
+          "command": "%USERPROFILE%\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -m yggdrasil --port 8765 --ollama-port 11434 --data D:\\YGGDRASIL\\data\\world.sqlite3"
+        },
+        {
+          "created_at": "2026-12-15T03:25:23.4085640Z",
+          "name": "chrome.exe",
+          "parent_process_id": 46192,
+          "process_id": 17660,
+          "command": "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --user-data-dir=D:\\YGGDRASIL\\data\\desktop\\chrome-profile --no-first-run --no-default-browser-check --disable-background-mode --disable-background-networking --app=http://127.0.0.1:8765/"
+        }
+      ],
+      "tick": 312.235,
+      "stage": "before-stop"
+    },
+    "admin-stopped": {
+      "ready": null,
+      "captured_at": "2026-12-14T19:27:55.1333811-08:00",
+      "inhabitant_events": [],
+      "place": null,
+      "stage": "admin-stopped",
+      "process_records": [
+        {
+          "created_at": "2026-12-15T03:25:23.4085640Z",
+          "process_id": 17660,
+          "command": "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --user-data-dir=D:\\YGGDRASIL\\data\\desktop\\chrome-profile --no-first-run --no-default-browser-check --disable-background-mode --disable-background-networking --app=http://127.0.0.1:8765/",
+          "parent_process_id": 46192,
+          "name": "chrome.exe"
+        }
+      ],
+      "identity": null,
+      "tick": null
+    },
+    "restarted": {
+      "identity": {
+        "description_event": 2,
+        "id": "inhabitant-1",
+        "name": "Vesper"
+      },
+      "tick": 370.141,
+      "place": "library",
+      "stage": "restarted",
+      "inhabitant_events": [
+        {
+          "id": 34,
+          "kind": "browse",
+          "summary": "Browsed the archive catalog.",
+          "details": {
+            "choice": "browse",
+            "decision": "2b486e929bac402aa84f995f71f28555",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1600442800,
+              "eval_count": 6,
+              "eval_duration": 312399000,
+              "prompt_eval_count": 1624
+            }
+          }
+        },
+        {
+          "id": 30,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'The Weight of the Rest'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "7a00aa7f19d44955b7da432ed014e28d",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 5040349200,
+              "eval_count": 140,
+              "eval_duration": 3767524000,
+              "prompt_eval_count": 1724
+            }
+          }
+        },
+        {
+          "id": 29,
+          "kind": "read",
+          "summary": "Opened The Space Between Notes to read.",
+          "details": {
+            "choice": "read:book-rhythm",
+            "decision": "b79e07dc0a784244b2db52961909fa81",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1354054000,
+              "eval_count": 10,
+              "eval_duration": 210018000,
+              "prompt_eval_count": 1617
+            }
+          }
+        },
+        {
+          "id": 28,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'Edges and Light'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "f692ced3363646fba0b298fbdc6e4401",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 4668720600,
+              "eval_count": 141,
+              "eval_duration": 3404965000,
+              "prompt_eval_count": 1778
+            }
+          }
+        },
+        {
+          "id": 27,
+          "kind": "read",
+          "summary": "Opened Drawing with Edges to read.",
+          "details": {
+            "choice": "read:book-edges",
+            "decision": "e73614abfb7e44fe8d94cbf28f513324",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1376175400,
+              "eval_count": 10,
+              "eval_duration": 262685000,
+              "prompt_eval_count": 1483
+            }
+          }
+        },
+        {
+          "id": 26,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'Questions as Weather'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "c8f23089c8964b05a4c1258e9e111c51",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 4823304600,
+              "eval_count": 133,
+              "eval_duration": 3720079000,
+              "prompt_eval_count": 1472
+            }
+          }
+        },
+        {
+          "id": 23,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'Naming the Good'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "ee84150c39604d14aea6b2eaae0d5ca9",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 3364349800,
+              "eval_count": 105,
+              "eval_duration": 2275248000,
+              "prompt_eval_count": 1698
+            }
+          }
+        },
+        {
+          "id": 22,
+          "kind": "read",
+          "summary": "Opened A Question That Changes to read.",
+          "details": {
+            "choice": "read:book-questions",
+            "decision": "ad9df148edb840e38a3e5ce117a669b5",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1407583100,
+              "eval_count": 10,
+              "eval_duration": 270052000,
+              "prompt_eval_count": 1476
+            }
+          }
+        },
+        {
+          "id": 21,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'The Unnecessary Lamp'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "52c99071d39c4e568d0692f1286de0a3",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 2570629900,
+              "eval_count": 102,
+              "eval_duration": 1526202000,
+              "prompt_eval_count": 1466
+            }
+          }
+        },
+        {
+          "id": 20,
+          "kind": "inspect",
+          "summary": "Examined Archive shelves.",
+          "details": {
+            "choice": "inspect:shelves",
+            "decision": "3b895f0317f444ee93a5af9c920a6a8a",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1339523700,
+              "eval_count": 9,
+              "eval_duration": 187780000,
+              "prompt_eval_count": 1544
+            }
+          }
+        },
+        {
+          "id": 19,
+          "kind": "inspect",
+          "summary": "Examined Archive shelves.",
+          "details": {
+            "choice": "inspect:shelves",
+            "decision": "a28d7c02b3b24236980e13b2f1ccb71c",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1402437800,
+              "eval_count": 9,
+              "eval_duration": 181886000,
+              "prompt_eval_count": 1725
+            }
+          }
+        },
+        {
+          "id": 18,
+          "kind": "read",
+          "summary": "Opened The Long Arm to read.",
+          "details": {
+            "choice": "read:book-lever",
+            "decision": "af249feae651432499620baef4035dc3",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1577042800,
+              "eval_count": 10,
+              "eval_duration": 259313000,
+              "prompt_eval_count": 1758
+            }
+          }
+        },
+        {
+          "id": 17,
+          "kind": "read",
+          "summary": "Opened The Lamplighter's Visitor to read.",
+          "details": {
+            "choice": "read:book-moth",
+            "decision": "2ee2a634fb3d41b39c080bf13a30fd49",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1425248100,
+              "eval_count": 10,
+              "eval_duration": 278030000,
+              "prompt_eval_count": 1638
+            }
+          }
+        },
+        {
+          "id": 16,
+          "kind": "idle",
+          "summary": "Chose to wait for a while.",
+          "details": {
+            "choice": "idle",
+            "decision": "e8e07a2282074e41936928090e3ee78c",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1424766300,
+              "eval_count": 6,
+              "eval_duration": 198763000,
+              "prompt_eval_count": 1645
+            }
+          }
+        },
+        {
+          "id": 15,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'The Shape of the Day'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "82ca8220c82849e68b99fd9208380dbf",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 2628876400,
+              "eval_count": 92,
+              "eval_duration": 1361536000,
+              "prompt_eval_count": 1747
+            }
+          }
+        },
+        {
+          "id": 14,
+          "kind": "read",
+          "summary": "Opened A Question That Changes to read.",
+          "details": {
+            "choice": "read:book-questions",
+            "decision": "dff78e5be3424ee3a269be1aa9fa276c",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1473473100,
+              "eval_count": 10,
+              "eval_duration": 302641000,
+              "prompt_eval_count": 1627
+            }
+          }
+        },
+        {
+          "id": 13,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'The Shape of the Day'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "0b1e34c0c48547f4adb3cc30c241ee33",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 3379430900,
+              "eval_count": 93,
+              "eval_duration": 2207164000,
+              "prompt_eval_count": 1613
+            }
+          }
+        },
+        {
+          "id": 12,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'A Question for My Own Hands'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "108f864b38c447e2b7a3201ef9650eaf",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 4696139000,
+              "eval_count": 148,
+              "eval_duration": 3524805000,
+              "prompt_eval_count": 1600
+            }
+          }
+        },
+        {
+          "id": 11,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'On the Shape of Small Gestures'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "11bd0d9b7cf44712a86b7b3b7fcdaf80",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 3561957700,
+              "eval_count": 95,
+              "eval_duration": 2449731000,
+              "prompt_eval_count": 1503
+            }
+          }
+        },
+        {
+          "id": 10,
+          "kind": "reflect",
+          "summary": "Added the journal entry 'On Lighting Lamps That Are Not Needed'.",
+          "details": {
+            "choice": "reflect",
+            "decision": "01461fe9f9284cda8b42c15450380440",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 4712297400,
+              "eval_count": 129,
+              "eval_duration": 3559631000,
+              "prompt_eval_count": 1515
+            }
+          }
+        },
+        {
+          "id": 9,
+          "kind": "read",
+          "summary": "Opened The Lamplighter's Visitor to read.",
+          "details": {
+            "choice": "read:book-moth",
+            "decision": "8f1c36d00f2d4dcb947ef2d69d033579",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1273695000,
+              "eval_count": 10,
+              "eval_duration": 182332000,
+              "prompt_eval_count": 1443
+            }
+          }
+        },
+        {
+          "id": 8,
+          "kind": "browse",
+          "summary": "Browsed the archive catalog.",
+          "details": {
+            "choice": "browse",
+            "decision": "dad77b9de0c3482ea62daf9e8b5b17fc",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1287828900,
+              "eval_count": 6,
+              "eval_duration": 242885000,
+              "prompt_eval_count": 1302
+            }
+          }
+        },
+        {
+          "id": 7,
+          "kind": "remember",
+          "summary": "Recorded a personal interpretation.",
+          "details": {
+            "choice": "remember",
+            "decision": "8556853e5cc54b489d2d7957db163cb7",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 2420104300,
+              "eval_count": 56,
+              "eval_duration": 1401115000,
+              "prompt_eval_count": 1357
+            },
+            "evidence": 6
+          }
+        },
+        {
+          "id": 6,
+          "kind": "read",
+          "summary": "Opened A Question That Changes to read.",
+          "details": {
+            "choice": "read:book-questions",
+            "decision": "40a93777dd2341b09e8417e0bb0e56fd",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1191167600,
+              "eval_count": 10,
+              "eval_duration": 210829000,
+              "prompt_eval_count": 1295
+            }
+          }
+        },
+        {
+          "id": 5,
+          "kind": "browse",
+          "summary": "Browsed the archive catalog.",
+          "details": {
+            "choice": "browse",
+            "decision": "5705017dcb944a31922108eb696af807",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1254165800,
+              "eval_count": 6,
+              "eval_duration": 246728000,
+              "prompt_eval_count": 1139
+            }
+          }
+        },
+        {
+          "id": 3,
+          "kind": "move",
+          "summary": "Set out from The Hearth for The Archive.",
+          "details": {
+            "choice": "move:library",
+            "decision": "29889580ca494558b0d2f3568c2322b7",
+            "model": "qwen3.8:27b",
+            "metrics": {
+              "total_duration": 1065860500,
+              "eval_count": 8,
+              "eval_duration": 224189000,
+              "prompt_eval_count": 1112
+            }
+          }
+        }
+      ],
+      "captured_at": "2026-12-14T19:28:34.2823918-08:00",
+      "process_records": [
+        {
+          "created_at": "2026-12-15T03:25:23.4085640Z",
+          "name": "chrome.exe",
+          "parent_process_id": 46192,
+          "process_id": 17660,
+          "command": "\"C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe\" --user-data-dir=D:\\YGGDRASIL\\data\\desktop\\chrome-profile --no-first-run --no-default-browser-check --disable-background-mode --disable-background-networking --app=http://127.0.0.1:8765/"
+        },
+        {
+          "created_at": "2026-12-15T03:28:21.2282600Z",
+          "name": "python.exe",
+          "parent_process_id": 22808,
+          "process_id": 38448,
+          "command": "%USERPROFILE%\\AppData\\Local\\Programs\\Python\\Python312\\python.exe -m yggdrasil --port 8765 --ollama-port 11434 --data D:\\YGGDRASIL\\data\\world.sqlite3"
+        }
+      ],
+      "ready": {
+        "application": "YGGDRASIL",
+        "desktop_protocol": 1,
+        "ready": true,
+        "stopping": false,
+        "pid": 38448,
+        "ollama_port": 11434,
+        "world": "2b3f61e64b13b91e4c4db7e58ad4d8c4c2dc7190808a7195b443a9a6ff3171f4",
+        "model": "qwen3.8:27b"
+      }
+    }
+  },
+  "decisions_while_chrome_closed": [
+    {
+      "event": 17,
+      "utc": "2026-12-15T03:24:51.704+00:00",
+      "kind": "read",
+      "model": "qwen3.8:27b"
+    },
+    {
+      "event": 18,
+      "utc": "2026-12-15T03:25:04.318+00:00",
+      "kind": "read",
+      "model": "qwen3.8:27b"
+    },
+    {
+      "event": 19,
+      "utc": "2026-12-15T03:25:16.769+00:00",
+      "kind": "inspect",
+      "model": "qwen3.8:27b"
+    }
+  ],
+  "actual_controls": [
+    [
+      24,
+      "pause"
+    ],
+    [
+      25,
+      "resume"
+    ],
+    [
+      31,
+      "shutdown"
+    ]
+  ],
+  "pre_shutdown_artifacts_still_in_world": 10
+}

@@ -1,0 +1,14 @@
+2026-12-14 19:20:30,482 ERROR Port 8765 is occupied but YGGDRASIL did not become ready. If it was shutting down, wait for it to exit, then reopen the shortcut.
+2026-12-14 19:21:23,536 INFO Using the running Ollama endpoint on port 11434.
+2026-12-14 19:21:24,049 INFO Verified world ready on port 8765 (PID 57188).
+2026-12-14 19:21:24,091 INFO Confirmed installed local model qwen3.8:27b.
+2026-12-14 19:21:24,757 INFO Opened the Chrome application window for backend PID 57188.
+2026-12-14 19:25:23,387 INFO Using the running Ollama endpoint on port 11434.
+2026-12-14 19:25:23,387 INFO Reconnecting to the existing simulation (PID 57188).
+2026-12-14 19:25:23,407 INFO Confirmed installed local model qwen3.8:27b.
+2026-12-14 19:25:24,068 INFO Opened the Chrome application window for backend PID 57188.
+2026-12-14 19:28:21,227 INFO Using the running Ollama endpoint on port 11434.
+2026-12-14 19:28:21,741 INFO Verified world ready on port 8765 (PID 38448).
+2026-12-14 19:28:21,767 INFO Confirmed installed local model qwen3.8:27b.
+2026-12-14 19:28:21,829 INFO Opened the Chrome application window for backend PID 38448.
+2026-12-14 19:29:57,908 ERROR Port 62762 is occupied by another program or an older YGGDRASIL backend. Close the program using that port or set a different port in data\desktop.json.

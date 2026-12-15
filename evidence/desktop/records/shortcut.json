@@ -1,0 +1,8 @@
+{
+  "file": "YGGDRASIL.lnk",
+  "installed_and_repaired": true,
+  "arguments": "%PROJECT%\\Launch-Yggdrasil.pyw",
+  "desktop": "%USERPROFILE%\\OneDrive\\Desktop",
+  "icon": "%PROJECT%\\web\\yggdrasil.ico,0",
+  "target": "%USERPROFILE%\\AppData\\Local\\Programs\\Python\\Python312\\pythonw.exe"
+}

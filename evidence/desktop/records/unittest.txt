@@ -1,0 +1,30 @@
+test_malformed_configuration_is_reported (tests.test_desktop.DesktopTests.test_malformed_configuration_is_reported) ... ok
+test_missing_chrome_explains_browser_fallback (tests.test_desktop.DesktopTests.test_missing_chrome_explains_browser_fallback) ... ok
+test_model_preflight_requires_local_manifest (tests.test_desktop.DesktopTests.test_model_preflight_requires_local_manifest) ... ok
+test_readiness_matches_database_and_reports_shutdown (tests.test_desktop.DesktopTests.test_readiness_matches_database_and_reports_shutdown) ... ok
+test_settings_are_project_relative_and_reject_conflicts (tests.test_desktop.DesktopTests.test_settings_are_project_relative_and_reject_conflicts) ... ok
+test_unrelated_server_is_a_port_conflict (tests.test_desktop.DesktopTests.test_unrelated_server_is_a_port_conflict) ... ok
+test_unused_loopback_port_is_available_for_launch (tests.test_desktop.DesktopTests.test_unused_loopback_port_is_available_for_launch) ... ok
+test_awaken_profile_and_evidence_are_persistent (tests.test_world.WorldTests.test_awaken_profile_and_evidence_are_persistent) ... ok
+test_bounded_retries_and_malformed_inference (tests.test_world.WorldTests.test_bounded_retries_and_malformed_inference) ... ok
+test_browser_independent_http_and_origin_boundary (tests.test_world.WorldTests.test_browser_independent_http_and_origin_boundary) ... ok
+test_browsing_search_reading_and_terminal_document (tests.test_world.WorldTests.test_browsing_search_reading_and_terminal_document) ... ok
+test_decode_rejects_malformed_and_duplicate_fields (tests.test_world.WorldTests.test_decode_rejects_malformed_and_duplicate_fields) ... ok
+test_duplicate_decision_is_committed_once (tests.test_world.WorldTests.test_duplicate_decision_is_committed_once) ... ok
+test_inflight_response_is_discarded_after_admin_pause (tests.test_world.WorldTests.test_inflight_response_is_discarded_after_admin_pause) ... ok
+test_memory_limits_and_relevant_retrieval (tests.test_world.WorldTests.test_memory_limits_and_relevant_retrieval) ... ok
+test_memory_retrieval_prioritizes_the_pending_conversation (tests.test_world.WorldTests.test_memory_retrieval_prioritizes_the_pending_conversation) ... ok
+test_ollama_requires_local_weight_manifest_before_generation (tests.test_world.WorldTests.test_ollama_requires_local_weight_manifest_before_generation) ... ok
+test_out_of_world_coordinates_and_host_capabilities_are_rejected (tests.test_world.WorldTests.test_out_of_world_coordinates_and_host_capabilities_are_rejected) ... ok
+test_pause_resume_step_and_inference_failure (tests.test_world.WorldTests.test_pause_resume_step_and_inference_failure) ... ok
+test_real_ollama_client_reports_refused_loopback_without_fallback (tests.test_world.WorldTests.test_real_ollama_client_reports_refused_loopback_without_fallback) ... ok
+test_resident_movement_and_workbench (tests.test_world.WorldTests.test_resident_movement_and_workbench) ... ok
+test_restart_and_model_switch_keep_world_and_document (tests.test_world.WorldTests.test_restart_and_model_switch_keep_world_and_document) ... ok
+test_snapshot_restore_and_existing_database_safety (tests.test_world.WorldTests.test_snapshot_restore_and_existing_database_safety) ... ok
+test_visitor_arrives_walks_interacts_and_converses (tests.test_world.WorldTests.test_visitor_arrives_walks_interacts_and_converses) ... ok
+test_world_contains_required_places_and_objects (tests.test_world.WorldTests.test_world_contains_required_places_and_objects) ... ok
+
+----------------------------------------------------------------------
+Ran 25 tests in 7.192s
+
+OK
