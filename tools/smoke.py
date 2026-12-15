@@ -13,7 +13,8 @@ from pathlib import Path
 from urllib.error import URLError
 from .local_api import local_request
 from yggdrasil.inference import InferenceError, Ollama
-from yggdrasil.store import Store
+from yggdrasil.simulation import RANGES
+from yggdrasil.store import DEFAULTS, Store
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -46,12 +47,15 @@ def wait_for_server(port, process):
     raise RuntimeError("Backend readiness timeout.")
 
 
-def start_server(port, world, output, ollama_port=11434):
+def start_server(port, world, output, ollama_port=11434, *, cpu_threads=None):
     # Use the same base interpreter as the desktop launcher. The Windows
     # venv executable redirects to a child, whose PID the API would report.
     python = sys._base_executable if os.name == "nt" else sys.executable
-    return subprocess.Popen([python, "-m", "yggdrasil", "--port", str(port),
-                             "--data", str(world), "--require-existing", "--ollama-port", str(ollama_port)],
+    argv = [python, "-m", "yggdrasil", "--port", str(port),
+            "--data", str(world), "--require-existing", "--ollama-port", str(ollama_port)]
+    if cpu_threads is not None:
+        argv.extend(["--ollama-cpu-threads", str(cpu_threads)])
+    return subprocess.Popen(argv,
                             stdout=output, stderr=subprocess.STDOUT, cwd=ROOT,
                             creationflags=getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
                             | getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -148,7 +152,7 @@ def restart_check(args, world, first_pid, before, remembered, anchor, log):
         state = store.state(db)
         state["config"]["paused"] = True
         store.save(db, state)
-    process = start_server(args.port, world, log, ollama_port=args.ollama_port)
+    process = start_server(args.port, world, log, ollama_port=args.ollama_port, cpu_threads=args.cpu_threads)
     try:
         restored = wait_for_server(args.port, process)
         ready = request(args.port, "/api/ready")
@@ -166,6 +170,9 @@ def main():
     parser.add_argument("--seconds", type=float, default=1800)
     parser.add_argument("--port", type=int, default=8766)
     parser.add_argument("--ollama-port", type=int, default=11434)
+    parser.add_argument("--cpu-threads", type=int, help="Force CPU-only generation with this Ollama thread count.")
+    parser.add_argument("--decision-timeout", type=int, default=DEFAULTS["timeout"],
+                        help="Configure the disposable world's inference timeout in seconds.")
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--model", help="Use an existing local Ollama model in this disposable world.")
     parser.add_argument("--internet-archive", action="store_true", help="Offer optional public reading during the unattended run.")
@@ -173,22 +180,27 @@ def main():
     if not 1 <= args.seconds <= 14400 or any(not 1 <= port <= 65535 for port in (args.port, args.ollama_port)) \
             or args.port == args.ollama_port:
         parser.error("Select a duration between 1 and 14400 seconds and two distinct valid ports.")
+    timeout_min, timeout_max = RANGES["timeout"]
+    if not timeout_min <= args.decision_timeout <= timeout_max:
+        parser.error(f"Decision timeout must be between {timeout_min} and {timeout_max} seconds.")
     args.output.mkdir(parents=True, exist_ok=False)
     world = (args.output / "world.sqlite3").resolve()
     summary = {"source_commit": command(["git", "rev-parse", "HEAD"]),
                "runtime_trees": command(["git", "rev-parse", "HEAD:yggdrasil", "HEAD:web"]).splitlines(),
                "working_tree_dirty_at_start": bool(command(["git", "status", "--porcelain"])),
                "requested_seconds": args.seconds, "internet_archive_enabled": args.internet_archive,
-               "ollama_port": args.ollama_port, "measurement_completed": False}
+               "ollama_port": args.ollama_port, "cpu_threads": args.cpu_threads,
+               "decision_timeout_seconds": args.decision_timeout, "measurement_completed": False}
     try:
         with closing(Store(world)) as store, store.transaction() as db:
             state = store.state(db)
             state["config"]["paused"] = True
+            state["config"]["timeout"] = args.decision_timeout
             store.save(db, state)
             world_id = store.world_id
         with (args.output / "server.log").open("w", encoding="utf-8") as log, (
                 args.output / "samples.jsonl").open("w", encoding="utf-8") as samples:
-            process = start_server(args.port, world, log, ollama_port=args.ollama_port)
+            process = start_server(args.port, world, log, ollama_port=args.ollama_port, cpu_threads=args.cpu_threads)
             try:
                 initial = wait_for_server(args.port, process)
                 selected = args.model or initial["config"]["model"]

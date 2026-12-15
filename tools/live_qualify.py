@@ -12,7 +12,8 @@ from uuid import uuid4
 from tests.support import until
 from tools.smoke import command, request, start_server, stop_server, wait_for_server
 from yggdrasil.ecology import habitat_for
-from yggdrasil.store import Store
+from yggdrasil.simulation import RANGES
+from yggdrasil.store import DEFAULTS, Store
 from yggdrasil.world import route
 
 TOKEN = "Apricot Finch"
@@ -27,11 +28,16 @@ DOCUMENT_REQUEST = (
 
 
 class LiveQualification:
-    def __init__(self, port, output, browser, *, ollama_port=11434):
+    def __init__(self, port, output, browser, *, ollama_port=11434, cpu_threads=None,
+                 decision_timeout=DEFAULTS["timeout"]):
         self.port, self.output, self.browser_available = port, output, browser
         self.ollama_port = ollama_port
+        self.cpu_threads = cpu_threads
+        self.decision_wait = decision_timeout + 5
+        self.autonomy_wait = 150 if cpu_threads is None else 4 * decision_timeout
         self.report = {"source_commit": command(["git", "rev-parse", "HEAD"]),
                        "working_tree_dirty_at_start": bool(command(["git", "status", "--porcelain"])),
+                       "cpu_threads": cpu_threads, "decision_timeout_seconds": decision_timeout,
                        "checks": {}, "notes": [], "decisions": []}
         self.visitor_location = "arrival"
         self.visit = None
@@ -94,7 +100,7 @@ class LiveQualification:
 
     def pause(self):
         self.post("admin/pause")
-        until(lambda: not self.get()["status"]["busy"], timeout=125)
+        until(lambda: not self.get()["status"]["busy"], timeout=self.decision_wait)
 
     def step(self):
         baseline = self.get()["events"][0]["id"]
@@ -108,7 +114,7 @@ class LiveQualification:
                       and (event["origin"] == "inhabitant" or event["kind"] in
                            {"rejected", "malformed", "inference_error", "internal_error"})]
             return events if events else False
-        events = until(completed, timeout=125)
+        events = until(completed, timeout=self.decision_wait)
         self.report["decisions"].extend(reversed(events))
         event = events[0]
         print(f'  {event["id"]} {event["kind"]} {event["summary"]}', flush=True)
@@ -237,12 +243,12 @@ class LiveQualification:
 
     def run(self, profile, log):
         # Own the backend PID directly. The native shortcut has its own qualification.
-        process = start_server(self.port, profile, log, ollama_port=self.ollama_port)
+        process = start_server(self.port, profile, log, ollama_port=self.ollama_port, cpu_threads=self.cpu_threads)
         try:
             wait_for_server(self.port, process)
             self.check("owned_backend_launch", True)
             self.check("expected_local_model", "qwen3.8:27b" in self.get("models")["models"])
-            first = until(lambda: self.get()["identity"], timeout=125)
+            first = until(lambda: self.get()["identity"], timeout=self.decision_wait)
             self.check("real_self_selected_identity", bool(first["name"]), f"First self-selected name: {first['name']}.")
             self.screenshot("observer")
             baseline = self.get()["events"][0]["id"]
@@ -250,7 +256,7 @@ class LiveQualification:
                 state = self.get()
                 after = [e for e in state["events"] if e["id"] > baseline and e["origin"] == "inhabitant"]
                 return after if len(after) >= 3 else False
-            autonomous = until(independent_activity, timeout=150)
+            autonomous = until(independent_activity, timeout=self.autonomy_wait)
             self.report["decisions"].extend(reversed(autonomous))
             self.check("three_independent_world_actions", True)
             if self.browser_available:
@@ -272,7 +278,7 @@ class LiveQualification:
         self.check("clean_shutdown_integrity", integrity == "ok" and stopped == "stop")
         self.visit = None
         self.last_presence = 0
-        process = start_server(self.port, profile, log, ollama_port=self.ollama_port)
+        process = start_server(self.port, profile, log, ollama_port=self.ollama_port, cpu_threads=self.cpu_threads)
         try:
             after = wait_for_server(self.port, process)
             self.check("identity_world_and_creations_survived_restart",
@@ -314,10 +320,15 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--port", type=int, default=8768)
     parser.add_argument("--ollama-port", type=int, default=11434)
+    parser.add_argument("--cpu-threads", type=int)
+    parser.add_argument("--decision-timeout", type=int, default=DEFAULTS["timeout"])
     parser.add_argument("--browser", action="store_true")
     args = parser.parse_args()
     if any(not 1 <= port <= 65535 for port in (args.port, args.ollama_port)) or args.port == args.ollama_port:
         parser.error("Use two different ports between 1 and 65535.")
+    timeout_min, timeout_max = RANGES["timeout"]
+    if not timeout_min <= args.decision_timeout <= timeout_max:
+        parser.error(f"Decision timeout must be between {timeout_min} and {timeout_max} seconds.")
     args.output.mkdir(parents=True, exist_ok=False)
     profile = (args.output / "world.sqlite3").resolve()
     # A shorter qualification cadence still leaves the resident in control of its choices.
@@ -325,11 +336,12 @@ def main():
     try:
         with store.transaction() as db:
             state = store.state(db)
-            state["config"]["interval"] = 4
+            state["config"].update(interval=4, timeout=args.decision_timeout)
             store.save(db, state)
     finally:
         store.close()
-    qualification = LiveQualification(args.port, args.output, args.browser, ollama_port=args.ollama_port)
+    qualification = LiveQualification(args.port, args.output, args.browser, ollama_port=args.ollama_port,
+                                       cpu_threads=args.cpu_threads, decision_timeout=args.decision_timeout)
     started = time.monotonic()
     try:
         with (args.output / "server.log").open("w", encoding="utf-8") as log:

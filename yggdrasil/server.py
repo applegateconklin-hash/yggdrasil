@@ -533,6 +533,8 @@ def main():
     parser = argparse.ArgumentParser(description="Launch the local YGGDRASIL simulation.")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--ollama-port", type=int, default=DEFAULT_OLLAMA_PORT)
+    parser.add_argument("--ollama-cpu-threads", type=int, metavar="COUNT",
+                        help="Use CPU-only Ollama generation with this thread count.")
     parser.add_argument("--data", type=Path, default=DEFAULT_WORLD)
     initialization = parser.add_mutually_exclusive_group()
     initialization.add_argument("--require-existing", action="store_true")
@@ -552,6 +554,8 @@ def main():
     try:
         if not all(1 <= port <= 65535 for port in (args.port, args.ollama_port)):
             parser.error("Ports must be between 1 and 65535.")
+        if args.ollama_cpu_threads is not None and not 1 <= args.ollama_cpu_threads <= 64:
+            parser.error("Choose between 1 and 64 CPU inference threads.")
         if args.world_id is not None and not valid_world_id(args.world_id):
             parser.error("World identity must be 32 lowercase hexadecimal characters.")
         if not all((PROJECT / "web" / file).is_file() for file, _ in ASSETS.values()):
@@ -584,7 +588,8 @@ def main():
             proxy = None
 
             def make_world(store):
-                return Simulation(store, Ollama(args.ollama_port), LocalArchive(), sky_settings=sky_settings,
+                provider = Ollama(args.ollama_port, cpu_threads=args.ollama_cpu_threads)
+                return Simulation(store, provider, LocalArchive(), sky_settings=sky_settings,
                                   research_settings=research_settings, held=True)
 
             def prepare_world(world):

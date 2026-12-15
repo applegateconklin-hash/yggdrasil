@@ -64,8 +64,11 @@ class Provider(Protocol):
 
 
 class Ollama:
-    def __init__(self, port=11434):
+    def __init__(self, port=11434, *, cpu_threads=None):
+        if cpu_threads is not None and (type(cpu_threads) is not int or not 1 <= cpu_threads <= 64):
+            raise ValueError("Choose between 1 and 64 CPU inference threads.")
         self.port = port
+        self.cpu_threads = cpu_threads
         self.lock = threading.Lock()
         self.generating = False
         self.generation_socket = None
@@ -139,11 +142,14 @@ class Ollama:
             raise InferenceError("Selected model does not expose a local weight manifest.")
         options = (metadata.get("thinking") or {}).get("values", [])
         think = "low" if "low" in options and False not in options else False
+        generation_options = {"num_ctx": config["context"], "num_predict": config["tokens"], "temperature": 0.65}
+        if self.cpu_threads is not None:
+            generation_options.update(num_gpu=0, num_thread=self.cpu_threads)
         result = self.request("/api/chat", {
             "model": model, "messages": [{"role": "system", "content": system},
                                           {"role": "user", "content": observation}],
             "stream": False, "think": think, "format": schema, "keep_alive": "15s" if config.get("quiet") else "2m",
-            "options": {"num_ctx": config["context"], "num_predict": config["tokens"], "temperature": 0.65},
+            "options": generation_options,
         }, timeout=config["timeout"], inference=True)
         if not isinstance(result, dict) or not result.get("done"):
             raise MalformedOutput("Ollama returned an incomplete chat response.")

@@ -54,3 +54,20 @@ class InferenceShutdownTests(unittest.TestCase):
                 finally:
                     release.set()
                     endpoint.release.set()
+
+    def test_cpu_budget_is_optional_and_never_offloads_model_layers(self):
+        model = "test:local"
+        metadata = {"model_info": {"fixture": True}, "modelfile": "FROM C:/fixture/blobs/sha256-" + "a" * 64}
+        replies = [{"models": [{"name": model}]}, metadata, {"done": True, "message": {"content": '{"choice":"idle"}'}}]
+        config = {"model": model, "context": 4096, "tokens": 640, "timeout": 120}
+        for threads in (None, 4):
+            with self.subTest(threads=threads):
+                provider = Ollama(cpu_threads=threads)
+                with patch.object(provider, "request", side_effect=replies) as request:
+                    action, _ = provider.complete("system", "observation", {}, config)
+                self.assertEqual(action, {"choice": "idle"})
+                options = request.call_args.args[1]["options"]
+                expected = {"num_ctx": 4096, "num_predict": 640, "temperature": .65}
+                if threads is not None:
+                    expected.update(num_gpu=0, num_thread=threads)
+                self.assertEqual(options, expected)

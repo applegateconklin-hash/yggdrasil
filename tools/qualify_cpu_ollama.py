@@ -21,6 +21,8 @@ from yggdrasil.server import world_key
 
 MODEL = "qwen3.8:27b"
 CPU_LIMIT_PERCENT = 15
+CPU_THREADS = 4
+DECISION_TIMEOUT = 240
 MEMORY_LIMIT_GIB = 32
 GIB = 1024 ** 3
 
@@ -173,7 +175,8 @@ def run_qualification(job, provider, service, provider_port, app_port, args, roo
     stage = root / args.phase
     module = "tools.smoke" if args.phase == "endurance" else "tools.live_qualify"
     flags = ["--seconds", str(args.seconds)] if args.phase == "endurance" else ["--browser"]
-    argv = [sys.executable, "-m", module, "--output", stage, "--port", app_port, "--ollama-port", provider_port, *flags]
+    argv = [sys.executable, "-m", module, "--output", stage, "--port", app_port, "--ollama-port", provider_port,
+            "--cpu-threads", CPU_THREADS, "--decision-timeout", DECISION_TIMEOUT, *flags]
     ceiling = args.seconds + 180 if args.phase == "endurance" else 1800
     with (root / "runner.log").open("wb") as log, (root / "isolation-samples.jsonl").open("w", encoding="utf-8") as samples:
         driver = job.launch(argv, log)
@@ -227,7 +230,8 @@ def main():
         raise RuntimeError("Could not obtain two private fixture ports.")
     report = {"source_commit": command(["git", "rev-parse", "HEAD"]), "phase": args.phase,
               "qualification_hardware": "CPU only, separate Ollama loopback process",
-              "cpu_limit_percent": CPU_LIMIT_PERCENT, "commit_limit_gib": MEMORY_LIMIT_GIB}
+              "cpu_limit_percent": CPU_LIMIT_PERCENT, "commit_limit_gib": MEMORY_LIMIT_GIB,
+              "cpu_inference_threads": CPU_THREADS, "decision_timeout_seconds": DECISION_TIMEOUT}
     try:
         with QualificationJob() as job:
             report["available_gib_at_start"] = job.available_memory_gib()
