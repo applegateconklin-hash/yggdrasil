@@ -1,0 +1,90 @@
+{
+  "source_commit": "d1c0549fcf54916901b5ab0e32dd632608ded413",
+  "runtime_trees": [
+    "1d82131b7d1aaa1496dad9103f3a5df8d0cb5d68",
+    "0ab14994c42509e27f0e2ece0925c98674ba1527"
+  ],
+  "mode": "directed, separate disposable world",
+  "model": "gpt-oss:20b",
+  "checks": {
+    "empty_online_catalog_and_archive_only_selected": true,
+    "stable_disposable_identity": true,
+    "isolation_observations_passed": true,
+    "disposable_ollama_process_exited": true,
+    "database_integrity": true,
+    "clean_stop_persisted": true,
+    "actual_model_opened_a_verified_retrieved_passage": false,
+    "genesis_ready_on_original_process": true
+  },
+  "decisions": [
+    {
+      "id": 27,
+      "kind": "reply",
+      "model": "gpt-oss:20b"
+    },
+    {
+      "id": 29,
+      "kind": "reflect",
+      "model": "gpt-oss:20b"
+    },
+    {
+      "id": 31,
+      "kind": "reflect",
+      "model": "gpt-oss:20b"
+    },
+    {
+      "id": 33,
+      "kind": "reflect",
+      "model": "gpt-oss:20b"
+    },
+    {
+      "id": 35,
+      "kind": "reflect",
+      "model": "gpt-oss:20b"
+    },
+    {
+      "id": 37,
+      "kind": "speak",
+      "model": "gpt-oss:20b"
+    },
+    {
+      "id": 39,
+      "kind": "reflect",
+      "model": "gpt-oss:20b"
+    },
+    {
+      "id": 41,
+      "kind": "reflect",
+      "model": "gpt-oss:20b"
+    }
+  ],
+  "ollama_version": "0.40.22",
+  "elapsed_seconds": 398.58,
+  "independent_spontaneous_trial": false,
+  "outcome": "The resident named a title in conversation. No Archive action or passage was committed.",
+  "archive_public_jobs_submitted": 0,
+  "verified_passages_opened": 0,
+  "verified_choice_exposure_on_disposable_copy": {
+    "location": "home",
+    "archive_enabled": true,
+    "offline_catalog_hidden": true,
+    "search_choice": "Search Internet Archive online. Put a public subject, title or author key from research.searches in the topic field.",
+    "public_searches": 27,
+    "model_named_title_has_a_search_key": true,
+    "search_keyword_in_validated_schema": true
+  },
+  "isolation": {
+    "samples": 27,
+    "samples_with_loaded_model": 26,
+    "observed_model_vram_bytes": [
+      0
+    ],
+    "genesis_ready_on_original_process_every_sample": true,
+    "minimum_available_host_memory_gib": 82.98
+  },
+  "previous_live_public_https": {
+    "source_commit": "2afd8f513294b37966721dec6cb6356b8d4d6f65",
+    "archive_backend_blobs_unchanged": true,
+    "cognition": "deterministic"
+  }
+}

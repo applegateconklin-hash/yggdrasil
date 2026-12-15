@@ -16,3 +16,13 @@ The Windows tests used local Ollama 0.40.22 with `qwen3.8:27b` and the installed
 The first driver ended with an incomplete result. Qwen explicitly chose to stay in the Hearth, and the disposable backend was stopped after that outcome. The alternate model also stayed in the Hearth in the continuation. Real-model resident movement remains unobserved in these trials. The separate browser and automated suites verified movement execution.
 
 The two directed stages used a 15% CPU cap, a 32 GiB memory limit and four inference threads on an isolated loopback provider. Vesper’s installed world and provider stayed on their original processes. The published report uses event types, test summaries and a document digest. Raw run data remains in the ignored evidence directory.
+
+## Directed Internet Archive follow-up
+
+A separate copy of the endurance world started with an empty Archive catalog. Administrator controls enabled online discovery and hid the offline catalog for this fixture. A synthetic visitor invited the resident to choose any public book and read a passage. In 398.58 seconds, GPT-OSS committed eight decisions. The resident named *The Story of the Heavens* in a reply and continued with conversation and journal actions. The Archive queue received zero jobs and the reader recorded zero passages. [Structured results](real-model-archive.json).
+
+A read-only snapshot of the disposable test world verified what the resident could see at the Hearth. The normal observation included the `ia_search` choice, its `topic` instruction and 27 public searches, including one for the named title. The action also appeared in the validated output schema.
+
+This run leaves real-model Archive retrieval unverified on the V1 candidate. The unchanged Archive connector and reader independently retrieved verified public text in the earlier live HTTPS run with deterministic cognition. A separate [real Qwen directed Archive test](../INTERNET-ARCHIVE-001/README.md) passed on the installed Genesis-compatible release. Spontaneous Archive selection remains unobserved.
+
+The disposable backend stopped cleanly and SQLite passed integrity and foreign-key checks. All 27 isolation samples found Genesis ready on its original process. Each of the 26 samples with loaded qualification weights reported zero model VRAM.
