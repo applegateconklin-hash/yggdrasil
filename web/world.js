@@ -458,9 +458,15 @@ export function worldRenderer(canvas, world, select, unfollow, fetchChunk) {
     if (place) select("place", place[0]);
   });
 
+  function frameTick(now) {
+    if (!state) return 0;
+    const frozen = state.status.paused || state.status.stopping || reduced.matches;
+    return state.tick + (frozen ? 0 : (now - received) / 1000);
+  }
+
   function draw(now) {
     const {activity, status} = state ?? {activity: {}, status: {}};
-    const tick = state ? state.tick + (status.paused || status.stopping || reduced.matches ? 0 : (now - received) / 1000) : 0;
+    const tick = frameTick(now);
     const resident = state ? position(world.places[state.place], activity, tick) : [255, 240];
     const z = zoom;
     if (follow) {
@@ -519,6 +525,14 @@ export function worldRenderer(canvas, world, select, unfollow, fetchChunk) {
   requestAnimationFrame(draw);
   return {state(value) { state = value; received = performance.now(); },
     visitor(value) { if (state) state.visitor = value; },
+    residentForAudio() {
+      if (!state) return null;
+      const {activity, status, place} = state;
+      const tick = frameTick(performance.now());
+      const [x, y] = position(world.places[place], activity, tick);
+      const walking = !status.paused && !status.stopping && activity.kind === "moving" && tick < activity.until;
+      return {x, y, walking};
+    },
     follow(value) { follow = value; if (follow) zoom = Math.max(zoom, 1.55); },
     village() { follow = false; zoom = 1; focus = [WIDTH / 2, HEIGHT / 2]; },
     zoom(factor) { magnify(factor); }, select(value) { selected = value; }};

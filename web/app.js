@@ -29,7 +29,7 @@ let sessionToken, openingSession, viewRevision = 0, changingMode = false;
 let client, refreshingClient;
 const pairing = createWatchtowerDialog(message => toast(message));
 const skyAudio = createAmbientAudio({control: $("sky-audio"), slider: $("sky-volume"), report: message => toast(message)});
-setInterval(() => { if (world && simulation) skyAudio(simulation, world, mode); }, 270);
+setInterval(() => { if (renderer && simulation) skyAudio(simulation, world, mode, renderer.residentForAudio()); }, 270);
 let deviceState, deviceCode;
 let archiveOptions = {section: "writings", q: "", category: "", from: "", to: ""};
 let archiveResults, archiveSerial = 0;

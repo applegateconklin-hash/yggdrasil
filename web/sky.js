@@ -138,13 +138,13 @@ export function createAmbientAudio({control, slider, report}) {
     if (context) level(master, enabled && !document.hidden ? volume : 0);
   });
 
-  return function update(state, world, mode) {
-    if (!context || !state?.sky || !enabled) return;
+  return function update(state, world, mode, resident) {
+    if (!context || !state?.sky || !enabled || !resident) return;
     level(master, document.hidden ? 0 : volume);
     if (document.hidden) return;
     const sky = state.sky;
     const visitor = mode === "visitor" && state.visitor.active ? state.visitor : null;
-    const person = visitor ?? world.places[state.place];
+    const person = visitor ?? resident;
     const indoors = Object.values(world.places).some(place =>
       ["The Hearth", "The Archive", "The Foundry"].includes(place.name) &&
       person.x >= place.bounds[0] && person.y >= place.bounds[1] &&
@@ -157,7 +157,7 @@ export function createAmbientAudio({control, slider, report}) {
     level(wind.gain, Math.min(.28, (sky.conditions.wind_kmh ?? 0) / 85) * shelter);
 
     const time = context.currentTime;
-    const walking = !state.status.paused && state.activity.kind === "moving";
+    const walking = resident.walking && (!visitor || Math.hypot(visitor.x - resident.x, visitor.y - resident.y) < 180);
     const adjacentBird = !indoors && !state.status.paused && state.wildlife.some(animal => animal.species === "songbird"
       && Math.hypot(animal.x - person.x, animal.y - person.y) < 180 && animal.state !== "rest");
     if (adjacentBird && sky.daylight && time >= nextBird) {
