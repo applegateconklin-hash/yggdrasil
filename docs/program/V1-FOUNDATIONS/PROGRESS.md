@@ -28,7 +28,7 @@
 | Step | State | Next proof or dependency |
 | --- | --- | --- |
 | Planning | Approved | [Plan](PLAN.md), [scope](REQUIREMENTS.md), [authority](DECISIONS.md) |
-| M00 | Development rehearsal passed | [Evidence](../../../evidence/v1/M00/README.md). Repeat at final schema and rehearse production activation before release. |
+| M00 | Development preservation and release rehearsal passed | [Baseline evidence](../../../evidence/v1/M00/README.md). A sealed copy passed schema-11 checks. Two disposable Windows cutovers verified interruption recovery, restore into an empty directory and protection of post-switch work. [Cutover evidence](../../../evidence/v1/M10/release-cutover.md). |
 | M01 | Development geometry qualified | [Evidence](../../../evidence/v1/M01/README.md). Recheck with seeded ecology and physical Windows acceptance. |
 | M02 | Development artwork qualified | [Evidence](../../../evidence/v1/M02/README.md). |
 | M03 | Development ecology qualified | [Evidence](../../../evidence/v1/M03/README.md). Real inference and device evidence follow during integrated qualification. |
@@ -39,7 +39,7 @@
 | M08 | Development creation qualified | [Evidence](../../../evidence/v1/M08/README.md). Final real-model and production separation checks remain. |
 | M09 | Development checkpoint qualified | [Evidence](../../../evidence/v1/M09/README.md). Optional companion, durable movement and actor isolation tested. The clean checkpoint passed 61 automated tests. |
 | M08 addendum | Directed capability qualified and compatible Genesis release deployed | [Live HTTPS, Windows Chrome, Ollama, preservation and activation](../../../evidence/v1/INTERNET-ARCHIVE-001/README.md). No spontaneous Archive use was observed in either bounded trial. Carry the reader and reversible catalog preference into M10 regression. |
-| M10 | Integrated candidate verified on Windows and isolated browser fixtures | [M10 evidence](../../../evidence/v1/M10/README.md) and [follow-up](../../../evidence/v1/M10/follow-up-qualification.md). Visitor Foundry inspection, concurrent controls, and the qualification drivers were verified on disposable fixtures. Actual remote Android and the exact V1 real-model endurance window remain open. |
+| M10 | Windows cutover, browser and live public-provider checks passed on disposable worlds | [Latest candidate and release rehearsal](../../../evidence/v1/M10/release-cutover.md). Native Chrome, Foundry inspection, verified recovery, Archive retrieval and the public Shared Sky fixture passed. Actual remote Android and the exact V1 real-model endurance and interaction gates remain open. |
 
 ## Follow-up delivery
 

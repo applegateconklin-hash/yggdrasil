@@ -1,0 +1,20 @@
+{
+  "visible_world": true,
+  "artwork_preview": true,
+  "silent_personal_archive": true,
+  "expanded_region_camera": true,
+  "visitor_navigation": true,
+  "conversation_resize_and_scroll_preservation": true,
+  "multiline_enter_once_ime_safe": true,
+  "contextual_interaction_ui": true,
+  "catalog_reading_and_shared_document": true,
+  "farewell_observer_and_async_mail": true,
+  "stewardship_and_library_addition": true,
+  "visitor_inspected_live_foundry_stock": true,
+  "browser_closed_backend_continued": true,
+  "wildlife_advanced_without_viewers": true,
+  "small_screen_no_horizontal_overflow": true,
+  "page_errors": [],
+  "source_commit": "950e7118c062861674899c400af29c4def6bf1b5",
+  "working_tree_dirty_at_start": false
+}

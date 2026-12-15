@@ -1,0 +1,44 @@
+{
+  "source_commit": "2afd8f513294b37966721dec6cb6356b8d4d6f65",
+  "working_tree_dirty_at_start": false,
+  "started_utc": "2026-12-15T06:55:25.415227+00:00",
+  "cognition": "Deterministic fixture. Public HTTP and book text are live.",
+  "checks": {
+    "live_search": [
+      {
+        "search": "Pride and Prejudice",
+        "result_count": 7,
+        "attempts": [
+          {
+            "id": "PrideAndPrejudiceJaneAusten",
+            "inspection": "The item has no eligible plain-text file within the size limit."
+          },
+          {
+            "id": "jane-austen_pride-and-prejudice_202302",
+            "inspection": "Publication and public reading eligibility verified.",
+            "retrieval": "Eligible text is ready. Open the book to begin reading."
+          }
+        ]
+      }
+    ],
+    "live_text": {
+      "id": "jane-austen_pride-and-prejudice_202302",
+      "title": "Pride and Prejudice",
+      "author": "Jane Austen",
+      "url": "https://archive.org/details/jane-austen_pride-and-prejudice_202302",
+      "rights": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "provenance": "Internet Archive item metadata",
+      "file": "jane-austen_pride-and-prejudice_advanced_djvu.txt",
+      "downloaded_bytes": 708664,
+      "sha256": "57f0cf1e0b2cac6a835b3fbdae7afbbe2d0661c9d541adcbb1fd2c9d80e13f70",
+      "pages": 584
+    },
+    "owner_api_responsiveness": {
+      "samples": 45,
+      "worst_seconds": 0.078
+    },
+    "windows_chrome_headless": true,
+    "restart_offline_bookmark_note_shelf_seed_catalog": true
+  },
+  "elapsed_seconds": 10.58
+}

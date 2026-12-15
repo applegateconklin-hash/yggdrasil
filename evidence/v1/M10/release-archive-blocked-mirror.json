@@ -1,0 +1,41 @@
+{
+  "source_commit": "eacd62725ba4f7160ee235918e6ce92d4ad91e05",
+  "working_tree_dirty_at_start": false,
+  "started_utc": "2026-12-15T06:54:16.647158+00:00",
+  "cognition": "Deterministic fixture. Public HTTP and book text are live.",
+  "checks": {
+    "live_search": [
+      {
+        "search": "Pride and Prejudice",
+        "result_count": 7,
+        "attempts": [
+          {
+            "id": "PrideAndPrejudiceJaneAusten",
+            "inspection": "The item has no eligible plain-text file within the size limit."
+          },
+          {
+            "id": "jane-austen_pride-and-prejudice_202302",
+            "inspection": "Publication and public reading eligibility verified.",
+            "retrieval": "Only approved Internet Archive HTTPS endpoints are permitted."
+          },
+          {
+            "id": "prideandprejudice_201908",
+            "inspection": "The item has no eligible plain-text file within the size limit."
+          }
+        ]
+      },
+      {
+        "search": "The Writings of Henry David Thoreau",
+        "result_count": 1,
+        "attempts": [
+          {
+            "id": "thewritingsofhen57393gut",
+            "inspection": "Publication and public reading eligibility verified.",
+            "retrieval": "Only approved Internet Archive HTTPS endpoints are permitted."
+          }
+        ]
+      }
+    ]
+  },
+  "elapsed_seconds": 16.34
+}
