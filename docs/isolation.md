@@ -13,3 +13,10 @@ Only the final decision payload is parsed, with server-side validation and trans
 ## Release limits
 
 One resident and one fixed owner identity are supported. Atlas layout and terminal tools are local, and crafted objects are persistent records rather than movable physics bodies. Memory ranking uses a bounded recent window. The interface offers no filtering or browsing of the full internal memory record. Backups live alongside the local world unless manually copied. Behavior varies with model and context. Qualifying a bounded run provides release evidence within that run’s observed conditions.
+
+
+## V1 local roles and Personal Archive
+
+The V1 loopback application validates requests to open a local session. The desktop browser keeps its active mode token in memory for each tab. The server enforces Observer, Visitor and Administrator privileges through exact-origin JSON requests and mode-bound tokens with expiry and rotation. The local bootstrap boundary trusts the logged-in operating-system user and local processes. Keep the desktop port on loopback. WATCHTOWER will use its own authenticated entry point.
+
+The Observer can search and open full authored entries and linked history through read-only, query-only SQLite connections. Access uses search parameters, date filters and bounded cursor pages. It produces no changes to the simulation, including the visitor avatar. Visitor mode sees only explicitly shared artifacts, simple movement and activity information and the visitor conversation. Server projections remove private titles, bodies, history, settings and ownership data. Administrator interventions retain a separate mode and event origin. Session identifiers are not written to the world.

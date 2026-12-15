@@ -25,8 +25,8 @@
 | M02 | Next in development | W2 original asset inventory and contact sheet |
 | M03 | Development ecology qualified | [Evidence](../../../evidence/v1/M03/README.md). Real inference and device evidence follow during integrated qualification. |
 | M04 | Development perception and recall qualified | [Evidence](../../../evidence/v1/M04/README.md). Final live-model and Shared Sky checks remain. |
-| M05 | In development | O1 read-only archive and visitor exclusion |
-| M06 | Pending M05 | Q1–Q4, P1 and P2. Conversation Amendment 001 incorporated. Private network authority and device tests outstanding |
+| M05 | Development archive and roles qualified | [Evidence](../../../evidence/v1/M05/README.md). WATCHTOWER network and multiple-device roles follow in M06. |
+| M06 | Next in development | Q1–Q4, P1 and P2. Conversation Amendment 001 incorporated. Private network authority and device tests outstanding |
 | M07 | Pending environment contract | S1 weather modes, source, timing, audio and failure behavior |
 | M08 | Pending knowledge and ownership interfaces | K1 creation, books, projects and proposals |
 | M09 | Pending M08 | A1 optional companion and actor isolation |

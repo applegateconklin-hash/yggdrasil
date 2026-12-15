@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import socket
 import sqlite3
 import threading
@@ -13,6 +14,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
+from .access import LocalSessions
+from .archive import browse as browse_personal_archive, detail as archive_detail
 from .actions import Rejected
 from .inference import Ollama
 from .knowledge import LocalArchive
@@ -69,6 +72,7 @@ class LocalServer(ThreadingHTTPServer):
     def __init__(self, port, simulation, ollama_port=DEFAULT_OLLAMA_PORT):
         self.sim = simulation
         self.closing = False
+        self.sessions = LocalSessions()
         self.ollama_port = ollama_port
         super().__init__(("127.0.0.1", port), LocalHandler)
         self.origin = f"http://127.0.0.1:{self.server_port}"
@@ -121,6 +125,13 @@ class LocalHandler(BaseHTTPRequestHandler):
         return not post or (self.headers.get("Origin") == f"http://{host}"
                             and self.headers.get_content_type() == "application/json")
 
+    def bearer(self):
+        match = re.fullmatch(r"Bearer ([A-Za-z0-9_-]{43})", self.headers.get("Authorization", ""))
+        return match[1] if match else None
+
+    def session_mode(self):
+        return self.server.sessions.authorize(self.bearer())
+
     def do_GET(self):
         self.dispatch(False)
 
@@ -163,7 +174,12 @@ class LocalHandler(BaseHTTPRequestHandler):
                 self.response(503, {"error": "The browser assets are missing."})
                 return
             self.response(200 if asset else 204, asset.read_bytes() if asset else b"", mime)
-        elif path == "/api/world":
+            return
+        mode = self.session_mode()
+        if mode is None:
+            self.response(401, {"error": "Open an application session."})
+            return
+        if path == "/api/world":
             self.response(200, sim.static_world())
         elif path.startswith("/api/terrain/"):
             parts = path.removeprefix("/api/terrain/").split("/")
@@ -175,10 +191,34 @@ class LocalHandler(BaseHTTPRequestHandler):
                 return
             self.response(200, sim.chunk_data(cx, cy))
         elif path == "/api/state":
-            self.response(200, sim.snapshot())
+            self.response(200, sim.snapshot(mode=mode))
         elif path == "/api/models":
+            if mode != "admin":
+                self.response(403, {"error": "Administrator mode is required."})
+                return
             self.response(200, sim.provider.status())
+        elif path.startswith("/api/archive/"):
+            if mode not in {"observer", "admin"}:
+                self.response(403, {"error": "Personal Archive access requires an owner observation session."})
+                return
+            section, separator, key = path.removeprefix("/api/archive/").partition("/")
+            if separator:
+                item = archive_detail(sim.store, section, key)
+                self.response(200 if item else 404, item or {"error": "Archive record unavailable."})
+            else:
+                cursor = query.get("before", [""])[0]
+                if cursor and (not cursor.isascii() or not cursor.isdecimal() or len(cursor) > 18):
+                    raise Rejected("Invalid archive cursor.")
+                results = browse_personal_archive(sim.store, section, query=query.get("q", [""])[0],
+                                                  before=int(cursor) if cursor else None,
+                                                  category=query.get("category", [""])[0],
+                                                  after_utc=query.get("from", [""])[0],
+                                                  before_utc=query.get("to", [""])[0])
+                self.response(200, results)
         elif path in {"/api/events", "/api/creations"}:
+            if path == "/api/events" and mode == "visitor":
+                self.response(403, {"error": "History access requires an owner observation session."})
+                return
             before = query.get("before", [None])[0]
             if before is not None and (not before.isdecimal() or len(before) > 18):
                 raise Rejected("Invalid history cursor.")
@@ -186,11 +226,11 @@ class LocalHandler(BaseHTTPRequestHandler):
             with sim.store.lock:
                 rows = (sim.store.events(sim.store.db, before=cursor) if path == "/api/events"
                         else sim.store.artifacts(sim.store.db, before=cursor,
-                                                 shared_only=query.get("view") == ["visitor"]))
+                                                 shared_only=mode == "visitor"))
             self.response(200, rows)
         elif path.startswith("/api/creations/"):
             identifier = path.removeprefix("/api/creations/")
-            visitor = query.get("view") == ["visitor"]
+            visitor = mode == "visitor"
             item = sim.creation(identifier, visitor=visitor)
             self.response(200 if item else 404, item or {"error": "Creation unavailable."})
         else:
@@ -206,9 +246,22 @@ class LocalHandler(BaseHTTPRequestHandler):
             raise Rejected("Invalid JSON request.") from None
         if not isinstance(data, dict):
             raise Rejected("Expected a JSON object.")
+        if path == "/api/session":
+            if set(data) != {"mode"}:
+                raise Rejected("Choose one local viewing mode.")
+            token = self.server.sessions.issue(data["mode"], self.bearer())
+            self.response(200, {"token": token, "mode": data["mode"]})
+            return
+        mode = self.session_mode()
+        if mode is None:
+            self.response(401, {"error": "Open an application session."})
+            return
         family, _, action = path.removeprefix("/api/").partition("/")
         if not path.startswith("/api/") or family not in {"visitor", "admin"}:
             self.response(404, {"error": "Unknown capability group."})
+            return
+        if family != mode:
+            self.response(403, {"error": f"Switch to {family} mode to use this capability."})
             return
         sim = self.server.sim
         handler = sim.admin if family == "admin" else sim.visitor

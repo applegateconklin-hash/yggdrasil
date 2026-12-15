@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id);
 const icons = {moving: "›", reading: "▤", researching: "⌕", writing: "✎", resting: "☾",
   conversing: "❞", creating: "✦", reflecting: "◇", idle: "·", exploring: "◉"};
 const modes = {
-  observer: [["resident", "Identity"], ["events", "Events"], ["creations", "Creations"], ["object", "Inspect"]],
+  observer: [["resident", "Identity"], ["archive", "Personal Archive"], ["events", "Events"], ["creations", "Creations"], ["object", "Inspect"]],
   visitor: [["talk", "Conversation"], ["object", "Interact"], ["creations", "Shared"]],
   admin: [["admin", "Controls"], ["events", "History"], ["creations", "Creations"]],
 };
@@ -15,6 +15,9 @@ let selection, inventory, objectResult, toastTimer, signature, archivedEvents = 
 let moreCreations = true;
 let talkingDraft = "", keys = new Set(), pad = null, moveInFlight = false, changedVisitor = 0;
 let lastMessageCount = 0, stopped = false;
+let sessionToken, openingSession, viewRevision = 0, changingMode = false;
+let archiveOptions = {section: "writings", q: "", category: "", from: "", to: ""};
+let archiveResults, archiveSerial = 0;
 
 function node(tag, value, className) {
   const element = document.createElement(tag);
@@ -54,11 +57,37 @@ async function run(work, control) {
   catch (error) { toast(error.message); }
   finally { if (control) control.disabled = false; }
 }
-async function api(path, data) {
-  const options = data === undefined ? {} :
-    {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)};
+async function openSession(next) {
+  const previous = sessionToken;
+  const response = await fetch("/api/session", {
+    method: "POST",
+    headers: {"Content-Type": "application/json", ...(previous ? {Authorization: `Bearer ${previous}`} : {})},
+    body: JSON.stringify({mode: next}),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error ?? "Could not open a local session.");
+  sessionToken = result.token;
+}
+
+async function api(path, data, retry = true) {
+  if (!sessionToken) {
+    openingSession ??= openSession(mode).finally(() => { openingSession = undefined; });
+    await openingSession;
+  }
+  const token = sessionToken, revision = viewRevision;
+  const options = {headers: {Authorization: `Bearer ${token}`}};
+  if (data !== undefined) {
+    options.method = "POST";
+    options.headers["Content-Type"] = "application/json";
+    options.body = JSON.stringify(data);
+  }
   const response = await fetch("/api/" + path, options);
   const result = await response.json();
+  if (revision !== viewRevision) throw new Error("The viewing mode changed.");
+  if (response.status === 401 && retry && !changingMode && token === sessionToken) {
+    sessionToken = undefined;
+    return api(path, data, false);
+  }
   if (!response.ok) throw new Error(result.error ?? "Local request failed.");
   return result;
 }
@@ -88,8 +117,9 @@ function changeTab(next) {
     else item.removeAttribute("aria-current");
   }
   paintPanel();
+  if (next === "archive" && !archiveResults) run(() => loadArchive());
 }
-function changeMode(next) {
+function paintMode(next) {
   mode = next;
   keys.clear(); pad = null;
   document.querySelectorAll("[data-mode]").forEach(control => {
@@ -108,14 +138,34 @@ function changeMode(next) {
   paintPresence();
   if (mode === "admin") run(loadModels);
 }
+async function changeMode(next) {
+  if (changingMode || next === mode) return;
+  changingMode = true;
+  viewRevision++;
+  archiveSerial++;
+  try {
+    if (openingSession) await openingSession;
+    await openSession(next);
+    archiveResults = undefined;
+    if ($("reader").open) $("reader").close();
+    $("reading-body").textContent = "";
+    $("reading-title").textContent = "";
+    render();
+    simulation = undefined;
+    paintMode(next);
+    await refresh();
+  } finally { changingMode = false; }
+}
 function mapSelect(type, key) {
   selection = {type, key};
   objectResult = undefined;
   renderer.select(key);
   const interactMode = mode === "admin" ? "observer" : mode;
-  if (interactMode !== mode) changeMode(interactMode);
-  signature = undefined;
-  changeTab("object");
+  run(async () => {
+    if (interactMode !== mode) await changeMode(interactMode);
+    signature = undefined;
+    changeTab("object");
+  });
 }
 function findVisitorPlace(visitor) {
   if (!visitor?.active) return undefined;
@@ -157,6 +207,7 @@ function paintPanel() {
   const relevant = {
     resident: () => [identity, simulation.relationship, events.filter(e => e.origin === "inhabitant").slice(0, 3)],
     events: () => [events, archivedEvents],
+    archive: () => [archiveResults, archiveOptions],
     creations: () => [creations, olderCreations, moreCreations],
     talk: () => [messages, visitor.active, findVisitorPlace(visitor), close, identity?.name, status.paused],
     object: () => [selection, objectResult, findVisitorPlace(visitor)],
@@ -166,7 +217,7 @@ function paintPanel() {
   if (signature === next) return;
   signature = next;
   ({
-    resident: showResident, events: showEvents, creations: showCreations, talk: showTalk,
+    resident: showResident, archive: showArchive, events: showEvents, creations: showCreations, talk: showTalk,
     object: showObject, admin: showAdmin,
   })[tab]();
 }
@@ -197,6 +248,65 @@ function showResident() {
   parts.push(title("Recent activity"), eventList(events.filter(e => e.origin === "inhabitant").slice(0, 3)));
   render(...parts);
 }
+async function loadArchive(cursor) {
+  const serial = ++archiveSerial, revision = viewRevision;
+  const {section, ...options} = archiveOptions;
+  const query = new URLSearchParams(Object.entries(options).filter(([, value]) => value));
+  if (cursor) query.set("before", cursor);
+  const results = await api(`archive/${section}?${query}`);
+  if (serial !== archiveSerial || revision !== viewRevision || mode === "visitor") return;
+  archiveResults = results;
+  signature = undefined;
+  paintPanel();
+}
+
+function showArchive() {
+  const form = node("form", undefined, "fields");
+  const sections = {writings: "Writings and journal", memories: "Memories and discoveries",
+    profile: "Interests, projects and self-description", life: "Life history"};
+  const section = node("select");
+  section.name = "section";
+  for (const [name, label] of Object.entries(sections)) {
+    const option = node("option", label); option.value = name; section.append(option);
+  }
+  section.value = archiveOptions.section;
+  const search = field("Search full text", "q", archiveOptions.q, "search");
+  search.lastChild.maxLength = 140;
+  const filters = node("details");
+  filters.append(node("summary", "Filters"), field("Category", "category", archiveOptions.category, "text"),
+    field("From date", "from", archiveOptions.from, "date"), field("Through date", "to", archiveOptions.to, "date"));
+  const submit = node("button", "Search archive");
+  submit.type = "submit";
+  form.append(append(node("label", "Collection"), section), search, filters, submit);
+  form.querySelectorAll("input").forEach(input => { input.required = false; });
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    archiveOptions = Object.fromEntries(new FormData(form));
+    run(() => loadArchive(), submit);
+  });
+
+  const records = archiveResults?.items ?? [];
+  const children = [title("Personal Archive"), form,
+    list(records, item => {
+      const label = item.title || item.kind;
+      return append(node("li"),
+        button(label, async () => {
+          const revision = viewRevision;
+          const data = await api(`archive/${archiveOptions.section}/${item.id}`);
+          if (revision === viewRevision && tab === "archive") {
+            openReading(data.kind, data.title, data.body,
+              `${new Date(data.recorded_at).toLocaleString()} · Event ${data.event_id}`);
+          }
+        }, "subtle"),
+        node("small", `${item.kind} · ${new Date(item.recorded_at).toLocaleString()}`),
+        item.excerpt ? muted(item.excerpt) : node("span")
+      );
+    }, archiveResults ? "No matching records." : "Loading archive…")];
+  if (archiveResults?.next) children.push(button("Older matches", () => loadArchive(archiveResults.next)));
+  if (records.length) children.push(button("Newest matches", () => loadArchive()));
+  render(...children);
+}
+
 function eventList(events) {
   return list(events, event => append(node("li", undefined, "event"), node("p", event.summary),
     node("small", String(event.id) + " · " + event.origin.toUpperCase() + " · " +
@@ -217,7 +327,7 @@ function showEvents() {
 }
 function creationItem(item) {
   return append(node("li", undefined, "item"), button(item.title, async () => {
-    const record = await api("creations/" + encodeURIComponent(item.id) + (mode === "visitor" ? "?view=visitor" : ""));
+    const record = await api("creations/" + encodeURIComponent(item.id));
     openReading(record.kind === "reflect" ? "JOURNAL" : record.kind === "craft" ? "OBJECT" : "DOCUMENT",
       record.title, record.body, record.folder + " · Event " + record.updated_event);
   }, "linklike"), node("small", item.folder + " · " +
@@ -233,8 +343,7 @@ function showCreations() {
   if (moreCreations && simulation.creations.length === 48) {
     children.push(button("Load older creations", async () => {
       const cursor = olderCreations.at(-1) ?? simulation.creations.at(-1);
-      const view = mode === "visitor" ? "&view=visitor" : "";
-      const page = await api("creations?before=" + cursor.updated_event + view);
+      const page = await api("creations?before=" + cursor.updated_event);
       olderCreations.push(...page);
       moreCreations = page.length === 48;
       paintPanel();
@@ -456,14 +565,15 @@ function showAdmin() {
 
 async function refresh() {
   if (stopped) return;
-  const started = performance.now();
+  const started = performance.now(), revision = viewRevision;
   const fresh = await api("state");
+  if (revision !== viewRevision) return;
   if (changedVisitor > started && simulation) {
     fresh.visitor = simulation.visitor;
     fresh.can_talk = simulation.can_talk;
   }
   simulation = fresh;
-  renderer.state(simulation);
+  renderer?.state(simulation);
   $("connection").textContent = "Local world online";
   $("light").className = "online";
   $("map-error").hidden = true;
@@ -473,9 +583,10 @@ async function refresh() {
 async function poll() {
   if (stopped) return;
   try {
+    if (changingMode) return;
     if (!world) {
       world = await api("world");
-      renderer = worldRenderer($("map"), world, mapSelect, () => setFollow(false));
+      renderer = worldRenderer($("map"), world, mapSelect, () => setFollow(false), (x, y) => api(`terrain/${x}/${y}`));
     }
     await refresh();
   } catch {
@@ -487,7 +598,7 @@ async function poll() {
 }
 
 document.querySelectorAll("[data-mode]").forEach(item =>
-  item.addEventListener("click", () => changeMode(item.dataset.mode)));
+  item.addEventListener("click", () => run(() => changeMode(item.dataset.mode), item)));
 function setFollow(value) {
   following = value;
   $("follow").setAttribute("aria-pressed", following);
@@ -533,5 +644,5 @@ setInterval(async () => {
   } catch (error) { toast(error.message); }
   finally { moveInFlight = false; }
 }, 62);
-changeMode("observer");
+paintMode("observer");
 poll();

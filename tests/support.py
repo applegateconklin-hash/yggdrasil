@@ -2,7 +2,7 @@ import collections
 import json
 import threading
 import time
-from urllib.request import Request, urlopen
+from tools.local_api import local_request
 
 
 class MockProvider:
@@ -39,8 +39,4 @@ def until(predicate, timeout=5):
 
 
 def local_json(origin, path, payload=None, headers=None):
-    header = {"Origin": origin, "Content-Type": "application/json"}
-    header.update(headers or {})
-    data = json.dumps(payload).encode() if payload is not None else None
-    with urlopen(Request(origin + path, data, header), timeout=6) as response:
-        return json.load(response)
+    return local_request(origin, path, payload, headers)

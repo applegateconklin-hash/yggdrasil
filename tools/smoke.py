@@ -11,17 +11,13 @@ import time
 from contextlib import closing
 from pathlib import Path
 from urllib.error import URLError
-from urllib.request import Request, urlopen
+from .local_api import local_request
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def request(port, path, body=None):
-    origin = f"http://127.0.0.1:{port}"
-    payload = json.dumps(body).encode() if body is not None else None
-    with urlopen(Request(origin + path, payload, {"Origin": origin, "Content-Type": "application/json"}),
-                 timeout=8) as response:
-        return json.load(response)
+    return local_request(f"http://127.0.0.1:{port}", path, body)
 
 
 def command(args):

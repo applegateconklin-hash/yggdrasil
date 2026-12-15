@@ -300,7 +300,7 @@ class Simulation:
                     return
                 self.phase = "thinking"
 
-    def snapshot(self):
+    def snapshot(self, mode="admin"):
         with self.condition, self.store.lock:
             db = self.store.db
             state = self.world(db)
@@ -312,11 +312,27 @@ class Simulation:
                                "paused": self.paused, "step_pending": self.step_pending,
                                "stopping": self.stopping, "worker_alive": self.worker.is_alive(),
                                "next_decision_seconds": None if self.paused else max(0, round(self.next_due - self.clock()))}
-            state["events"] = self.store.events(db, limit=32)
+            state["events"] = self.store.events(db, limit=32) if mode != "visitor" else []
             state["messages"] = [dict(row) for row in db.execute(
                 "SELECT id,speaker,body,pending,reply_to FROM messages ORDER BY id DESC LIMIT 32")][::-1]
-            state["creations"] = self.store.artifacts(db)
-            state["backups"] = self.store.backup_ids()
+            state["creations"] = self.store.artifacts(db, shared_only=mode == "visitor")
+            state["backups"] = self.store.backup_ids() if mode == "admin" else []
+            if mode == "visitor":
+                kind = state["activity"]["kind"]
+                state["activity"] = {key: value for key, value in state["activity"].items()
+                                     if key in {"kind", "start", "until", "origin", "path"}}
+                state["activity"]["label"] = {
+                    "writing": "Writing", "reading": "Reading", "creating": "Creating",
+                    "reflecting": "Reflecting", "researching": "Researching", "resting": "Resting",
+                    "moving": "Walking", "exploring": "Exploring", "conversing": "In conversation",
+                }.get(kind, "Taking a quiet moment")
+                if state["identity"]:
+                    state["identity"] = {"name": state["identity"]["name"]}
+                state["status"]["error"] = None
+                state.pop("config", None)
+                state.pop("relationship", None)
+                state.pop("recent_readings", None)
+                state.pop("discovered_places", None)
             state["wildlife"] = json.loads(json.dumps(self.ecology.animals))
             state["ecology"] = {"populations": self.populations.copy(), "transitions": self.ecology.transitions,
                                 "worker_alive": self.environment.is_alive(),

@@ -253,7 +253,7 @@ function position(place, activity, tick) {
 
 const terrainColors = ["#82965d", "#506d4d", "#75805a", "#577c83", "#79917a", "#a4a779", "#9e825d"];
 
-function terrainPainter(region) {
+function terrainPainter(region, fetchChunk) {
   const chunks = new Map();
   const pending = new Set();
   const [left, top] = region.origin;
@@ -264,9 +264,7 @@ function terrainPainter(region) {
   async function load(cx, cy, key) {
     pending.add(key);
     try {
-      const reply = await fetch(`/api/terrain/${cx}/${cy}`);
-      if (!reply.ok) throw new Error("Terrain chunk unavailable");
-      const chunk = await reply.json();
+      const chunk = await fetchChunk(cx, cy);
       const sheet = document.createElement("canvas");
       sheet.width = span; sheet.height = span;
       const ctx = sheet.getContext("2d");
@@ -376,13 +374,13 @@ function wildlife(ctx, animals, tick, paused, bounds) {
   }
 }
 
-export function worldRenderer(canvas, world, select, unfollow) {
+export function worldRenderer(canvas, world, select, unfollow, fetchChunk) {
   const ctx = canvas.getContext("2d");
   const scenic = document.createElement("canvas");
   scenic.width = WIDTH; scenic.height = HEIGHT;
   mapStatic(scenic.getContext("2d"), world);
   const region = world.region;
-  const paintTerrain = terrainPainter(region);
+  const paintTerrain = terrainPainter(region, fetchChunk);
   const [left, top] = region.origin;
   const right = left + region.tiles[0] * region.tile_size;
   const bottom = top + region.tiles[1] * region.tile_size;

@@ -70,10 +70,19 @@ def browser_checks(origin, output, headed):
         finish_step(page, origin, "browse")
         finish_step(page, origin, "read")
         finish_step(page, origin, "write")
+        finish_step(page, origin, "reflect")
         expect(page.get_by_role("button", name="Resume")).to_be_visible()
         page.screenshot(path=output / "administrator.png", full_page=True)
         page.get_by_role("button", name="Observer").click()
         expect(page.get_by_role("heading", name="Alder", exact=True)).to_be_visible()
+        page.get_by_role("button", name="Personal Archive").click()
+        page.get_by_role("searchbox", name="Search full text").fill("Lantern seed")
+        page.get_by_role("button", name="Search archive", exact=True).click()
+        page.get_by_role("button", name="Unfiled garden journal").click()
+        expect(page.get_by_role("dialog").get_by_text("I wrapped a lantern seed in linen.", exact=False)).to_be_visible()
+        page.screenshot(path=output / "personal-archive.png", full_page=True)
+        page.get_by_role("button", name="Close reading").click()
+        checks["silent_personal_archive"] = True
         page.get_by_role("button", name="Follow inhabitant").click()
         expect(page.get_by_role("button", name="Stop following")).to_be_visible()
         page.get_by_role("button", name="Stop following").click()
@@ -95,6 +104,10 @@ def browser_checks(origin, output, headed):
         checks["expanded_region_camera"] = map_view.evaluate("(canvas) => canvas.toDataURL()") != before
         page.get_by_role("button", name="Village", exact=True).click()
         page.get_by_role("button", name="Visitor", exact=True).click()
+        expect(page.get_by_role("button", name="Personal Archive")).to_have_count(0)
+        page.get_by_role("button", name="Shared", exact=True).click()
+        expect(page.get_by_role("button", name="Unfiled garden journal")).to_have_count(0)
+        page.get_by_role("button", name="Conversation", exact=True).click()
         page.get_by_role("button", name="Enter as Rigr").click()
         expect(page.get_by_role("heading", name="South Gate", exact=True)).to_be_visible()
         keyboard_walk(page, origin, "ArrowUp", "y", 405, False)
@@ -170,6 +183,8 @@ def main():
         {"choice": "read:book-lever"},
         {"choice": "write", "title": "Window notes", "body": "The cedar leaf catches the light.",
          "folder": "Observations", "shared": True},
+        {"choice": "reflect", "title": "Unfiled garden journal",
+         "body": "I wrapped a lantern seed in linen.\nI will check it in the morning."},
         lambda _system, observation, _schema, _config:
             ({"choice": "reply:" + str(json.loads(observation)["messages"][-1]["id"]),
               "body": "I set it beside the window."}, {}),

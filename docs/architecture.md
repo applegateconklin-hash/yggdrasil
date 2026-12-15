@@ -61,3 +61,8 @@ The V1 perception layer derives the scene from the resident's current route posi
 Every memory retains its original event link. Schema 5 adds a bounded term index with a maximum of 40 candidates per query term plus 128 recent records. Older distinctive memories can surface through relevant terms. Up to eight source-linked excerpts enter a decision, with pending conversation terms weighted above ambient topics. This lexical retrieval uses bounded candidates rather than exhaustive semantic similarity. Unseen visitor arrivals and unrelated world events stay outside the decision input. Evidence for authored profile changes must refer to known experience.
 
 Authoring a new self-description, name, goal, preference, interest, relationship or project appends a complete profile version. The migration recovers earlier versions when the Genesis decision and its linked authored text unambiguously identify the version. Original records remain available. No model reasoning trace is stored. The deterministic tests exercise permissions and persistence independently of what a model might spontaneously choose.
+
+
+## Personal Archive contract
+
+`POST /api/session` opens a local mode and returns a short-lived bearer token used by the local client. Static assets and desktop readiness are available before the token. `GET /api/archive/{section}` lists writings, memories, profile versions or life history. It accepts `q`, `category`, `from`, `to` and numeric `before` cursors. `GET /api/archive/{section}/{id}` returns the complete selected record to the owner. New persistent drafts will appear in the writings section once the creation milestone implements them.
