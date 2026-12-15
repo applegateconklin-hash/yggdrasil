@@ -4,9 +4,11 @@ A persistent local world with one autonomous simulated inhabitant. The Windows b
 
 ## Launch on Windows
 
-1. Use Python 3.11 or newer with SQLite JSON support. The application uses the Python standard library and has no runtime packages to install.
-2. Keep the existing Ollama service running at 127.0.0.1 on port 11434. Verify `ollama list` includes `qwen3.8:27b` or select another installed local model under Administrator. YGGDRASIL never downloads a model.
-3. Double-click `Launch-Yggdrasil.cmd` or run `.\Launch-Yggdrasil.cmd` from PowerShell. The launcher opens [Birch Crossing](http://127.0.0.1:8765/) and keeps the backend in its console. On a fresh world, the first generation may take longer while Ollama loads the model.
+1. Use Python 3.11 or newer with SQLite JSON support, Google Chrome, and the Windows Ollama installation. The runtime uses the Python standard library.
+2. Double-click `Install-Yggdrasil-Shortcut.cmd` once to install or repair **YGGDRASIL** on your Windows Desktop.
+3. Double-click **YGGDRASIL** on the Desktop. It checks the configured local model, starts or reconnects to the backend, and opens a dedicated Chrome application window. The launcher can start the installed Ollama endpoint if needed. The first decision may take longer while Ollama loads the model.
+
+On the owner machine the shortcut is already installed. Closing the Chrome app window leaves the world running. Use **Administrator → Stop simulation** to save and shut down. [Desktop setup, settings and logs](docs/desktop.md).
 
 Alternative launch and isolated database examples
 
@@ -15,7 +17,7 @@ python -m yggdrasil --open
 .\Launch-Yggdrasil.cmd --no-open --port 8767 --data data\experiment\world.sqlite3
 ```
 
-The default world is `data\world.sqlite3`. Close the browser whenever you want. For a clean shutdown, use **Administrator → Stop simulation** and confirm, or press **Ctrl+C** in the launch console.
+The default world is `data\world.sqlite3`. For a console launch, **Ctrl+C** in that console also saves and shuts down.
 
 ## Operating modes
 
@@ -41,7 +43,7 @@ python -m venv .venv
 .venv\Scripts\python.exe -m tools.live_qualify --browser --output evidence/runs/new-live
 ```
 
-Run the smoke and live qualification sequentially. Both run on isolated SQLite worlds and use the existing Ollama endpoint. The deterministic browser check uses a mock provider. The live check reports which actions the model chose in its bounded scenarios. Output directories must be new. [Qualification evidence](evidence/README.md) records the observed results.
+Run the smoke and live qualification sequentially. Both run on isolated SQLite worlds and use the existing Ollama endpoint. The deterministic browser check uses a mock provider. The live check reports which actions the model chose in its bounded scenarios. Output directories must be new. [Genesis qualification](evidence/README.md) records the observed results.
 
 ## Next development
 

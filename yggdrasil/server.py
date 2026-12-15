@@ -1,8 +1,11 @@
 """Loopback-only JSON API and static browser presentation."""
 
 import argparse
+import hashlib
 import json
 import logging
+import os
+import socket
 import sqlite3
 import threading
 import webbrowser
@@ -17,26 +20,55 @@ from .simulation import Simulation
 from .store import FileLease, Store
 
 PROJECT = Path(__file__).resolve().parent.parent
+DEFAULT_PORT = 8765
+DEFAULT_OLLAMA_PORT = 11434
+DEFAULT_WORLD = PROJECT / "data" / "world.sqlite3"
+DESKTOP_PROTOCOL = 1
 LOG = logging.getLogger("yggdrasil")
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/world.js": ("world.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
-    "/favicon.ico": (None, "image/x-icon"),
+    "/favicon.ico": ("yggdrasil.ico", "image/x-icon"),
 }
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 
 
+def world_key(path):
+    canonical = os.path.normcase(str(Path(path).resolve()))
+    return hashlib.sha256(os.fsencode(canonical)).hexdigest()
+
+
 class LocalServer(ThreadingHTTPServer):
     request_queue_size = 12
+    allow_reuse_address = os.name != "nt"
 
-    def __init__(self, port, simulation):
+    def __init__(self, port, simulation, ollama_port=DEFAULT_OLLAMA_PORT):
         self.sim = simulation
         self.closing = False
+        self.ollama_port = ollama_port
         super().__init__(("127.0.0.1", port), LocalHandler)
         self.origin = f"http://127.0.0.1:{self.server_port}"
+
+    def server_bind(self):
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+    def readiness(self):
+        sim = self.sim
+        ready = bool(sim and not self.closing and sim.worker.is_alive())
+        model = None
+        if ready:
+            with sim.store.lock:
+                model = sim.store.state(sim.store.db)["config"]["model"]
+        return {
+            "application": "YGGDRASIL", "desktop_protocol": DESKTOP_PROTOCOL, "ready": ready,
+            "stopping": self.closing, "pid": os.getpid(), "ollama_port": self.ollama_port,
+            "world": world_key(sim.store.path) if sim else None, "model": model,
+        }
 
 
 class LocalHandler(BaseHTTPRequestHandler):
@@ -75,15 +107,19 @@ class LocalHandler(BaseHTTPRequestHandler):
 
     def dispatch(self, post):
         try:
-            if self.server.closing:
-                self.response(503, {"error": "The simulation is stopping."})
-                return
             if not self.authorized(post):
                 self.response(403, {"error": "Loopback requests require the application origin."})
                 return
             path = urlsplit(self.path)
             if path.scheme or path.netloc:
                 raise Rejected("Use an application path.")
+            if not post and path.path == "/api/ready":
+                readiness = self.server.readiness()
+                self.response(200 if readiness["ready"] else 503, readiness)
+                return
+            if self.server.closing:
+                self.response(503, {"error": "The simulation is stopping."})
+                return
             if post:
                 self.handle_post(path.path)
             else:
@@ -154,9 +190,9 @@ class LocalHandler(BaseHTTPRequestHandler):
 
 def main():
     parser = argparse.ArgumentParser(description="Launch the local YGGDRASIL simulation.")
-    parser.add_argument("--port", type=int, default=8765)
-    parser.add_argument("--ollama-port", type=int, default=11434)
-    parser.add_argument("--data", type=Path, default=PROJECT / "data" / "world.sqlite3")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT)
+    parser.add_argument("--ollama-port", type=int, default=DEFAULT_OLLAMA_PORT)
+    parser.add_argument("--data", type=Path, default=DEFAULT_WORLD)
     parser.add_argument("--open", action=argparse.BooleanOptionalAction, default=False,
                         help="Open the world in the default browser.")
     args = parser.parse_args()
@@ -166,7 +202,9 @@ def main():
     try:
         if not all(1 <= port <= 65535 for port in (args.port, args.ollama_port)):
             parser.error("Ports must be between 1 and 65535.")
-        with LocalServer(args.port, None) as server:
+        if not all((PROJECT / "web" / file).is_file() for file, _ in ASSETS.values()):
+            raise RuntimeError("Browser assets are missing. Repair the YGGDRASIL project files.")
+        with LocalServer(args.port, None, args.ollama_port) as server:
             lock_dir = PROJECT / "data"
             lock_dir.mkdir(exist_ok=True)
             try:
