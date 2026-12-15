@@ -61,6 +61,9 @@ def checked(result):
 
 
 class QualificationJob:
+    def __init__(self, cpu_limit_percent=CPU_LIMIT_PERCENT):
+        self.cpu_limit_percent = cpu_limit_percent
+
     def __enter__(self):
         api = self.api = ct.WinDLL("kernel32", use_last_error=True)
         api.CreateJobObjectW.argtypes = (wintypes.LPVOID, wintypes.LPCWSTR)
@@ -74,10 +77,11 @@ class QualificationJob:
         limits = ExtendedLimits()
         limits.basic.flags = 0x2000 | 0x200  # Terminate on job close and enforce job memory.
         limits.job_memory = MEMORY_LIMIT_GIB * GIB
-        cpu = CpuRate(0x1 | 0x4, CPU_LIMIT_PERCENT * 100)  # Enable rate control and enforce a hard cap.
         try:
             checked(api.SetInformationJobObject(self.handle, 9, ct.byref(limits), ct.sizeof(limits)))
-            checked(api.SetInformationJobObject(self.handle, 15, ct.byref(cpu), ct.sizeof(cpu)))
+            if self.cpu_limit_percent is not None:
+                cpu = CpuRate(0x1 | 0x4, self.cpu_limit_percent * 100)
+                checked(api.SetInformationJobObject(self.handle, 15, ct.byref(cpu), ct.sizeof(cpu)))
         except BaseException:
             api.CloseHandle(self.handle)
             raise
@@ -113,8 +117,12 @@ def own_listener(process, listen_port):
                for line in output.splitlines() if (parts := line.split()))
 
 
-@contextmanager
 def cpu_ollama(job, root, listen_port):
+    return isolated_ollama(job, root, listen_port, cpu_only=True)
+
+
+@contextmanager
+def isolated_ollama(job, root, listen_port, *, cpu_only, model=MODEL):
     binary = installed_ollama()
     if not binary:
         raise RuntimeError("The installed Ollama executable was not found.")
@@ -124,10 +132,11 @@ def cpu_ollama(job, root, listen_port):
         "OLLAMA_HOST": f"127.0.0.1:{listen_port}", "OLLAMA_NO_CLOUD": "1", "OLLAMA_NOPRUNE": "1",
         "OLLAMA_NOHISTORY": "1", "OLLAMA_NUM_PARALLEL": "1", "OLLAMA_MAX_LOADED_MODELS": "1",
         "OLLAMA_KEEP_ALIVE": "2m", "OLLAMA_TMPDIR": str(temporary),
-        "CUDA_VISIBLE_DEVICES": "-1", "GGML_VK_VISIBLE_DEVICES": "-1", "OLLAMA_VULKAN": "0",
-        "HIP_VISIBLE_DEVICES": "-1", "ROCR_VISIBLE_DEVICES": "-1", "OLLAMA_IGPU_ENABLE": "0",
         "HTTP_PROXY": "", "HTTPS_PROXY": "", "ALL_PROXY": "",
     }
+    if cpu_only:
+        env.update({"CUDA_VISIBLE_DEVICES": "-1", "GGML_VK_VISIBLE_DEVICES": "-1", "OLLAMA_VULKAN": "0",
+                    "HIP_VISIBLE_DEVICES": "-1", "ROCR_VISIBLE_DEVICES": "-1", "OLLAMA_IGPU_ENABLE": "0"})
     log_path = root / "ollama.log"
     with log_path.open("wb") as log:
         process = job.launch([binary, "serve"], log, env=env, cwd=root)
@@ -144,13 +153,15 @@ def cpu_ollama(job, root, listen_port):
         else:
             raise RuntimeError("The isolated Ollama endpoint did not become ready.")
         if not own_listener(process, listen_port):
-            raise RuntimeError("The responding loopback endpoint is not the owned CPU Ollama process.")
+            raise RuntimeError("The responding loopback endpoint is not the owned Ollama process.")
         lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
         devices = [line for line in lines if 'msg="inference compute"' in line]
-        if not devices or any(not re.search(r"\blibrary=cpu\b", line) for line in devices):
+        if cpu_only and (not devices or any(not re.search(r"\blibrary=cpu\b", line) for line in devices)):
             raise RuntimeError("Isolated Ollama did not confirm CPU-only devices.")
-        if MODEL not in client.status(refresh=True)["models"] or not has_local_weights(
-                client.request("/api/show", {"model": MODEL})):
+        if not cpu_only and not any(re.search(r"\blibrary=cuda\b", line) for line in devices):
+            raise RuntimeError("Isolated Ollama did not report the approved NVIDIA CUDA device.")
+        if model not in client.status(refresh=True)["models"] or not has_local_weights(
+                client.request("/api/show", {"model": model})):
             raise RuntimeError("The configured Qwen model is unavailable as an installed local model.")
         yield client, process, version
 
