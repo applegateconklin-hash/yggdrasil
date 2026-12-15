@@ -188,6 +188,26 @@ function reeds(g, kind, variant) {
 
 function furnishing(g, kind, variant) {
   shade(g, kind === "stone" ? 24 : 19);
+  if (kind === "birdhouse") {
+    stroke(g, [[1,2],[1,-19]], "#70543a", 4);
+    shape(g, [[-10,-12],[-10,-28],[10,-28],[10,-12]], "#ad8256");
+    shape(g, [[-14,-25],[0,-40],[14,-25],[10,-23],[0,-32],[-10,-23]], "#675949");
+    oval(g,1,-24,3,3.5,"#342e25");
+    stroke(g, [[1,-19],[6,-17]], "#dec08a", 2);
+    return;
+  }
+  if (kind === "note") {
+    shape(g, [[-12,-6],[8,-11],[13,-1],[-6,4]], "#f0dcaa");
+    stroke(g, [[-7,-5],[5,-8]], "#a68e62");
+    stroke(g, [[-5,-2],[6,-5]], "#aa936d");
+    return;
+  }
+  if (kind === "gift") {
+    shape(g, [[-13,-11],[12,-11],[13,2],[-11,4]], "#a78359");
+    shape(g, [[-13,-11],[-7,-17],[16,-17],[12,-11]], "#d2ac75");
+    stroke(g, [[1,-17],[0,-11],[1,3]], "#ebcf86", 2.5);
+    return;
+  }
   if (kind === "stone" || kind === "pebbles") {
     const minerals = [
       ["#838979", "#99a08c", "#757a76"], ["#788481", "#97a8a0", "#69716f"],
@@ -340,7 +360,8 @@ const families = [
   ["willow", "Trees", 4], ["reeds", "Water", 3], ["cattail", "Water", 3], ["lily", "Water", 3],
   ["stone", "Objects", 3], ["pebbles", "Objects", 3], ["log", "Objects", 3],
   ["stump", "Objects", 3], ["branch", "Objects", 3], ["bridge", "Objects", 2],
-  ["bench", "Objects", 2], ["fence", "Objects", 2], ["garden-bed", "Objects", 2],
+  ["bench", "Objects", 2], ["birdhouse", "Objects", 1],
+  ["note", "Objects", 1], ["gift", "Objects", 1], ["fence", "Objects", 2], ["garden-bed", "Objects", 2],
   ["squirrel", "Wildlife", 3, ["forage", "walk", "run", "climb", "rest"]],
   ["songbird", "Wildlife", 3, ["fly", "perch", "forage", "rest"]],
   ["mouse", "Wildlife", 3, ["walk", "run", "forage", "hide", "rest"]],

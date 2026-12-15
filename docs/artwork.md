@@ -10,6 +10,7 @@ Open `/artwork` in the running V1 application to inspect the rendered contact sh
 | reeds, cattail, lily | 3 each | Banks and shallow water. Reeds also texture the banks. |
 | stone, pebbles, log, stump, branch | 3 each | Terrain obstacle and ground decoration families |
 | bridge, bench, fence, garden-bed | 2 each | Built and managed environment. The actual crossing uses a full-width Canvas deck matched to terrain. |
+| birdhouse, note, gift | One base form each | Placed workshop piece, nearby owner note and supply gift. |
 | squirrel, songbird, mouse, butterfly, frog | 3–5 each | Wildlife sprite and supported state mapping in the manifest |
 | cat | 3 | Optional companion sprite with walking, following and resting poses |
 | trail, river, riverbank, bridge deck | Terrain-driven | Authoritative manifest and chunk geometry drawn by [world.js](../web/world.js) |

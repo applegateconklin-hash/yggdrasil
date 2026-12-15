@@ -188,3 +188,7 @@ dialog h2 { font: 1.9rem Georgia, serif; }
 .audio-controls label { display: flex; gap: .4rem; align-items: center; }
 .audio-controls input { width: 4.5rem; margin: 0; }
 .sky-readings { display: grid; gap: .22rem; padding-inline-start: 1.25rem; }
+
+.stewardship { display: grid; gap: .65rem; }
+.stewardship .letter { border-top: 1px solid var(--line); padding: .65rem 0; }
+.stewardship textarea { width: 100%; }

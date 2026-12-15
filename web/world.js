@@ -447,6 +447,8 @@ export function worldRenderer(canvas, world, select, unfollow, fetchChunk) {
     const [z, ox, oy] = transform;
     const x = ((event.clientX - rect.left) * WIDTH / rect.width - ox) / z;
     const y = ((event.clientY - rect.top) * HEIGHT / rect.height - oy) / z;
+    const crafted = state?.world_items?.find(item => Math.hypot(item.x - x, item.y - y) < 16);
+    if (crafted) { select("world-item", crafted.id); return; }
     const object = Object.entries(world.objects).find(([, item]) => Math.hypot(item.xy[0] - x, item.xy[1] - y) < 24);
     if (object) { select("object", object[0]); return; }
     const place = Object.entries(world.places).find(([key, room]) => {
@@ -478,6 +480,12 @@ export function worldRenderer(canvas, world, select, unfollow, fetchChunk) {
     paintTerrain.ground(ctx, bounds);
     ctx.drawImage(scenic, 0, 0);
     paintTerrain.scenery(ctx, bounds, z, state?.sky, tick);
+    for (const piece of state?.world_items ?? []) {
+      if (piece.x + 55 < bounds[0] || piece.x - 55 > bounds[2] ||
+          piece.y + 35 < bounds[1] || piece.y - 75 > bounds[3]) continue;
+      paintCachedAsset(ctx, piece.asset, piece.x, piece.y, Number(piece.id.split("-").at(-1)) % 3,
+        piece.kind === "flower" ? .85 + piece.growth / 10 : 1);
+    }
     if (state?.wildlife) wildlife(ctx, state.wildlife, tick, status.paused, bounds);
     for (const [key, item] of Object.entries(world.objects)) {
       const [x, y] = item.xy, chosen = selected === key;

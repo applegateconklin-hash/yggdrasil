@@ -52,7 +52,7 @@ def browser_checks(origin, output, headed):
         art.on("pageerror", lambda error: errors.append(str(error)))
         art.goto(origin + "/artwork")
         figures = art.locator("figure canvas")
-        expect(figures).to_have_count(31)
+        expect(figures).to_have_count(34)
         checks["artwork_preview"] = figures.evaluate_all(
             """canvases => canvases.every(canvas => {
                 const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
@@ -189,6 +189,23 @@ def browser_checks(origin, output, headed):
         assert not local_json(origin, "/api/state")["visitor"]["active"]
         checks["farewell_observer_and_async_mail"] = True
         page.get_by_role("button", name="Administrator").click()
+        page.get_by_role("button", name="Stewardship", exact=True).click()
+        page.get_by_role("combobox", name="Action", exact=True).select_option("place")
+        page.get_by_role("combobox", name="Item", exact=True).select_option("bench")
+        page.get_by_role("button", name="Apply to parcel").click()
+        expect(page.get_by_text("World change saved.", exact=True)).to_be_visible()
+        assert any(item["kind"] == "bench" for item in local_json(origin, "/api/state")["world_items"])
+        for label, value in (("Work title", "Archive fixture manuscript"), ("Subject", "Field studies"),
+                             ("Source or author", "Synthetic test fixture"), ("License or permission", "Fixture text"),
+                             ("Approved text", "A test text about the village.\n\nThe second page explores the clearing.")):
+            page.get_by_label(label, exact=True).fill(value)
+        page.get_by_role("button", name="Add library work").click()
+        expect(page.get_by_text("Library work added.", exact=True)).to_be_visible()
+        assert any(item["title"] == "Archive fixture manuscript" for item in local_json(origin, "/api/world")["catalog"])
+        page.screenshot(path=output / "stewardship.png", full_page=True)
+        checks["stewardship_and_library_addition"] = True
+        page.get_by_role("button", name="Administrator").click()
+        page.get_by_role("button", name="Controls", exact=True).click()
         page.get_by_role("button", name="Save snapshot").click()
         expect(page.get_by_role("status")).to_contain_text("Saved snapshot-")
         baseline = local_json(origin, "/api/state")

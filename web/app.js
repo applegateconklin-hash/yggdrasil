@@ -1,5 +1,6 @@
 import {worldRenderer} from "/world.js";
 import {createConversation} from "/conversation.js";
+import {createStewardship} from "/stewardship.js";
 import {createMail} from "/mail.js";
 import {createAmbientAudio} from "/sky.js";
 import {createWatchtowerDialog} from "/watchtower.js";
@@ -11,7 +12,7 @@ const modes = {
   observer: [["resident", "Identity"], ["archive", "Personal Archive"], ["sky", "Sky"], ["events", "Events"], ["creations", "Creations"], ["object", "Inspect"]],
   visitor: [["talk", "Conversation"], ["object", "Interact"], ["creations", "Shared"]],
   mail: [["mail", "Correspondence"]],
-  admin: [["admin", "Controls"], ["events", "History"], ["creations", "Creations"]],
+  admin: [["admin", "Controls"], ["stewardship", "Stewardship"], ["events", "History"], ["creations", "Creations"]],
 };
 const directions = {arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1],
   arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0]};
@@ -276,9 +277,11 @@ function paintPanel() {
     sky: () => [simulation.sky?.status, simulation.sky?.label, simulation.sky?.conditions, simulation.sky?.forecast],
     archive: () => [archiveResults, archiveOptions],
     creations: () => [creations, olderCreations, moreCreations],
+    stewardship: () => [simulation.events?.filter(item => item.origin === "owner" || item.kind === "proposal").slice(0, 5)],
     mail: () => [identity?.name, simulation.mail_unread],
     talk: () => [messages, simulation.message_before, simulation.visit, simulation.controls_visit, visitor.active, findVisitorPlace(visitor), close, identity?.name, status.paused],
-    object: () => [selection, objectResult, findVisitorPlace(visitor)],
+    object: () => [selection, objectResult, findVisitorPlace(visitor),
+      selection?.type === "world-item" ? simulation.world_items.find(item => item.id === selection.key) : null],
     admin: () => [config, status.paused, status.busy, status.step_pending, status.error, backups, inventory, deviceState, deviceCode, simulation.ecology?.populations],
   }[tab]();
   const next = JSON.stringify([mode, tab, relevant]);
@@ -286,7 +289,7 @@ function paintPanel() {
   signature = next;
   ({
     resident: showResident, archive: showArchive, events: showEvents, creations: showCreations, talk: showTalk,
-    object: showObject, admin: showAdmin, mail: showMail, sky: showSky,
+    object: showObject, admin: showAdmin, mail: showMail, sky: showSky, stewardship: showStewardship,
   })[tab]();
 }
 function showResident() {
@@ -335,7 +338,7 @@ async function loadArchive(cursor) {
 function showArchive() {
   const form = node("form", undefined, "fields");
   const sections = {writings: "Writings and journal", memories: "Memories and discoveries",
-    profile: "Interests, projects and self-description", life: "Life history"};
+    profile: "Interests, projects and self-description", versions: "Writing revisions", life: "Life history"};
   const section = node("select");
   section.name = "section";
   for (const [name, label] of Object.entries(sections)) {
@@ -449,6 +452,12 @@ function showCreations() {
   }
   render(...children);
 }
+const steward = createStewardship({node, append, button, api, report: toast});
+function showStewardship() {
+  if (!$("panel").contains(steward.root)) render(steward.root);
+  run(() => steward.update());
+}
+
 const mail = createMail({node, append, button, api, report: toast, openReading});
 function showMail() {
   if (!$("panel").contains(mail.root)) render(mail.root);
@@ -475,10 +484,16 @@ async function useObject(id, verb, fields = {}) {
   objectResult = await api("visitor/object", {id, verb, ...fields});
   if (objectResult.reading) {
     const reading = objectResult.reading;
-    openReading(reading.subject.toUpperCase(), reading.title, reading.body, reading.provenance);
+    openReading(reading.subject.toUpperCase(), reading.title, reading.body, [reading.provenance, reading.license].filter(Boolean).join(" · "));
   } else paintPanel();
 }
 function showObject() {
+  if (selection?.type === "world-item") {
+    const item = simulation.world_items.find(value => value.id === selection.key);
+    render(item ? title(item.title) : title("That object has moved"),
+      muted(item ? `Placed in the world at ${item.x}, ${item.y} · ${item.kind.replaceAll("_", " ")}` : "Select a visible object."));
+    return;
+  }
   const place = findVisitorPlace(simulation.visitor);
   const key = selection?.key;
   const parts = [];

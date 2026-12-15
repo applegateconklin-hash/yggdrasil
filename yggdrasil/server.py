@@ -36,6 +36,7 @@ DESKTOP_PROTOCOL = 2
 LOG = logging.getLogger("yggdrasil")
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
+    "/stewardship.js": ("stewardship.js", "text/javascript; charset=utf-8"),
     "/sky.js": ("sky.js", "text/javascript; charset=utf-8"),
     "/watchtower.js": ("watchtower.js", "text/javascript; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
@@ -255,6 +256,11 @@ class LocalHandler(BaseHTTPRequestHandler):
             if before and (not before.isascii() or not before.isdecimal() or len(before) > 18):
                 raise Rejected("Invalid conversation cursor.")
             self.response(200, sim.conversation(int(before) if before else None))
+        elif path == "/api/stewardship":
+            if mode != "admin" or self.private_transport:
+                self.response(403, {"error": "Stewardship requires local Administrator mode."})
+                return
+            self.response(200, sim.stewardship())
         elif path == "/api/models":
             if mode != "admin":
                 self.response(403, {"error": "Administrator mode is required."})
@@ -350,6 +356,8 @@ class LocalHandler(BaseHTTPRequestHandler):
                     raise RequestDenied(403, "Manage the world on the Windows host.")
                 if action.startswith("watchtower/"):
                     result = self.manage_watchtower(action.removeprefix("watchtower/"), data)
+                elif action.startswith("steward/"):
+                    result = sim.steward(action.removeprefix("steward/"), data)
                 else:
                     result = sim.admin(action, data)
                     if action == "restore" and self.server.watchtower:

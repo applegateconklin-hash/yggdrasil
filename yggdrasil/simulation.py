@@ -6,7 +6,8 @@ import threading
 import time
 import uuid
 
-from . import mail
+from . import mail, making
+from .knowledge import pages
 from .actions import Actions, Rejected, close_to_resident, finish, offer, schema, text
 from .conversation import KEY, Presence, page as conversation_page, pending_turn
 from .ecology import Ecology, LIMITS, habitat_for, initial_wildlife
@@ -46,6 +47,8 @@ class Simulation:
     def __init__(self, store, provider, archive, *, clock=time.monotonic, sky_settings=None,
                  sky_factory=Sky):
         self.store, self.provider, self.archive = store, provider, archive
+        if hasattr(archive, "bind"):
+            archive.bind(store)
         self.clock = clock
         self.presence = Presence(clock)
         self.actions = Actions(store, archive, presence=self.presence)
@@ -179,6 +182,10 @@ class Simulation:
                           *([item["title"] for item in identity["interest"][:5]] if identity else [])])
         current = state["activity"].get("resource")
         content = self.archive.read(current) if current else None
+        if content and "page" in state["activity"]:
+            sections = pages(content)
+            page = state["activity"]["page"]
+            content = content | {"body": sections[min(page, len(sections) - 1)][:1150], "page": page + 1, "pages": len(sections)}
         if current and current.startswith("mail:") and state["place"] == "home":
             item = db.execute("SELECT sender,body,kind FROM mail WHERE id=? AND recipient=?",
                               (current.partition(":")[2], self.store.resident_id)).fetchone()
@@ -204,6 +211,9 @@ class Simulation:
                        "conditions": report["conditions"], "forecast": report["forecast"][:3]}
         observation = {
             "identity": profile, **scene, "visitor_nearby": close_to_resident(state), "sky_outside": sky_observed,
+            "inventory": making.supplies(db, self.store.resident_id),
+            "working_parcel_spots": making.suggested_spots(db, self.habitat, state),
+            "nearby_made_objects": [dict(row) for row in making.nearby_items(db, state)],
             "departure": departure,
             "messages": [{**item, "body": item["body"][:350],
                           "basis": "communicated" if item["speaker"] == "visitor" else "authored"}
@@ -394,6 +404,7 @@ class Simulation:
             if mode == "admin":
                 state["sky_reference_configured"] = self.sky.settings is not None
                 state["sky_manual"] = state["config"].get("sky_manual", {})
+            state["world_items"] = making.items(db)
             state["wildlife"] = json.loads(json.dumps(self.ecology.animals))
             state["ecology"] = {"populations": self.populations.copy(), "transitions": self.ecology.transitions,
                                 "worker_alive": self.environment.is_alive(),
@@ -573,7 +584,8 @@ class Simulation:
         old_place = visitor_place(visitor["x"], visitor["y"])
         scale = 13 / math.hypot(dx, dy)
         x, y = round(visitor["x"] + dx * scale, 1), round(visitor["y"] + dy * scale, 1)
-        if self.habitat.clear((visitor["x"], visitor["y"]), (x, y)):
+        origin = visitor["x"], visitor["y"]
+        if self.habitat.clear(origin, (x, y)) and not making.blocked(db, origin, (x, y)):
             visitor.update(x=x, y=y)
         place = visitor_place(visitor["x"], visitor["y"])
         if place and place != old_place:
@@ -641,6 +653,95 @@ class Simulation:
                                          kind=kind, key=key, sent=utc(), reply=reply, thread=thread)
                 return {"id": identifier, "delivery": "delivered"}
         except mail.MailRejected as exc:
+            raise Rejected(str(exc)) from exc
+
+    def stewardship(self):
+        with self.store.lock:
+            db = self.store.db
+            state = self.store.state(db)
+            owner = state["visitor"]["id"]
+            proposals = [dict(row) for row in db.execute(
+                "SELECT id,kind,title,body,status FROM proposals ORDER BY id DESC LIMIT 32")]
+            gifts = [dict(row) for row in db.execute(
+                "SELECT o.id,w.title,w.kind FROM offerings o JOIN world_items w ON w.id=o.item "
+                "WHERE o.recipient=? AND o.claimed_event IS NULL ORDER BY o.id DESC LIMIT 24", (owner,))]
+            material = making.supplies(db, owner)
+            return {"proposals": proposals, "gifts": gifts, "inventory": material,
+                    "parcels": {key: PLACES[key]["name"] for key in making.PARCELS}}
+
+    def steward(self, action, data):
+        try:
+            with self.condition, self.store.transaction() as db:
+                state = self.world(db)
+                visitor = state["visitor"]["id"]
+                resident = self.store.resident_id
+                if action == "library":
+                    if set(data) != {"title", "subject", "body", "provenance", "license"}:
+                        raise Rejected("Library additions require title, subject, full text, source and permission.")
+                    title, subject, body, source, license_label = [text(data, name, maximum) for name, maximum in (
+                        ("title", 100), ("subject", 60), ("body", 4600), ("provenance", 200), ("license", 120))]
+                    if db.execute("SELECT count(*) FROM library_works").fetchone()[0] >= 240:
+                        raise Rejected("The owner collection has reached its current limit.")
+                    event = self.store.event(db, state, "owner", "library_add", "Added a work to the library catalog.",
+                                             actor=visitor)
+                    identifier = f"owner-book-{event}"
+                    db.execute("INSERT INTO library_works VALUES(?,?,?,?,?,?,?)",
+                               (identifier, title, subject, body, source, license_label, event))
+                    return {"id": identifier}
+                if action == "review":
+                    if set(data) != {"id", "decision"} or type(data["id"]) is not int or not 1 <= data["id"] < 2**63:
+                        raise Rejected("Choose one pending proposal.")
+                    decision = data["decision"]
+                    if decision not in ("approved", "declined"):
+                        raise Rejected("Approve or decline the proposal.")
+                    event = self.store.event(db, state, "admin", "proposal_review", "The owner reviewed a building proposal.",
+                                             proposal=data["id"], decision=decision, actor=visitor)
+                    updated = db.execute("UPDATE proposals SET status=?,review_event=? WHERE id=? AND status='pending'",
+                                         (decision, event, data["id"]))
+                    if updated.rowcount != 1:
+                        raise Rejected("This proposal is no longer pending review.")
+                    return {"id": data["id"], "status": decision}
+                if action == "claim":
+                    key = data.get("id")
+                    if type(key) is not int or not 1 <= key < 2**63:
+                        raise Rejected("Choose one pending gift.")
+                    gift = db.execute("SELECT item FROM offerings WHERE id=? AND recipient=? AND claimed_event IS NULL",
+                                      (key, visitor)).fetchone()
+                    if gift is None:
+                        raise Rejected("The gift is no longer available.")
+                    event = self.store.event(db, state, "owner", "gift_accept", "The owner accepted an offered gift.", actor=visitor)
+                    db.execute("UPDATE offerings SET claimed_event=? WHERE id=?", (event, key))
+                    db.execute("UPDATE world_items SET actor=?,updated_event=? WHERE id=?", (visitor, event, gift["item"]))
+                    return {"id": gift["item"]}
+                if action not in {"plant", "place", "note", "gift"}:
+                    raise Rejected("Unsupported stewardship operation.")
+                site = text(data, "parcel", 24)
+                kind = text(data, "kind", 40, False)
+                title = body = ""
+                if action == "plant" and kind in making.PLANTS:
+                    _, asset, radius = making.PLANTS[kind]
+                elif action == "place" and kind in making.PLACEABLE:
+                    asset, radius = making.PLACEABLE[kind]
+                elif action == "note":
+                    kind, asset, radius = "note", "note", 0
+                    title, body = text(data, "title", 100), text(data, "body", 1000)
+                elif action == "gift" and kind in making.MATERIALS:
+                    units = data.get("units")
+                    if type(units) is not int or not 1 <= units <= 8:
+                        raise Rejected("Leave between one and eight units of supplies.")
+                    title, body = "Supply gift", json.dumps({"material": kind, "units": units})
+                    kind, asset, radius = "gift", "gift", 0
+                else:
+                    raise Rejected("Choose a supported item.")
+                spot = making.placement(db, self.habitat, (data.get("x"), data.get("y")), radius, place_id=site)
+                event = self.store.event(db, state, "owner", action, "The owner changed the world in a designated parcel.",
+                                         actor=visitor, parcel=site, coordinates=spot, object_kind=kind)
+                identifier = making.make_item(db, event, visitor, kind, asset, title or kind.replace("_", " ").title(),
+                                              body=body, spot=spot, radius=radius)
+                if action == "gift":
+                    db.execute("INSERT INTO offerings VALUES (?,?,?,?,NULL)", (event, identifier, visitor, resident))
+                return {"id": identifier}
+        except making.MakingRejected as exc:
             raise Rejected(str(exc)) from exc
 
     def creation(self, identifier, visitor=False):

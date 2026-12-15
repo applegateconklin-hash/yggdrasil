@@ -13,6 +13,11 @@ SECTIONS = {
             e.utc AS recorded_at, a.event_id, a.folder AS note
         FROM artifacts a JOIN events e ON e.id=a.updated_event
     """,
+    "versions": """
+        SELECT v.event_id AS cursor, CAST(v.event_id AS TEXT) AS id, v.kind, v.title, v.body,
+            e.utc AS recorded_at, v.event_id, v.artifact AS note
+        FROM artifact_versions v JOIN events e ON e.id=v.event_id
+    """,
     "memories": """
         SELECT m.id AS cursor, CAST(m.id AS TEXT) AS id, m.kind,
             COALESCE(e.summary, m.kind) AS title, m.content AS body,

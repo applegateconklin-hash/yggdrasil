@@ -34,8 +34,8 @@
 | M05 | Development archive and roles qualified | [Evidence](../../../evidence/v1/M05/README.md). WATCHTOWER network and multiple-device roles follow in M06. |
 | M06 | Development qualified; physical gates pending | [Evidence](../../../evidence/v1/M06/README.md). Q1–Q4 and P1 have deterministic or browser evidence. Actual private network, physical Windows/Android and real-model observations are outstanding. |
 | M07 | Development weather qualified | [Evidence](../../../evidence/v1/M07/README.md). Actual private reference and listening tests remain release checks. |
-| M08 | In development | K1 creation, books, projects and proposals |
-| M09 | Pending M08 | A1 optional companion and actor isolation |
+| M08 | Development creation qualified | [Evidence](../../../evidence/v1/M08/README.md). Final real-model and production separation checks remain. |
+| M09 | In development | A1 optional companion and actor isolation |
 | M10 | Pending integration | F1–F3, R1 and all [mandatory checks](ACCEPTANCE.md) on the candidate |
 
 ## Resume procedure

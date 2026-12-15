@@ -3,10 +3,11 @@
 import math
 from dataclasses import dataclass
 
-from . import mail
+from . import mail, making
+from .knowledge import CATALOG_PAGE, pages
 from .memory import known_evidence
 from .perception import visible_habitat, visible_visitor
-from .world import OBJECTS, PLACES, available_places, route
+from .world import OBJECTS, PLACES, available_places, resident_position, route
 
 
 class Rejected(ValueError):
@@ -66,12 +67,44 @@ def offer(state, db, store, archive, habitat=None, presence=None):
     if place in {"home", "library"}:
         choices["browse"] = "Browse the complete catalog at the terminal or archive shelves."
         choices["search"] = "Search full text and topics at the terminal or archive shelves (body is the query)."
-        for book in archive.browse():
-            choices[f"read:{book['id']}"] = f"Read {book['title']} ({book['subject']})."
+        catalog = archive.browse()
+        bounds = min(len(catalog) - 1, state.get("catalog_offset", 0))
+        offered = state["activity"].get("results", [])[:CATALOG_PAGE]
+        recent = set(state["recent_readings"])
+        books = {book["id"]: book for book in (*offered, *catalog[bounds:bounds + CATALOG_PAGE],
+                                                *(book for book in catalog if book["id"] in recent))}
+        for book in books.values():
+            choices[f"read:{book['id']}"] = f"Read or resume {book['title']} ({book['subject']})."
+        for saved in db.execute("SELECT resource,bookmark FROM reading_progress WHERE actor=? "
+                                "AND bookmark IS NOT NULL ORDER BY updated_event DESC LIMIT 3", (state["identity"]["id"],)):
+            work = archive.read(saved["resource"])
+            if work:
+                choices[f"open_bookmark:{saved['resource']}"] = f"Return to the bookmarked page of {work['title']}."
+        if bounds + CATALOG_PAGE < len(catalog):
+            choices["catalog_next"] = "Browse the next library page."
+        if (active := state["activity"].get("resource")) and "page" in state["activity"]:
+            if state["activity"]["page"] + 1 < state["activity"]["pages"]:
+                choices[f"next_page:{active}"] = "Turn the current work to the next section."
+            if state["activity"]["page"] > 0:
+                choices[f"previous_page:{active}"] = "Return to the previous section."
+            choices[f"bookmark:{active}"] = "Bookmark the current page for returning later."
+            choices[f"reading_note:{active}"] = "Save a persistent reading note for this page (title, body)."
         choices["write"] = ("Create a persistent document using the terminal (title, body, optional folder and shared)."
                             if place == "home" else
                             "Write persistent reading notes at the table (title, body, optional folder and shared).")
+    if place in {"home", "library", "workshop"}:
+        choices["draft"] = "Start a persistent private draft (title, body, optional folder and genre)."
+        for work in store.artifacts(db, limit=8):
+            if work["kind"] in {"draft", "write", "book", "story", "art", "note"}:
+                choices[f"revise:{work['id']}"] = f"Revise {work['title']} and preserve its earlier version (title, body)."
+            if work["kind"] == "draft":
+                choices[f"finish_draft:{work['id']}"] = f"Finish {work['title']} (genre and optional shared setting)."
+    actor = state["identity"]["id"]
+    materials = making.supplies(db, actor)
     if place == "workshop":
+        for kind, required in making.RECIPES.items():
+            if all(materials.get(resource, 0) >= units for resource, units in required.items()):
+                choices[f"make:{kind}"] = f"Build a {kind.replace('_', ' ')} from your stored supplies."
         choices["craft"] = "Create a described object at the workbench (title, body, optional folder and shared)."
     if place in {"home", "workshop"}:
         for item in store.artifacts(db, limit=8):
@@ -80,6 +113,29 @@ def offer(state, db, store, archive, habitat=None, presence=None):
     for key, obj in OBJECTS.items():
         if obj["place"] == place:
             choices[f"inspect:{key}"] = f"Look closely at the {obj['name']}."
+    if habitat:
+        for identifier, material in making.close_sites(habitat, state, db):
+            choices[f"collect:{identifier}"] = f"Gather one unit of {material.replace('_', ' ')} here."
+    if place in making.PARCELS:
+        for plant, (material, _, _) in making.PLANTS.items():
+            if materials.get(material, 0):
+                choices[f"plant:{plant}"] = f"Plant a {plant} within this parcel at nearby world coordinates x and y."
+        for piece in making.owned_items(db, actor):
+            if piece["kind"] in making.PLACEABLE and (piece["x"] is None or math.dist(
+                    resident_position(state), (piece["x"], piece["y"])) <= 80):
+                choices[f"place_piece:{piece['id']}"] = f"Place or move {piece['title']} in this parcel at nearby x and y."
+    for piece in making.nearby_items(db, state):
+        if piece["kind"] in making.PLANTS:
+            choices[f"tend:{piece['id']}"] = f"Tend the nearby {piece['kind']}."
+        elif piece["kind"] == "note":
+            choices[f"read_note:{piece['id']}"] = "Read the note left here."
+        elif piece["kind"] == "gift":
+            choices[f"accept_gift:{piece['id']}"] = "Accept an offered supply gift at this site."
+    if place in {"home", "workshop"}:
+        choices["proposal"] = "Propose a larger building for owner review (title, body, building); it will not be built automatically."
+        for piece in making.owned_items(db, actor):
+            if piece["kind"] in making.PLACEABLE and piece["x"] is None:
+                choices[f"gift_piece:{piece['id']}"] = f"Offer {piece['title']} to the owner as a gift."
     for item in visible_habitat(habitat, state):
         choices[f"observe:{item['id']}"] = f"Look closely at the nearby {item['asset']}."
     return choices
@@ -91,14 +147,19 @@ FIELDS = {
     "category": {"enum": ["self", "name", "interest", "preference", "goal", "project", "relationship"]},
     "evidence": {"type": "integer"}, "await_reply": {"type": "boolean"},
     "mail_kind": {"enum": list(mail.KINDS)}, "attachment": {"type": "string"},
+    "genre": {"enum": ["write", "book", "story", "art", "note"]},
+    "building": {"enum": list(making.BUILDING_KINDS)}, "x": {"type": "number"}, "y": {"type": "number"},
 }
 REQUIRED = {
+    "draft": {"title", "body"}, "revise": {"title", "body"}, "finish_draft": {"genre"},
+    "reading_note": {"title", "body"}, "plant": {"x", "y"}, "place_piece": {"x", "y"},
+    "proposal": {"title", "body", "building"},
     "mail_send": {"body", "mail_kind"}, "mail_reply": {"body", "mail_kind"},
     "awaken": {"title", "body"}, "search": {"body"}, "write": {"title", "body"},
     "craft": {"title", "body"}, "reflect": {"title", "body"}, "remember": {"body", "evidence"},
     "profile": {"title", "body", "category", "evidence"}, "speak": {"body"}, "reply": {"body"}, "farewell": {"body"},
 }
-OPTIONAL = {"write": {"folder", "shared"}, "craft": {"folder", "shared"}, "organize": {"folder", "shared"},
+OPTIONAL = {"write": {"folder", "shared", "genre"}, "draft": {"folder"}, "finish_draft": {"shared"}, "craft": {"folder", "shared"}, "organize": {"folder", "shared"},
             "speak": {"await_reply"}, "reply": {"await_reply"},
             "mail_send": {"attachment"}, "mail_reply": {"attachment"}}
 
@@ -150,6 +211,8 @@ class Actions:
             raise Rejected("Unexpected or missing action fields.")
         if "shared" in data and type(data["shared"]) is not bool:
             raise Rejected("Shared must be a boolean.")
+        if "genre" in data and data["genre"] not in ("write", "book", "story", "art", "note"):
+            raise Rejected("Unknown document category.")
         if "await_reply" in data and type(data["await_reply"]) is not bool:
             raise Rejected("await_reply must be a boolean.")
         name = text(data, "title", 48 if kind == "awaken" else 100, "title" in required)
@@ -164,6 +227,7 @@ class Actions:
                 raise Rejected("Evidence must identify an observed event.")
         event_details = {"choice": choice, "decision": decision, "model": state["config"]["model"],
                          "metrics": metrics}
+        reading_link = (state["activity"].get("resource"), state["activity"].get("page"))
         if kind in {"mail_send", "mail_reply", "mail_read"}:
             if kind == "mail_read":
                 row = db.execute("SELECT body,kind FROM mail WHERE id=? AND recipient=?", (int(target), self.store.resident_id)).fetchone()
@@ -184,6 +248,8 @@ class Actions:
                     raise Rejected("This letter was already sent.")
                 finish(state, "writing", "Writing correspondence", 3)
                 result = "Sent correspondence from the terminal.", ("conversation", f"I sent a letter: {body}")
+        elif kind in {"collect", "make", "plant", "place_piece", "tend", "proposal", "gift_piece", "accept_gift"}:
+            result = self.creative_activity(state, kind, target, title=name)
         else:
             result = getattr(self, f"act_{kind}")(db, state, target, name, body, folder, data)
         summary, memory = result
@@ -208,13 +274,39 @@ class Actions:
             db.execute("INSERT INTO profile_history VALUES (?, ?, 'self', ?, ?, NULL)",
                        (event, self.store.resident_id, name, body))
             db.execute("INSERT INTO discovered_places VALUES (?, ?, ?)", (self.store.resident_id, state["place"], event))
-        elif kind in {"write", "craft", "reflect"}:
-            shared = int(data.get("shared", False)) if kind != "reflect" else 0
+        elif kind in {"write", "craft", "reflect", "draft", "reading_note"}:
+            shared = int(data.get("shared", False)) if kind not in {"reflect", "draft"} else 0
+            form = {"reading_note": "note", "write": data.get("genre", "write")}.get(kind, kind)
+            creation = f"{'draft' if kind == 'draft' else 'creation'}-{event}"
             db.execute("INSERT INTO artifacts VALUES(?,?,?,?,?,?,?,?)",
-                       ("creation-" + str(event), event, event, kind, name, body, folder or "Unfiled", shared))
-        elif kind == "organize":
-            db.execute("UPDATE artifacts SET folder=COALESCE(?,folder), shared=COALESCE(?,shared), updated_event=? "
-                       "WHERE id=?", (folder or None, data.get("shared"), event, target))
+                       (creation, event, event, form, name, body, folder or "Unfiled", shared))
+            making.record_version(db, creation, self.store.resident_id)
+            if kind == "reading_note":
+                db.execute("INSERT INTO reading_notes VALUES (?,?,?)", (creation, *reading_link))
+        elif kind in {"organize", "revise", "finish_draft"}:
+            if kind == "organize":
+                draft = db.execute("SELECT kind FROM artifacts WHERE id=?", (target,)).fetchone()["kind"] == "draft"
+                if draft and data.get("shared"):
+                    raise Rejected("Finish the draft before sharing it.")
+                db.execute("UPDATE artifacts SET folder=COALESCE(?,folder), shared=COALESCE(?,shared), updated_event=? "
+                           "WHERE id=?", (folder or None, data.get("shared"), event, target))
+            elif kind == "revise":
+                db.execute("UPDATE artifacts SET title=?,body=?,updated_event=? WHERE id=?", (name, body, event, target))
+            else:
+                db.execute("UPDATE artifacts SET kind=?,shared=?,updated_event=? WHERE id=?",
+                           (data["genre"], int(data.get("shared", False)), event, target))
+            making.record_version(db, target, self.store.resident_id)
+        elif kind in {"read", "next_page", "previous_page", "bookmark", "open_bookmark"}:
+            selected_page = state["activity"]["page"]
+            db.execute("INSERT INTO reading_progress(actor,resource,page,bookmark,updated_event) VALUES (?,?,?,?,?) "
+                       "ON CONFLICT(actor,resource) DO UPDATE SET page=excluded.page,"
+                       "bookmark=COALESCE(excluded.bookmark,reading_progress.bookmark),updated_event=excluded.updated_event",
+                       (self.store.resident_id, target, selected_page, selected_page if kind == "bookmark" else None, event))
+        elif kind in {"collect", "make", "plant", "place_piece", "tend", "proposal", "gift_piece", "accept_gift"}:
+            try:
+                self.finish_creative_action(db, state, kind, target, event, name, body, data)
+            except making.MakingRejected as exc:
+                raise Rejected(str(exc)) from exc
         elif kind in {"speak", "reply", "farewell"}:
             reply = int(target) if kind == "reply" else None
             visit = target if kind == "farewell" else self.presence.visit
@@ -255,6 +347,11 @@ class Actions:
     def act_move(self, db, state, target, title, body, folder, data):
         start = state["place"]
         points = route(start, target, self.habitat.clear if self.habitat else None)
+        if not points or any(making.blocked(db, a, b) for a, b in zip(points, points[1:])):
+            from .terrain import navigate
+            destination = PLACES[target]
+            points = navigate(resident_position(state), (destination["x"], destination["y"]),
+                              clearance=lambda a, b: (not self.habitat or self.habitat.clear(a, b)) and not making.blocked(db, a, b))
         if not points:
             raise Rejected("No walkable route reaches that place.")
         distance = sum(math.dist(a, b) for a, b in zip(points, points[1:]))
@@ -273,8 +370,15 @@ class Actions:
         return f"Settled down to rest at {where}.", None
 
     def act_browse(self, db, state, target, title, body, folder, data):
-        finish(state, "reading", "Browsing the archive catalog", 3, results=self.archive.browse())
+        state["catalog_offset"] = 0
+        finish(state, "reading", "Browsing the archive catalog", 3, results=self.archive.browse()[:CATALOG_PAGE])
         return "Browsed the archive catalog.", None
+
+    def act_catalog_next(self, db, state, target, title, body, folder, data):
+        offset = state.get("catalog_offset", 0) + CATALOG_PAGE
+        state["catalog_offset"] = offset
+        finish(state, "reading", "Browsing the next catalog page", 3, results=self.archive.browse()[offset:offset+CATALOG_PAGE])
+        return "Browsed the next catalog page.", None
 
     def act_search(self, db, state, target, title, body, folder, data):
         query = text(data, "body", 160)
@@ -282,13 +386,41 @@ class Actions:
         finish(state, "researching", f"Searching the archive for {query}", 3, results=hits)
         return f"Searched for {query!r}. Found {len(hits)} matching works.", None
 
-    def act_read(self, db, state, target, title, body, folder, data):
+    def read_page(self, db, state, target, page):
         reading = self.archive.read(target)
         if not reading:
             raise Rejected("The reading is unavailable.")
+        sections = pages(reading)
+        if not 0 <= page < len(sections):
+            raise Rejected("This section does not exist.")
         state["recent_readings"] = [target, *(key for key in state["recent_readings"] if key != target)][:6]
-        finish(state, "reading", f"Reading {reading['title']}", 5, resource=target)
-        return f"Opened {reading['title']} to read.", ("discovery", f"Read {reading['title']}. {reading['body']}")
+        finish(state, "reading", f"Reading {reading['title']}", 5, resource=target, page=page, pages=len(sections))
+        return f"Opened {reading['title']} to read.", ("discovery", f"Read {reading['title']}. {sections[page]}")
+
+    def act_read(self, db, state, target, title, body, folder, data):
+        stored = db.execute("SELECT page FROM reading_progress WHERE actor=? AND resource=?",
+                            (self.store.resident_id, target)).fetchone()
+        return self.read_page(db, state, target, stored[0] if stored else 0)
+
+    def act_next_page(self, db, state, target, title, body, folder, data):
+        return self.read_page(db, state, target, state["activity"]["page"] + 1)
+
+    def act_previous_page(self, db, state, target, title, body, folder, data):
+        return self.read_page(db, state, target, state["activity"]["page"] - 1)
+
+    def act_open_bookmark(self, db, state, target, title, body, folder, data):
+        row = db.execute("SELECT bookmark FROM reading_progress WHERE actor=? AND resource=?",
+                         (self.store.resident_id, target)).fetchone()
+        if row is None or row["bookmark"] is None:
+            raise Rejected("There is no bookmark for this work.")
+        return self.read_page(db, state, target, row["bookmark"])
+
+    def act_bookmark(self, db, state, target, title, body, folder, data):
+        return "Bookmarked the current reading page.", None
+
+    def act_reading_note(self, db, state, target, title, body, folder, data):
+        finish(state, "writing", f"Writing {title}", 4)
+        return f"Wrote the reading note {title!r}.", ("interpretation", body)
 
     def act_inspect(self, db, state, target, title, body, folder, data):
         obj = OBJECTS[target]
@@ -349,6 +481,97 @@ class Actions:
     def act_reply(self, db, state, target, title, body, folder, data):
         _, memory = self.act_speak(db, state, target, title, body, folder, data)
         return "Replied to Rigr.", memory
+
+    def act_draft(self, db, state, target, title, body, folder, data):
+        finish(state, "writing", f"Drafting {title}", 5)
+        return f"Started a private draft titled {title!r}.", ("experience", f"I started a draft titled {title}.")
+
+    def act_revise(self, db, state, target, title, body, folder, data):
+        finish(state, "writing", f"Revising {title}", 5)
+        return f"Revised {title!r}.", ("experience", f"I revised {title}.")
+
+    def act_finish_draft(self, db, state, target, title, body, folder, data):
+        draft = db.execute("SELECT title FROM artifacts WHERE id=?", (target,)).fetchone()["title"]
+        finish(state, "writing", f"Finishing {draft}", 4)
+        return f"Finished the draft {draft!r}.", ("experience", f"I finished my draft {draft}.")
+
+    def act_read_note(self, db, state, target, title, body, folder, data):
+        note = db.execute("SELECT title,text FROM world_items WHERE id=? AND kind='note'", (target,)).fetchone()
+        finish(state, "reading", "Reading a note left nearby", 3)
+        return f"Read the note {note['title']!r}.", ("discovery", note["text"])
+
+    @staticmethod
+    def creative_activity(state, kind, target, title):
+        labels = {
+            "collect": ("exploring", "Collecting supplies", "Collected a supply in the world."),
+            "make": ("creating", "Working at the bench", f"Made a {target.replace('_', ' ')}."),
+            "plant": ("creating", "Planting", f"Planted a {target}."),
+            "place_piece": ("creating", "Arranging the parcel", "Placed a handmade object."),
+            "tend": ("creating", "Tending a plant", "Tended a garden plant."),
+            "proposal": ("writing", "Writing a proposal", f"Submitted {title!r} for owner review."),
+            "gift_piece": ("creating", "Preparing a gift", "Offered a handmade gift to the owner."),
+            "accept_gift": ("exploring", "Accepting a gift", "Accepted supplies left by the owner."),
+        }
+        activity, label, summary = labels[kind]
+        finish(state, activity, label, 4)
+        return summary, ("experience", summary)
+
+    def finish_creative_action(self, db, state, kind, target, event, title, body, data):
+        import json
+
+        resident = self.store.resident_id
+        place = state["place"]
+        here = resident_position(state)
+        if kind == "collect":
+            resource = dict(making.close_sites(self.habitat, state, db)).get(target)
+            if resource is None:
+                raise making.MakingRejected("This supply is no longer available nearby.")
+            making.increment(db, resident, resource, 1)
+            db.execute("INSERT INTO harvested VALUES (?,?,?)", (target, resident, event))
+        elif kind == "make":
+            for resource, units in making.RECIPES[target].items():
+                making.increment(db, resident, resource, -units)
+            asset, radius = making.PLACEABLE[target]
+            making.make_item(db, event, resident, target, asset, target.replace("_", " ").title(), radius=radius)
+        elif kind == "plant":
+            resource, asset, radius = making.PLANTS[target]
+            spot = making.placement(db, self.habitat, (data["x"], data["y"]), radius, place_id=place, near=here)
+            making.increment(db, resident, resource, -1)
+            making.make_item(db, event, resident, target, asset, target.title(), spot=spot, radius=radius)
+        elif kind == "place_piece":
+            item = db.execute("SELECT radius,x,y FROM world_items WHERE id=? AND actor=?", (target, resident)).fetchone()
+            if item["x"] is not None and math.dist(here, (item["x"], item["y"])) > 80:
+                raise making.MakingRejected("Move closer to the object before relocating it.")
+            spot = making.placement(db, self.habitat, (data["x"], data["y"]), item["radius"],
+                                    place_id=place, near=here, omit=target)
+            db.execute("UPDATE world_items SET x=?,y=?,updated_event=? WHERE id=?", (*spot, event, target))
+        elif kind == "tend":
+            db.execute("UPDATE world_items SET growth=MIN(growth+1,3),"
+                       "asset=CASE WHEN kind='tree' AND growth>=2 THEN 'deciduous' ELSE asset END,"
+                       "updated_event=? WHERE id=? AND kind IN ('tree','flower')", (event, target))
+        elif kind == "proposal":
+            building = data["building"]
+            if building not in making.BUILDING_KINDS:
+                raise making.MakingRejected("Choose a supported proposal category.")
+            pending = db.execute("SELECT count(*) FROM proposals WHERE actor=? AND status='pending'", (resident,)).fetchone()[0]
+            if pending >= 8:
+                raise making.MakingRejected("The owner has eight pending proposals.")
+            db.execute("INSERT INTO proposals(id,actor,kind,title,body) VALUES (?,?,?,?,?)",
+                       (event, resident, building, title, body))
+        elif kind == "gift_piece":
+            if db.execute("SELECT 1 FROM offerings WHERE item=? AND claimed_event IS NULL", (target,)).fetchone():
+                raise making.MakingRejected("That object is already offered as a gift.")
+            db.execute("INSERT INTO offerings VALUES (?,?,?,?,NULL)", (event, target, resident, state["visitor"]["id"]))
+        elif kind == "accept_gift":
+            gift = db.execute("SELECT o.id,w.text FROM offerings o JOIN world_items w ON o.item=w.id "
+                              "WHERE o.item=? AND o.recipient=? AND o.claimed_event IS NULL", (target, resident)).fetchone()
+            if not gift:
+                raise making.MakingRejected("The gift is no longer available.")
+            payload = json.loads(gift["text"])
+            making.increment(db, resident, payload["material"], payload["units"])
+            db.execute("UPDATE offerings SET claimed_event=? WHERE id=?", (event, gift["id"]))
+            db.execute("UPDATE world_items SET x=NULL,y=NULL,actor=?,updated_event=? WHERE id=?",
+                       (resident, event, target))
 
     def act_forecast(self, db, state, target, title, body, folder, data):
         if self.sky is None:

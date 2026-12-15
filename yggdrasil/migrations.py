@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timezone
 
 
-CURRENT_VERSION = 7
+CURRENT_VERSION = 8
 LEGACY_TABLES = ("world", "events", "memories", "artifacts", "messages", "decisions")
 LEGACY_FIELDS = {"tick", "config", "identity", "place", "activity", "visitor", "relationship", "recent_readings"}
 
@@ -67,6 +67,11 @@ def verify(db, *, expected=CURRENT_VERSION, full=False):
         raise RuntimeError("World snapshot is missing its conversation records.")
     if actual >= 7 and not {"mail", "mail_preferences"} <= tables:
         raise RuntimeError("World snapshot is missing its correspondence tables.")
+    if actual >= 8 and not {
+        "library_works", "reading_progress", "reading_notes", "inventory", "harvested", "world_items",
+        "offerings", "proposals", "artifact_versions",
+    } <= tables:
+        raise RuntimeError("World snapshot is missing its library or stewardship data.")
     require_integrity(db, full=full)
     return state
 
@@ -174,10 +179,17 @@ def initialize_memory(db):
 
 from .conversation import initialize as initialize_conversation
 from .mail import initialize as initialize_mail
+from .knowledge import initialize as initialize_library
+from .making import initialize as initialize_making
+
+
+def initialize_creation(db):
+    initialize_library(db)
+    initialize_making(db)
 
 
 STEPS = {2: initialize_lineage, 3: initialize_region, 4: initialize_ecology, 5: initialize_memory,
-         6: initialize_conversation, 7: initialize_mail}
+         6: initialize_conversation, 7: initialize_mail, 8: initialize_creation}
 
 
 def upgrade(db):
