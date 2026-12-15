@@ -178,14 +178,14 @@ def verify(browser, local, remote, sim, output):
     before = local_request(local.origin, "/api/foundry", mode="admin")
     runtime = sim.runtime_id
     host_page.get_by_role("button", name="World Manager", exact=True).click()
-    with host_page.expect_navigation(wait_until="domcontentloaded"):
+    with (phone.expect_response(lambda reply: reply.url.endswith("/api/foundry") and reply.ok) as paired_stock,
+          phone.expect_navigation(wait_until="domcontentloaded"),
+          host_page.expect_navigation(wait_until="domcontentloaded")):
         host_page.get_by_role("button", name="Restart simulation", exact=True).click()
     expect(host_page.get_by_role("heading", name="World Manager", exact=True)).to_be_visible()
     assert local.sim is remote.sim and local.sim.runtime_id != runtime
     assert not sim.worker.is_alive()
 
-    with phone.expect_response(lambda reply: reply.url.endswith("/api/foundry") and reply.ok) as paired_stock:
-        phone.reload()
     expect(phone.locator("#connection")).to_have_text("Private connection online")
     expect(phone.get_by_role("button", name="Foundry", exact=True)).to_have_attribute("aria-current", "page")
     host_page.get_by_role("button", name="Foundry", exact=True).click()
