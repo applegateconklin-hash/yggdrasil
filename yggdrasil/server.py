@@ -196,7 +196,8 @@ class LocalHandler(BaseHTTPRequestHandler):
             token = self.server.archive_sessions.issue(mode, self.archive_token())
             self.response(200, {"token": token})
             return
-        if path == "/api/admin/archive-access" and self.server.archive_sessions.authorize(self.archive_token()) != "admin":
+        if (path in {"/api/admin/archive-access", "/api/admin/library-access"}
+                and self.server.archive_sessions.authorize(self.archive_token()) != "admin"):
             self.response(403, {"error": "Switch to Administrator to manage online discovery."})
             return
         family, _, action = path.removeprefix("/api/").partition("/")

@@ -218,6 +218,20 @@ class ReadingTests(unittest.TestCase):
         self.assertEqual(self.sim.research.client.calls, [])
         self.assertGreaterEqual(len(self.sim.archive.browse()), 8)
 
+    def test_archive_only_hides_resident_catalog_while_online_and_restores_offline(self):
+        self.sim.admin("archive-access", {"enabled": True})
+        self.sim.admin("library-access", {"archive_only": True})
+        self.step({"choice": "idle"})
+        choices = self.provider.calls[-1]["choices"]
+        self.assertIn("ia_search", choices)
+        self.assertNotIn("browse", choices)
+        self.assertFalse(any(key.startswith("read:") for key in choices))
+        self.assertEqual(len(self.sim.archive.browse()), 8)
+        self.sim.admin("archive-access", {"enabled": False})
+        self.step({"choice": "idle"})
+        self.assertIn("browse", self.provider.calls[-1]["choices"])
+        self.assertNotIn("ia_search", self.provider.calls[-1]["choices"])
+
     def test_untrusted_output_cannot_send_private_text_or_reach_other_hosts(self):
         self.sim.admin("archive-access", {"enabled": True})
         self.step({"choice": "ia_search", "topic": "private conversation should never be sent"})

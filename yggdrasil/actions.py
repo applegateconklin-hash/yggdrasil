@@ -58,10 +58,11 @@ def offer(state, db, store, archive, research=None):
     if place in {"home", "garden"}:
         choices["rest"] = "Take a longer rest at the bed or bench."
     if place in {"home", "library"}:
-        choices["browse"] = "Browse the complete catalog at the terminal or archive shelves."
-        choices["search"] = "Search full text and topics at the terminal or archive shelves (body is the query)."
-        for book in archive.browse():
-            choices[f"read:{book['id']}"] = f"Read {book['title']} ({book['subject']})."
+        if research is None or research.offline_collection(db, state):
+            choices["browse"] = "Browse the complete offline catalog at the terminal or archive shelves."
+            choices["search"] = "Search offline full text and topics (body is the query)."
+            for book in archive.browse():
+                choices[f"read:{book['id']}"] = f"Read {book['title']} ({book['subject']})."
         choices["write"] = ("Create a persistent document using the terminal (title, body, optional folder and shared)."
                             if place == "home" else
                             "Write persistent reading notes at the table (title, body, optional folder and shared).")

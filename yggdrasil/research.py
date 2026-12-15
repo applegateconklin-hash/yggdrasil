@@ -148,6 +148,10 @@ class Research:
         self.wake.set()
         return {"enabled": enabled}
 
+    @staticmethod
+    def offline_collection(db, state):
+        return not (state["config"].get("archive_only") and selected(db)["enabled"])
+
     def choices(self, state, db):
         if state["place"] not in {"home", "library"}:
             return {}
@@ -155,7 +159,7 @@ class Research:
         result = {}
         online = config["enabled"] and not job_pending(db) and config["retry_at"] <= self.clock()
         if online:
-            result["ia_search"] = "Search Internet Archive using one public search key from research.searches."
+            result["ia_search"] = "Search Internet Archive online. Put a public subject, title or author key from research.searches in the topic field."
             if config["more"]:
                 result["ia_more"] = "Ask for the next page of the same public search."
         current_ids = json.loads(config["last_results"])

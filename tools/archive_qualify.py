@@ -86,6 +86,8 @@ def check_browser(origin, output, book, genesis):
         page.screenshot(path=output / "observer-reading.png", full_page=True)
         page.get_by_role("button", name="Administrator", exact=True).click()
         expect(page.get_by_role("button", name="Disable online discovery")).to_be_visible()
+        page.get_by_role("button", name="Use Internet Archive only while online").click()
+        expect(page.get_by_role("button", name="Offer local books alongside online discovery")).to_be_visible()
         page.get_by_role("button", name="Disable online discovery").click()
         expect(page.get_by_role("button", name="Enable online discovery")).to_be_visible()
         try:

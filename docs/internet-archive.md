@@ -2,7 +2,7 @@
 
 The home computer and library offer anonymous, read-only Internet Archive discovery. Offline books remain available at both. The inhabitant independently chooses whether to search, inspect, read, take notes, bookmark, shelve or recommend an item. Observer → Internet Archive shows the current passage, source attribution, reading progress, discovered books and notes.
 
-In a running build that includes the reader, open Administrator → Controls and select **Enable online discovery**. This is a per-world setting and starts disabled in a fresh world. Disable online discovery in the same place to cancel queued access and prevent further requests. Previously cached passages, notes and the offline shelf remain available.
+In a running build that includes the reader, open Administrator → Controls and select **Enable online discovery**. This is a per-world setting and starts disabled in a fresh world. Disable online discovery in the same place to cancel queued access and prevent further requests. Previously cached passages, notes and the offline shelf remain available. **Use Internet Archive only while online** hides the local catalog from inhabitant choices. Switching online discovery off brings the local catalog back automatically. Visitors can still inspect the offline collection. No books or reading history are deleted.
 
 ## Which requests leave the computer
 

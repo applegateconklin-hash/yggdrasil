@@ -98,7 +98,7 @@ class Simulation:
                           *[message["body"] for message in messages[-3:]],
                           *([item["title"] for item in identity["interest"][:5]] if identity else [])])
         current = state["activity"].get("resource")
-        content = self.archive.read(current) if current else None
+        content = self.archive.read(current) if current and self.research.offline_collection(db, state) else None
         if current and not content:
             row = db.execute("SELECT title,body FROM artifacts WHERE id=?", (current,)).fetchone()
             content = {"title": row["title"], "body": row["body"][:900]} if row else None
@@ -331,7 +331,9 @@ class Simulation:
 
     def archive_research(self):
         with self.store.lock:
-            return self.research.projection(self.store.db, owner=True)
+            report = self.research.projection(self.store.db, owner=True)
+            report["archive_only"] = self.store.state(self.store.db)["config"].get("archive_only", False)
+            return report
 
     def admin(self, command, data):
         with self.condition:
@@ -373,6 +375,12 @@ class Simulation:
                         result = self.research.configure(db, data["enabled"])
                     except ArchiveError as exc:
                         raise Rejected(str(exc)) from exc
+                elif command == "library-access":
+                    if data.keys() != {"archive_only"} or type(data["archive_only"]) is not bool:
+                        raise Rejected("Choose whether to show the local collection while online discovery is enabled.")
+                    state["config"]["archive_only"] = data["archive_only"]
+                    self.epoch += 1
+                    result = data.copy()
                 elif command == "configure":
                     new = self.configuration(state["config"], data)
                     state["config"] = new

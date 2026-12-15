@@ -164,7 +164,7 @@ function paintPanel() {
     creations: () => [creations, olderCreations, moreCreations],
     talk: () => [messages, visitor.active, findVisitorPlace(visitor), close, identity?.name, status.paused],
     object: () => [selection, objectResult, findVisitorPlace(visitor)],
-    admin: () => [config, status.paused, status.busy, status.step_pending, status.error, backups, inventory, researchReport?.enabled],
+    admin: () => [config, status.paused, status.busy, status.step_pending, status.error, backups, inventory, researchReport?.enabled, researchReport?.archive_only],
   }[tab]();
   const next = JSON.stringify([mode, tab, relevant]);
   if (signature === next) return;
@@ -442,6 +442,10 @@ function showAdmin() {
     children.push(title("Internet Archive"), muted(enabled ? "Read-only online discovery is enabled." : "Online discovery is disabled."),
       button(enabled ? "Disable online discovery" : "Enable online discovery", async () => {
         await archiveRequest("admin/archive-access", {enabled: !enabled});
+        await loadResearch();
+      }),
+      button(researchReport.archive_only ? "Offer local books alongside online discovery" : "Use Internet Archive only while online", async () => {
+        await archiveRequest("admin/library-access", {archive_only: !researchReport.archive_only});
         await loadResearch();
       }));
   }
