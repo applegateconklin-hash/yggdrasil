@@ -1,0 +1,15 @@
+test_disconnected_phone_and_simultaneous_requests (tests.test_host_control.HostDeviceTests.test_disconnected_phone_and_simultaneous_requests) ... ok
+test_only_a_paired_control_grant_can_stop_and_start (tests.test_host_control.HostDeviceTests.test_only_a_paired_control_grant_can_stop_and_start) ... ok
+test_fresh_awakening_routes_through_world_manager_with_stale_guard (tests.test_host_control.HostLifecycleTests.test_fresh_awakening_routes_through_world_manager_with_stale_guard) ... ok
+test_stop_and_start_use_validated_local_capabilities (tests.test_host_control.HostLifecycleTests.test_stop_and_start_use_validated_local_capabilities) ... ok
+test_uncertain_operation_is_not_replayed_after_helper_restart (tests.test_host_control.HostLifecycleTests.test_uncertain_operation_is_not_replayed_after_helper_restart) ... ok
+test_action_export_contains_all_inhabitant_events_in_both_clients (tests.test_watchtower.WatchtowerTests.test_action_export_contains_all_inhabitant_events_in_both_clients) ... ok
+test_expiry_and_distinct_grants (tests.test_watchtower.WatchtowerTests.test_expiry_and_distinct_grants) ... ok
+test_foundry_grant_only_and_simultaneous_delivery_retry (tests.test_watchtower.WatchtowerTests.test_foundry_grant_only_and_simultaneous_delivery_retry) ... ok
+test_role_boundaries_and_revocation (tests.test_watchtower.WatchtowerTests.test_role_boundaries_and_revocation) ... ok
+test_shared_link_opens_shell_without_cross_site_api_access (tests.test_watchtower.WatchtowerTests.test_shared_link_opens_shell_without_cross_site_api_access) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 1.629s
+
+OK
