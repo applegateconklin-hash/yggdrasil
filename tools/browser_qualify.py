@@ -115,9 +115,47 @@ def browser_checks(origin, output, headed):
         keyboard_walk(page, origin, "ArrowUp", "y", 249, False)
         expect(page.get_by_role("heading", name="The Hearth", exact=True)).to_be_visible()
         checks["visitor_navigation"] = True
-        page.get_by_role("textbox", name="Message").fill("Do you remember the cedar leaf?")
-        page.get_by_role("button", name="Send").click()
-        expect(page.get_by_text("Do you remember the cedar leaf?", exact=True)).to_be_visible()
+        composer = page.get_by_role("textbox", name="Message")
+        composer.fill("Do you remember the cedar leaf?")
+        page.get_by_role("button", name="Expand conversation").click()
+        expect(composer).to_have_value("Do you remember the cedar leaf?")
+        expect(page.get_by_role("button", name="I have to go")).to_be_visible()
+        expect(page.get_by_role("heading", name="World map")).to_be_visible()
+        history = page.locator(".talk-history")
+        box = history.bounding_box()
+        page.mouse.move(box["x"] + box["width"] - 3, box["y"] + box["height"] - 3)
+        page.mouse.down()
+        page.mouse.move(box["x"] + box["width"] - 3, box["y"] + box["height"] + 42, steps=6)
+        page.mouse.up()
+        assert history.bounding_box()["height"] > box["height"]
+        expect(page.get_by_role("button", name="I have to go")).to_be_visible()
+        transcript = page.locator(".transcript")
+        transcript.evaluate("(element) => { element.scrollTop = 30; }")
+        history_count = len(local_json(origin, "/api/state")["messages"])
+        composer.focus()
+        composer.press("End")
+        composer.press("Shift+Enter")
+        composer.press_sequentially("From the garden.", delay=5)
+        expect(composer).to_have_value("Do you remember the cedar leaf?\nFrom the garden.")
+        composer.evaluate("""input => {
+            input.dispatchEvent(new CompositionEvent('compositionstart', {bubbles: true}));
+            input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, isComposing: true}));
+            input.dispatchEvent(new CompositionEvent('compositionend', {bubbles: true}));
+        }""")
+        assert len(local_json(origin, "/api/state")["messages"]) == history_count
+        composer.press("Enter")
+        expect(page.get_by_text("Delivered", exact=True)).to_be_visible()
+        messages = local_json(origin, "/api/state")["messages"]
+        assert [row["body"] for row in messages if row["visit"]] == ["Do you remember the cedar leaf?\nFrom the garden."]
+        indicator = page.get_by_role("button", name="New messages", exact=False)
+        expect(indicator).to_be_visible()
+        assert transcript.evaluate("(element) => element.scrollTop") < 100
+        indicator.click()
+        expect(indicator).to_be_hidden()
+        checks["conversation_resize_and_scroll_preservation"] = True
+        page.screenshot(path=output / "conversation-expanded.png", full_page=True)
+        page.get_by_role("button", name="Collapse conversation").click()
+        checks["multiline_enter_once_ime_safe"] = True
         page.get_by_role("button", name="Administrator").click()
         finish_step(page, origin, "reply")
         page.get_by_role("button", name="Visitor", exact=True).click()
@@ -137,6 +175,19 @@ def browser_checks(origin, output, headed):
         expect(page.get_by_role("dialog").get_by_text("The cedar leaf catches the light.", exact=True)).to_be_visible()
         page.get_by_role("button", name="Close reading").click()
         checks["catalog_reading_and_shared_document"] = True
+        page.get_by_role("button", name="Conversation", exact=True).click()
+        page.get_by_role("button", name="I have to go", exact=True).click()
+        expect(page.get_by_role("button", name="Observer", exact=True)).to_have_attribute("aria-current", "page")
+        farewell = local_json(origin, "/api/state")
+        assert not farewell["visitor"]["active"]
+        assert len([item for item in farewell["events"] if item["kind"] == "leave"]) == 1
+        page.get_by_role("button", name="Mailbox").click()
+        page.get_by_role("textbox", name="Letter").fill("Would you recommend a book for the garden?")
+        page.get_by_role("button", name="Send letter").click()
+        expect(page.get_by_text("Would you recommend a book for the garden?", exact=True)).to_be_visible()
+        expect(page.get_by_text("Delivered", exact=True).first).to_be_visible()
+        assert not local_json(origin, "/api/state")["visitor"]["active"]
+        checks["farewell_observer_and_async_mail"] = True
         page.get_by_role("button", name="Administrator").click()
         page.get_by_role("button", name="Save snapshot").click()
         expect(page.get_by_role("status")).to_contain_text("Saved snapshot-")
@@ -196,6 +247,11 @@ def main():
         state = store.state(db)
         state["config"].update(paused=True, interval=4)
         store.save(db, state)
+        for i in range(36):
+            event = store.event(db, state, "fixture", "historic_dialogue", "Disposable transcript history.")
+            db.execute("INSERT INTO messages(event_id,speaker,body) VALUES(?,?,?)",
+                       (event, "visitor" if i % 2 else "inhabitant",
+                        f"Earlier conversation example {i + 1}. The garden is quiet this afternoon."))
     sim = Simulation(store, provider, LocalArchive())
     try:
         with LocalServer(0, sim) as server:

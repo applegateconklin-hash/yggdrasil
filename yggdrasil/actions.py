@@ -3,6 +3,7 @@
 import math
 from dataclasses import dataclass
 
+from . import mail
 from .memory import known_evidence
 from .perception import visible_habitat, visible_visitor
 from .world import OBJECTS, PLACES, available_places, route
@@ -29,7 +30,7 @@ def close_to_resident(state):
     return state["identity"] is not None and visible_visitor(state)
 
 
-def offer(state, db, store, archive, habitat=None):
+def offer(state, db, store, archive, habitat=None, presence=None):
     if state["identity"] is None:
         return {"awaken": "Choose your own name (title) and describe yourself as you are now (body)."}
     place = state["place"]
@@ -43,14 +44,24 @@ def offer(state, db, store, archive, habitat=None):
                    "and evidence for an observed event ID that supports this change.",
         "remember": "Save a discovery or interpretation (body), citing a supporting observed event ID (evidence).",
     })
-    if close_to_resident(state):
-        pending = db.execute("SELECT id FROM messages WHERE pending=1 ORDER BY id LIMIT 1").fetchone()
-        if pending:
-            choices[f"reply:{pending['id']}"] = "Reply to the waiting visitor message (body)."
-        else:
-            choices["speak"] = "Start a conversation with nearby Rigr (body)."
+    if presence and close_to_resident(state):
+        choices.update(presence.choice(db))
+    departure = presence.observed_departure(db) if presence else None
+    if departure:
+        choices[f"farewell:{departure['id']}"] = "Optionally leave one brief, neutral farewell for the departed visitor."
     if place in {"home", "garden", "lookout"}:
         choices["rest"] = "Take a longer rest at the local resting place."
+    if place == "home":
+        resident = state["identity"]["id"]
+        choices["mail_send"] = ("Use the home terminal to send the owner an independent note, question, "
+                                "resource request, suggestion, invitation or shared artifact. Use body and mail_kind.")
+        for row in db.execute("SELECT id,received FROM mail WHERE recipient=? ORDER BY received IS NULL DESC, id DESC LIMIT 6",
+                              (resident,)):
+            key = row["id"]
+            choices[f"mail_read:{key}"] = ("Read an unread letter at the terminal." if row["received"] is None
+                                          else "Read this letter again at the terminal.")
+            if row["received"] is not None:
+                choices[f"mail_reply:{key}"] = "Write a reply at the terminal (body and mail_kind)."
     if place in {"home", "library"}:
         choices["browse"] = "Browse the complete catalog at the terminal or archive shelves."
         choices["search"] = "Search full text and topics at the terminal or archive shelves (body is the query)."
@@ -77,14 +88,18 @@ FIELDS = {
     "choice": {"type": "string"}, "title": {"type": "string"}, "body": {"type": "string"},
     "folder": {"type": "string"}, "shared": {"type": "boolean"},
     "category": {"enum": ["self", "name", "interest", "preference", "goal", "project", "relationship"]},
-    "evidence": {"type": "integer"},
+    "evidence": {"type": "integer"}, "await_reply": {"type": "boolean"},
+    "mail_kind": {"enum": list(mail.KINDS)}, "attachment": {"type": "string"},
 }
 REQUIRED = {
+    "mail_send": {"body", "mail_kind"}, "mail_reply": {"body", "mail_kind"},
     "awaken": {"title", "body"}, "search": {"body"}, "write": {"title", "body"},
     "craft": {"title", "body"}, "reflect": {"title", "body"}, "remember": {"body", "evidence"},
-    "profile": {"title", "body", "category", "evidence"}, "speak": {"body"}, "reply": {"body"},
+    "profile": {"title", "body", "category", "evidence"}, "speak": {"body"}, "reply": {"body"}, "farewell": {"body"},
 }
-OPTIONAL = {"write": {"folder", "shared"}, "craft": {"folder", "shared"}, "organize": {"folder", "shared"}}
+OPTIONAL = {"write": {"folder", "shared"}, "craft": {"folder", "shared"}, "organize": {"folder", "shared"},
+            "speak": {"await_reply"}, "reply": {"await_reply"},
+            "mail_send": {"attachment"}, "mail_reply": {"attachment"}}
 
 
 def schema(choices):
@@ -111,10 +126,11 @@ class Outcome:
 
 
 class Actions:
-    def __init__(self, store, archive, habitat=None):
+    def __init__(self, store, archive, habitat=None, presence=None):
         self.store = store
         self.archive = archive
         self.habitat = habitat
+        self.presence = presence
 
     def execute(self, db, state, data, decision, metrics):
         duplicate = db.execute("SELECT event_id FROM decisions WHERE id=?", (decision,)).fetchone()
@@ -123,7 +139,7 @@ class Actions:
         if not isinstance(data, dict):
             raise Rejected("The action must be an object.")
         choice = text(data, "choice", 100)
-        if choice not in offer(state, db, self.store, self.archive, self.habitat):
+        if choice not in offer(state, db, self.store, self.archive, self.habitat, self.presence):
             raise Rejected("Action or target is no longer available.")
         kind, _, target = choice.partition(":")
         required = REQUIRED.get(kind, set())
@@ -132,8 +148,10 @@ class Actions:
             raise Rejected("Unexpected or missing action fields.")
         if "shared" in data and type(data["shared"]) is not bool:
             raise Rejected("Shared must be a boolean.")
+        if "await_reply" in data and type(data["await_reply"]) is not bool:
+            raise Rejected("await_reply must be a boolean.")
         name = text(data, "title", 48 if kind == "awaken" else 100, "title" in required)
-        body = text(data, "body", 600 if kind in {"awaken", "profile", "remember", "speak", "reply"} else 2400,
+        body = text(data, "body", 600 if kind in {"awaken", "profile", "remember", "speak", "reply", "farewell"} else 2400,
                     "body" in required)
         folder = text(data, "folder", 50, "folder" in data)
         evidence = data.get("evidence")
@@ -144,7 +162,28 @@ class Actions:
                 raise Rejected("Evidence must identify an observed event.")
         event_details = {"choice": choice, "decision": decision, "model": state["config"]["model"],
                          "metrics": metrics}
-        result = getattr(self, f"act_{kind}")(db, state, target, name, body, folder, data)
+        if kind in {"mail_send", "mail_reply", "mail_read"}:
+            if kind == "mail_read":
+                row = db.execute("SELECT body,kind FROM mail WHERE id=? AND recipient=?", (int(target), self.store.resident_id)).fetchone()
+                if row is None:
+                    raise Rejected("This letter is unavailable.")
+                finish(state, "reading", "Reading correspondence", 3, resource=f"mail:{target}")
+                result = "Opened a letter at the terminal.", ("discovery", f"I read a letter: {row['body']}")
+            else:
+                recipient = state["visitor"]["id"]
+                reply = int(target) if kind == "mail_reply" else None
+                try:
+                    previous, body, thread = mail.prepared(db, sender=self.store.resident_id, recipient=recipient, body=body,
+                                                          kind=data["mail_kind"], key=decision, reply=reply,
+                                                          artifact=data.get("attachment"))
+                except mail.MailRejected as exc:
+                    raise Rejected(str(exc)) from exc
+                if previous:
+                    raise Rejected("This letter was already sent.")
+                finish(state, "writing", "Writing correspondence", 3)
+                result = "Sent correspondence from the terminal.", ("conversation", f"I sent a letter: {body}")
+        else:
+            result = getattr(self, f"act_{kind}")(db, state, target, name, body, folder, data)
         summary, memory = result
         if kind == "profile":
             event_details.update(evidence=evidence, category=data["category"])
@@ -154,7 +193,15 @@ class Actions:
         db.execute("INSERT INTO decisions VALUES(?,?,?)", (decision, event, state["config"]["model"]))
         if memory:
             self.store.remember(db, event, memory[0], memory[1])
-        if kind == "awaken":
+        if kind in {"mail_send", "mail_reply"}:
+            sent = db.execute("SELECT utc FROM events WHERE id=?", (event,)).fetchone()[0]
+            mail.insert(db, event=event, sender=self.store.resident_id, recipient=recipient, body=body,
+                        kind=data["mail_kind"], key=decision, sent=sent, reply=reply, thread=thread,
+                        artifact=data.get("attachment"))
+        elif kind == "mail_read":
+            read_at = db.execute("SELECT utc FROM events WHERE id=?", (event,)).fetchone()[0]
+            mail.read(db, self.store.resident_id, int(target), read_at)
+        elif kind == "awaken":
             state["identity"]["description_event"] = event
             db.execute("INSERT INTO profile_history VALUES (?, ?, 'self', ?, ?, NULL)",
                        (event, self.store.resident_id, name, body))
@@ -166,12 +213,20 @@ class Actions:
         elif kind == "organize":
             db.execute("UPDATE artifacts SET folder=COALESCE(?,folder), shared=COALESCE(?,shared), updated_event=? "
                        "WHERE id=?", (folder or None, data.get("shared"), event, target))
-        elif kind in {"speak", "reply"}:
-            reply = int(target) if target else None
-            db.execute("INSERT INTO messages(event_id,speaker,body,reply_to) VALUES(?,?,?,?)",
-                       (event, "inhabitant", body, reply))
+        elif kind in {"speak", "reply", "farewell"}:
+            reply = int(target) if kind == "reply" else None
+            visit = target if kind == "farewell" else self.presence.visit
+            invitation = kind != "farewell" and (data.get("await_reply", False) or "?" in body)
+            message = db.execute("INSERT INTO messages(event_id,speaker,body,reply_to) VALUES(?,?,?,?)",
+                                 (event, "inhabitant", body, reply)).lastrowid
+            db.execute("INSERT INTO live_turns(message,visit,awaits_reply) VALUES(?,?,?)",
+                       (message, visit, int(invitation)))
             if reply is not None:
                 db.execute("UPDATE messages SET pending=0 WHERE id=?", (reply,))
+            if kind == "farewell":
+                db.execute("UPDATE visits SET farewell_message=? WHERE id=?", (message, visit))
+            else:
+                self.presence.outbound(kind == "speak", invitation, state["config"].get("reply_grace", 90))
         elif kind == "profile":
             identity = state["identity"]
             entry = {"title": name, "body": body, "event_id": event, "evidence": evidence}
@@ -292,3 +347,6 @@ class Actions:
     def act_reply(self, db, state, target, title, body, folder, data):
         _, memory = self.act_speak(db, state, target, title, body, folder, data)
         return "Replied to Rigr.", memory
+
+    def act_farewell(self, db, state, target, title, body, folder, data):
+        return "Left a farewell in the conversation history.", ("conversation", f"I left a farewell: {body}")

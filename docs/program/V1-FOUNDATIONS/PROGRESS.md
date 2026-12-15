@@ -22,12 +22,12 @@
 | Planning | Approved | [Plan](PLAN.md), [scope](REQUIREMENTS.md), [authority](DECISIONS.md) |
 | M00 | Development rehearsal passed | [Evidence](../../../evidence/v1/M00/README.md). Repeat at final schema and rehearse production activation before release. |
 | M01 | Development geometry qualified | [Evidence](../../../evidence/v1/M01/README.md). Recheck with seeded ecology and physical Windows acceptance. |
-| M02 | Next in development | W2 original asset inventory and contact sheet |
+| M02 | Development artwork qualified | [Evidence](../../../evidence/v1/M02/README.md). |
 | M03 | Development ecology qualified | [Evidence](../../../evidence/v1/M03/README.md). Real inference and device evidence follow during integrated qualification. |
 | M04 | Development perception and recall qualified | [Evidence](../../../evidence/v1/M04/README.md). Final live-model and Shared Sky checks remain. |
 | M05 | Development archive and roles qualified | [Evidence](../../../evidence/v1/M05/README.md). WATCHTOWER network and multiple-device roles follow in M06. |
-| M06 | Next in development | Q1–Q4, P1 and P2. Conversation Amendment 001 incorporated. Private network authority and device tests outstanding |
-| M07 | Pending environment contract | S1 weather modes, source, timing, audio and failure behavior |
+| M06 | Development qualified; physical gates pending | [Evidence](../../../evidence/v1/M06/README.md). Q1–Q4 and P1 have deterministic or browser evidence. Actual private network, physical Windows/Android and real-model observations are outstanding. |
+| M07 | In development | S1 weather modes, source, timing, audio and failure behavior |
 | M08 | Pending knowledge and ownership interfaces | K1 creation, books, projects and proposals |
 | M09 | Pending M08 | A1 optional companion and actor isolation |
 | M10 | Pending integration | F1–F3, R1 and all [mandatory checks](ACCEPTANCE.md) on the candidate |

@@ -42,7 +42,7 @@ class MimirTests(unittest.TestCase):
         with self.store.transaction() as db:
             state = self.sim.world(db)
             distant_id = self.store.event(db, state, "world", "plant", "A bronze oak at West Forest.")
-            choices = offer(state, db, self.store, self.archive, self.sim.habitat)
+            choices = offer(state, db, self.store, self.archive, self.sim.habitat, self.sim.presence)
             scene = json.loads(self.sim.observation(db, state, choices))
         self.assertEqual(scene["direct"]["terrain"], "indoors")
         self.assertEqual(scene["direct"]["people"], [])
@@ -56,7 +56,7 @@ class MimirTests(unittest.TestCase):
             state = self.store.state(db)
             state["visitor"].update(x=254, y=240)
             self.store.save(db, state)
-            choices = offer(state, db, self.store, self.archive, self.sim.habitat)
+            choices = offer(state, db, self.store, self.archive, self.sim.habitat, self.sim.presence)
             observed = json.loads(self.sim.observation(db, state, choices))
         self.assertEqual(observed["direct"]["people"], [{"id": "rigr", "name": "Rigr"}])
         self.assertIn("speak", observed["choices"])

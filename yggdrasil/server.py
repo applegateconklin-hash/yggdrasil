@@ -1,6 +1,7 @@
 """Loopback-only JSON API and static browser presentation."""
 
 import argparse
+from contextlib import ExitStack
 import hashlib
 import json
 import logging
@@ -10,11 +11,12 @@ import socket
 import sqlite3
 import threading
 import webbrowser
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from .access import LocalSessions
+from .access import LocalSessions, MODES
 from .archive import browse as browse_personal_archive, detail as archive_detail
 from .actions import Rejected
 from .inference import Ollama
@@ -23,6 +25,7 @@ from .migrations import CURRENT_VERSION, valid_world_id
 from .simulation import Simulation
 from .store import FileLease, Store
 from .terrain import CHUNK, SIZE
+from .watchtower import COOKIE, TOKEN, DeviceAccess, safe_origin
 
 PROJECT = Path(__file__).resolve().parent.parent
 DEFAULT_PORT = 8765
@@ -32,6 +35,14 @@ DESKTOP_PROTOCOL = 2
 LOG = logging.getLogger("yggdrasil")
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
+    "/watchtower.js": ("watchtower.js", "text/javascript; charset=utf-8"),
+    "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
+    "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),
+    "/offline.html": ("offline.html", "text/html; charset=utf-8"),
+    "/icon-192.png": ("icon-192.png", "image/png"),
+    "/icon-512.png": ("icon-512.png", "image/png"),
+    "/mail.js": ("mail.js", "text/javascript; charset=utf-8"),
+    "/conversation.js": ("conversation.js", "text/javascript; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
     "/art.js": ("art.js", "text/javascript; charset=utf-8"),
     "/artwork": ("asset-preview.html", "text/html; charset=utf-8"),
@@ -43,6 +54,12 @@ ASSETS = {
 }
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+
+
+class RequestDenied(Exception):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
 
 
 def world_key(path):
@@ -74,6 +91,7 @@ class LocalServer(ThreadingHTTPServer):
         self.closing = False
         self.sessions = LocalSessions()
         self.ollama_port = ollama_port
+        self.watchtower = None
         super().__init__(("127.0.0.1", port), LocalHandler)
         self.origin = f"http://127.0.0.1:{self.server_port}"
 
@@ -100,11 +118,12 @@ class LocalServer(ThreadingHTTPServer):
 class LocalHandler(BaseHTTPRequestHandler):
     server_version = "YGGDRASIL/0.1"
     timeout = 6
+    private_transport = False
 
     def log_message(self, message, *args):
         LOG.debug(message, *args)
 
-    def response(self, status, content, mime="application/json; charset=utf-8"):
+    def response(self, status, content, mime="application/json; charset=utf-8", cookies=()):
         if not isinstance(content, bytes):
             content = json.dumps(content, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()
         self.send_response(status)
@@ -114,6 +133,10 @@ class LocalHandler(BaseHTTPRequestHandler):
             "Cross-Origin-Resource-Policy": "same-origin", "Referrer-Policy": "no-referrer",
         }.items():
             self.send_header(key, value)
+        for cookie in cookies:
+            self.send_header("Set-Cookie", cookie)
+        if self.private_transport:
+            self.send_header("Strict-Transport-Security", "max-age=86400")
         self.end_headers()
         self.wfile.write(content)
 
@@ -129,8 +152,8 @@ class LocalHandler(BaseHTTPRequestHandler):
         match = re.fullmatch(r"Bearer ([A-Za-z0-9_-]{43})", self.headers.get("Authorization", ""))
         return match[1] if match else None
 
-    def session_mode(self):
-        return self.server.sessions.authorize(self.bearer())
+    def session(self):
+        return self.server.sessions.identify(self.bearer())
 
     def do_GET(self):
         self.dispatch(False)
@@ -146,7 +169,13 @@ class LocalHandler(BaseHTTPRequestHandler):
             path = urlsplit(self.path)
             if path.scheme or path.netloc:
                 raise Rejected("Use an application path.")
+            if not post and path.path == "/api/client":
+                self.respond_client()
+                return
             if not post and path.path == "/api/ready":
+                if self.private_transport:
+                    self.response(404, {"error": "Unknown resource."})
+                    return
                 readiness = self.server.readiness()
                 self.response(200 if readiness["ready"] else 503, readiness)
                 return
@@ -157,6 +186,8 @@ class LocalHandler(BaseHTTPRequestHandler):
                 self.handle_post(path.path)
             else:
                 self.handle_get(path.path, parse_qs(path.query, max_num_fields=12))
+        except RequestDenied as exc:
+            self.response(exc.status, {"error": str(exc)})
         except (Rejected, ValueError) as exc:
             self.response(400, {"error": str(exc)})
         except (BrokenPipeError, ConnectionResetError, TimeoutError):
@@ -164,6 +195,13 @@ class LocalHandler(BaseHTTPRequestHandler):
         except (OSError, RuntimeError, sqlite3.Error):
             LOG.exception("Request failed")
             self.response(500, {"error": "Local operation failed. See the application console."})
+
+    def can_view_archive(self, mode):
+        return mode in {"observer", "admin"}
+
+    def respond_client(self):
+        self.response(200, {"transport": "local", "mode": "observer", "modes": sorted(MODES),
+                            "archive": True, "paired": True})
 
     def handle_get(self, path, query):
         sim = self.server.sim
@@ -175,11 +213,18 @@ class LocalHandler(BaseHTTPRequestHandler):
                 return
             self.response(200 if asset else 204, asset.read_bytes() if asset else b"", mime)
             return
-        mode = self.session_mode()
-        if mode is None:
+        session = self.session()
+        if session is None:
             self.response(401, {"error": "Open an application session."})
             return
-        if path == "/api/world":
+        mode, controller = session
+        if path == "/api/watchtower-admin":
+            if mode != "admin" or self.private_transport:
+                self.response(403, {"error": "Manage devices on the Windows host."})
+                return
+            access = self.server.watchtower
+            self.response(200, {"enabled": bool(access), **(access.list_devices() if access else {})})
+        elif path == "/api/world":
             self.response(200, sim.static_world())
         elif path.startswith("/api/terrain/"):
             parts = path.removeprefix("/api/terrain/").split("/")
@@ -191,14 +236,30 @@ class LocalHandler(BaseHTTPRequestHandler):
                 return
             self.response(200, sim.chunk_data(cx, cy))
         elif path == "/api/state":
-            self.response(200, sim.snapshot(mode=mode))
+            self.response(200, sim.snapshot(mode=mode, controller=controller, owner_view=self.can_view_archive(mode)))
+        elif path == "/api/mail":
+            if mode != "mail":
+                self.response(403, {"error": "Correspondence requires the mailbox session."})
+                return
+            before = query.get("before", [""])[0]
+            if before and (not before.isascii() or not before.isdecimal() or len(before) > 18):
+                raise Rejected("Invalid mail cursor.")
+            self.response(200, sim.correspondence(int(before) if before else None))
+        elif path == "/api/conversation":
+            if mode != "visitor":
+                self.response(403, {"error": "Conversation history requires Visitor mode."})
+                return
+            before = query.get("before", [""])[0]
+            if before and (not before.isascii() or not before.isdecimal() or len(before) > 18):
+                raise Rejected("Invalid conversation cursor.")
+            self.response(200, sim.conversation(int(before) if before else None))
         elif path == "/api/models":
             if mode != "admin":
                 self.response(403, {"error": "Administrator mode is required."})
                 return
             self.response(200, sim.provider.status())
         elif path.startswith("/api/archive/"):
-            if mode not in {"observer", "admin"}:
+            if not self.can_view_archive(mode):
                 self.response(403, {"error": "Personal Archive access requires an owner observation session."})
                 return
             section, separator, key = path.removeprefix("/api/archive/").partition("/")
@@ -216,7 +277,7 @@ class LocalHandler(BaseHTTPRequestHandler):
                                                   before_utc=query.get("to", [""])[0])
                 self.response(200, results)
         elif path in {"/api/events", "/api/creations"}:
-            if path == "/api/events" and mode == "visitor":
+            if path == "/api/events" and not self.can_view_archive(mode):
                 self.response(403, {"error": "History access requires an owner observation session."})
                 return
             before = query.get("before", [None])[0]
@@ -226,17 +287,17 @@ class LocalHandler(BaseHTTPRequestHandler):
             with sim.store.lock:
                 rows = (sim.store.events(sim.store.db, before=cursor) if path == "/api/events"
                         else sim.store.artifacts(sim.store.db, before=cursor,
-                                                 shared_only=mode == "visitor"))
+                                                 shared_only=not self.can_view_archive(mode)))
             self.response(200, rows)
         elif path.startswith("/api/creations/"):
             identifier = path.removeprefix("/api/creations/")
-            visitor = mode == "visitor"
+            visitor = not self.can_view_archive(mode)
             item = sim.creation(identifier, visitor=visitor)
             self.response(200 if item else 404, item or {"error": "Creation unavailable."})
         else:
             self.response(404, {"error": "Unknown resource."})
 
-    def handle_post(self, path):
+    def read_json(self):
         length = self.headers.get("Content-Length", "")
         if not length.isdecimal() or len(length) > 5 or not 0 < int(length) <= 8192:
             raise Rejected("Request body must be 1 to 8192 bytes.")
@@ -246,30 +307,161 @@ class LocalHandler(BaseHTTPRequestHandler):
             raise Rejected("Invalid JSON request.") from None
         if not isinstance(data, dict):
             raise Rejected("Expected a JSON object.")
-        if path == "/api/session":
-            if set(data) != {"mode"}:
-                raise Rejected("Choose one local viewing mode.")
-            token = self.server.sessions.issue(data["mode"], self.bearer())
-            self.response(200, {"token": token, "mode": data["mode"]})
+        return data
+
+    def open_session(self, data):
+        if set(data) != {"mode"}:
+            raise Rejected("Choose one local viewing mode.")
+        token = self.server.sessions.issue(data["mode"], self.bearer())
+        self.response(200, {"token": token, "mode": data["mode"]})
+
+    def restrict_post(self, path, data):
+        return False
+
+    def handle_post(self, path):
+        data = self.read_json()
+        if self.restrict_post(path, data):
             return
-        mode = self.session_mode()
-        if mode is None:
+        if path == "/api/session":
+            self.open_session(data)
+            return
+        session = self.session()
+        if session is None:
             self.response(401, {"error": "Open an application session."})
             return
+        mode, controller = session
         family, _, action = path.removeprefix("/api/").partition("/")
-        if not path.startswith("/api/") or family not in {"visitor", "admin"}:
+        if not path.startswith("/api/") or family not in {"visitor", "admin", "mail"}:
             self.response(404, {"error": "Unknown capability group."})
             return
         if family != mode:
             self.response(403, {"error": f"Switch to {family} mode to use this capability."})
             return
         sim = self.server.sim
-        handler = sim.admin if family == "admin" else sim.visitor
-        result = handler(action, data)
+        with sim.condition:
+            if self.session() != session:
+                raise RequestDenied(401, "This viewing session has changed.")
+            if family == "mail":
+                result = sim.mail_command(action, data)
+            elif family == "admin":
+                if self.private_transport:
+                    raise RequestDenied(403, "Manage the world on the Windows host.")
+                if action.startswith("watchtower/"):
+                    result = self.manage_watchtower(action.removeprefix("watchtower/"), data)
+                else:
+                    result = sim.admin(action, data)
+                    if action == "restore" and self.server.watchtower:
+                        self.server.watchtower.invalidate()
+            else:
+                result = sim.visitor(action, data, controller=controller)
         if family == "admin" and action == "shutdown" and not self.server.closing:
             self.server.closing = True
             threading.Thread(target=self.server.shutdown, name="http-shutdown", daemon=True).start()
         self.response(200, result)
+
+    def manage_watchtower(self, action, data):
+        access = self.server.watchtower
+        if access is None:
+            raise Rejected("The private WATCHTOWER listener is disabled.")
+        if action == "challenge" and set(data) == {"modes"}:
+            result = access.challenge(data["modes"])
+        elif action == "approve" and set(data) == {"id"}:
+            result = access.approve(data["id"])
+        elif action == "revoke" and set(data) == {"id"}:
+            result = access.revoke(data["id"])
+            self.server.sim.release_controller(data["id"])
+        else:
+            raise Rejected("Unsupported device management operation.")
+        return result
+
+
+class WatchtowerHandler(LocalHandler):
+    private_transport = True
+
+    def authorized(self, post=False):
+        access = self.server.watchtower
+        if self.headers.get("Host") != urlsplit(access.origin).netloc:
+            return False
+        if self.headers.get("Sec-Fetch-Site") not in {None, "same-origin", "none"}:
+            return False
+        return not post or (self.headers.get("Origin") == access.origin
+                            and self.headers.get_content_type() == "application/json")
+
+    def cookie(self, name):
+        value = self.headers.get("Cookie", "")
+        if len(value) > 4096:
+            return None
+        try:
+            cookies = SimpleCookie(value)
+        except CookieError:
+            return None
+        token = cookies[name].value if name in cookies else ""
+        return token if TOKEN.fullmatch(token) else None
+
+    @staticmethod
+    def cookie_header(name, value, ttl):
+        return f"{name}={value}; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age={ttl}"
+
+    def session(self):
+        identity = self.server.watchtower.identify(self.cookie(COOKIE))
+        return identity[:2] if identity else None
+
+    def can_view_archive(self, mode):
+        token = self.cookie(COOKIE)
+        identity = self.server.watchtower.identify(token)
+        return bool(mode == "observer" and identity and "observer" in identity[2])
+
+    def respond_client(self):
+        access = self.server.watchtower
+        token = self.cookie(COOKIE)
+        info = access.identify(token)
+        result = {"transport": "private", "paired": info is not None}
+        if info:
+            result.update(mode=info[0], modes=sorted(set(info[2]) | {"observer"}),
+                          archive="observer" in info[2], csrf=access.csrf(token))
+        else:
+            result.update(access.pair_state(self.cookie(COOKIE + "-pending")))
+        self.response(200, result)
+
+    def restrict_post(self, path, data):
+        access = self.server.watchtower
+        if path == "/api/pair" and set(data) == {"code", "label"}:
+            pending, confirmation = access.submit(data["code"], data["label"])
+            self.response(200, {"pending": True, "confirmation": confirmation},
+                          cookies=[self.cookie_header(COOKIE + "-pending", pending, 300)])
+            return True
+        if path == "/api/pair/activate" and not data:
+            token, mode, modes = access.activate(self.cookie(COOKIE + "-pending"))
+            self.response(200, {"transport": "private", "paired": True, "mode": mode,
+                                "modes": sorted(set(modes) | {"observer"}), "archive": "observer" in modes,
+                                "csrf": access.csrf(token)},
+                          cookies=[self.cookie_header(COOKIE, token, 43_200), self.cookie_header(COOKIE + "-pending", "", 0)])
+            return True
+        token = self.cookie(COOKIE)
+        if access.identify(token) is None:
+            self.response(401, {"error": "Pair this device on the Windows host."})
+            return True
+        if not access.check_csrf(token, self.headers.get("X-Yggdrasil-CSRF", "")):
+            self.response(403, {"error": "This request is missing its device session validation."})
+            return True
+        return False
+
+    def open_session(self, data):
+        if set(data) != {"mode"} or not isinstance(data["mode"], str):
+            raise Rejected("Choose one authorized viewing mode.")
+        access = self.server.watchtower
+        token = access.switch(self.cookie(COOKIE), data["mode"])
+        self.response(200, {"mode": data["mode"], "csrf": access.csrf(token)},
+                      cookies=[self.cookie_header(COOKIE, token, 43_200)])
+
+
+class WatchtowerServer(LocalServer):
+    def __init__(self, port, simulation, access):
+        self.sim = simulation
+        self.closing = False
+        self.watchtower = access
+        ThreadingHTTPServer.__init__(self, ("127.0.0.1", port), WatchtowerHandler)
+        self.origin = access.origin
 
 
 def main():
@@ -282,6 +474,8 @@ def main():
     initialization.add_argument("--initialize-world", action="store_true",
                                 help="Permit an empty default deployment to create a world.")
     parser.add_argument("--world-id", help="Require an existing world with this stable deployment identity.")
+    parser.add_argument("--watchtower-origin", help="Enable the restricted listener for this preapproved HTTPS origin.")
+    parser.add_argument("--watchtower-port", type=int, default=8777, help="Private proxy target on 127.0.0.1.")
     parser.add_argument("--open", action=argparse.BooleanOptionalAction, default=False,
                         help="Open the world in the default browser.")
     args = parser.parse_args()
@@ -295,7 +489,12 @@ def main():
             parser.error("World identity must be 32 lowercase hexadecimal characters.")
         if not all((PROJECT / "web" / file).is_file() for file, _ in ASSETS.values()):
             raise RuntimeError("Browser assets are missing. Repair the YGGDRASIL project files.")
-        with LocalServer(args.port, None, args.ollama_port) as server:
+        if args.watchtower_origin:
+            safe_origin(args.watchtower_origin)
+            if not 1 <= args.watchtower_port <= 65535 or args.watchtower_port in {args.port, args.ollama_port}:
+                parser.error("The private proxy target must use a different port.")
+        with ExitStack() as runtime:
+            server = runtime.enter_context(LocalServer(args.port, None, args.ollama_port))
             lock_dir = endpoint_lease_dir(PROJECT)
             account_dir = Path(os.environ["LOCALAPPDATA"]) / "YGGDRASIL" / "leases" if (
                 os.name == "nt" and os.environ.get("LOCALAPPDATA")
@@ -316,6 +515,16 @@ def main():
                 store.close()
                 raise
             server.sim = sim
+            if args.watchtower_origin:
+                private_db = args.data.resolve().parent / ".watchtower" / (store.world_id + ".sqlite3")
+                access = DeviceAccess(private_db, store.world_id, args.watchtower_origin)
+                proxy = runtime.enter_context(WatchtowerServer(args.watchtower_port, sim, access))
+                worker = threading.Thread(target=proxy.serve_forever, name="yggdrasil-watchtower", daemon=True)
+                worker.start()
+                runtime.callback(worker.join, 3)
+                runtime.callback(proxy.shutdown)
+                server.watchtower = access
+                LOG.info("WATCHTOWER restricted proxy target is listening on 127.0.0.1:%s.", proxy.server_port)
             LOG.info("YGGDRASIL at %s | world %s", server.origin, args.data)
             if args.open:
                 threading.Thread(target=webbrowser.open, args=(server.origin,), daemon=True).start()

@@ -1,4 +1,7 @@
 import {worldRenderer} from "/world.js";
+import {createConversation} from "/conversation.js";
+import {createMail} from "/mail.js";
+import {createWatchtowerDialog} from "/watchtower.js";
 
 const $ = id => document.getElementById(id);
 const icons = {moving: "›", reading: "▤", researching: "⌕", writing: "✎", resting: "☾",
@@ -6,6 +9,7 @@ const icons = {moving: "›", reading: "▤", researching: "⌕", writing: "✎"
 const modes = {
   observer: [["resident", "Identity"], ["archive", "Personal Archive"], ["events", "Events"], ["creations", "Creations"], ["object", "Inspect"]],
   visitor: [["talk", "Conversation"], ["object", "Interact"], ["creations", "Shared"]],
+  mail: [["mail", "Correspondence"]],
   admin: [["admin", "Controls"], ["events", "History"], ["creations", "Creations"]],
 };
 const directions = {arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1],
@@ -13,9 +17,12 @@ const directions = {arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1],
 let world, simulation, renderer, mode = "observer", tab = "resident", following = false;
 let selection, inventory, objectResult, toastTimer, signature, archivedEvents = [], olderCreations = [];
 let moreCreations = true;
-let talkingDraft = "", keys = new Set(), pad = null, moveInFlight = false, changedVisitor = 0;
-let lastMessageCount = 0, stopped = false;
+let keys = new Set(), pad = null, moveInFlight = false, changedVisitor = 0;
+let stopped = false;
 let sessionToken, openingSession, viewRevision = 0, changingMode = false;
+let client, refreshingClient;
+const pairing = createWatchtowerDialog(message => toast(message));
+let deviceState, deviceCode;
 let archiveOptions = {section: "writings", q: "", category: "", from: "", to: ""};
 let archiveResults, archiveSerial = 0;
 
@@ -59,32 +66,82 @@ async function run(work, control) {
 }
 async function openSession(next) {
   const previous = sessionToken;
+  const headers = {"Content-Type": "application/json"};
+  if (client?.transport === "private") headers["X-Yggdrasil-CSRF"] = client.csrf;
+  else if (previous) headers.Authorization = `Bearer ${previous}`;
   const response = await fetch("/api/session", {
     method: "POST",
-    headers: {"Content-Type": "application/json", ...(previous ? {Authorization: `Bearer ${previous}`} : {})},
+    headers,
     body: JSON.stringify({mode: next}),
   });
   const result = await response.json();
   if (!response.ok) throw new Error(result.error ?? "Could not open a local session.");
-  sessionToken = result.token;
+  if (client?.transport === "private") client = {...client, mode: result.mode, csrf: result.csrf};
+  else sessionToken = result.token;
+}
+
+async function syncClient() {
+  const next = await pairing.query();
+  const previous = client;
+  client = next;
+  document.querySelectorAll("[data-mode]").forEach(control => {
+    control.hidden = !next.modes?.includes(control.dataset.mode);
+  });
+  if (!next.paired) {
+    if (previous?.paired) {
+      viewRevision++;
+      archiveResults = undefined;
+      simulation = undefined;
+      archivedEvents = [];
+      olderCreations = [];
+      objectResult = undefined;
+      selection = undefined;
+      if ($("reader").open) $("reader").close();
+      for (const id of ["reading-body", "reading-title", "reading-source", "reading-type", "resident-name",
+        "location", "activity", "phase", "monogram", "diagnostic", "mail-unread"]) $(id).textContent = "";
+      talk.reset();
+      mail.reset();
+      $("dpad").hidden = true;
+      render();
+      renderer?.state(undefined);
+    }
+    return;
+  }
+  if (next.transport === "private" && (mode !== next.mode || previous?.archive !== next.archive || !previous?.paired)) {
+    viewRevision++;
+    archiveResults = undefined;
+    simulation = undefined;
+    if ($("reader").open) $("reader").close();
+    $("reading-body").textContent = "";
+    render();
+    paintMode(next.mode);
+  }
 }
 
 async function api(path, data, retry = true) {
-  if (!sessionToken) {
+  const remote = client?.transport === "private";
+  if (remote && !client.paired) throw new Error("Pair this device on the Windows host.");
+  if (!remote && !sessionToken) {
     openingSession ??= openSession(mode).finally(() => { openingSession = undefined; });
     await openingSession;
   }
   const token = sessionToken, revision = viewRevision;
-  const options = {headers: {Authorization: `Bearer ${token}`}};
+  const options = {headers: remote ? {} : {Authorization: `Bearer ${token}`}};
   if (data !== undefined) {
     options.method = "POST";
     options.headers["Content-Type"] = "application/json";
+    if (remote) options.headers["X-Yggdrasil-CSRF"] = client.csrf;
     options.body = JSON.stringify(data);
   }
   const response = await fetch("/api/" + path, options);
   const result = await response.json();
   if (revision !== viewRevision) throw new Error("The viewing mode changed.");
-  if (response.status === 401 && retry && !changingMode && token === sessionToken) {
+  if (remote && (response.status === 401 || (response.status === 403 && data !== undefined)) && retry) {
+    refreshingClient ??= syncClient().finally(() => { refreshingClient = undefined; });
+    await refreshingClient;
+    if (response.status === 401 && client.paired && revision === viewRevision) return api(path, data, false);
+  }
+  if (!remote && response.status === 401 && retry && !changingMode && token === sessionToken) {
     sessionToken = undefined;
     return api(path, data, false);
   }
@@ -126,7 +183,8 @@ function paintMode(next) {
     if (control.dataset.mode === mode) control.setAttribute("aria-current", "page");
     else control.removeAttribute("aria-current");
   });
-  $("tabs").replaceChildren(...modes[mode].map(([key, name]) => {
+  const entries = modes[mode].filter(([key]) => client?.archive !== false || !["archive", "events"].includes(key));
+  $("tabs").replaceChildren(...entries.map(([key, name]) => {
     const control = button(name, () => changeTab(key));
     control.dataset.tab = key;
     return control;
@@ -134,12 +192,12 @@ function paintMode(next) {
   signature = undefined;
   olderCreations = [];
   moreCreations = true;
-  changeTab(modes[mode][0][0]);
+  changeTab(entries[0][0]);
   paintPresence();
-  if (mode === "admin") run(loadModels);
+  if (mode === "admin") { run(loadModels); run(loadDevices); }
 }
 async function changeMode(next) {
-  if (changingMode || next === mode) return;
+  if (changingMode || next === mode || (client && !client.modes?.includes(next))) return;
   changingMode = true;
   viewRevision++;
   archiveSerial++;
@@ -160,7 +218,7 @@ function mapSelect(type, key) {
   selection = {type, key};
   objectResult = undefined;
   renderer.select(key);
-  const interactMode = mode === "admin" ? "observer" : mode;
+  const interactMode = ["admin", "mail"].includes(mode) ? "observer" : mode;
   run(async () => {
     if (interactMode !== mode) await changeMode(interactMode);
     signature = undefined;
@@ -196,7 +254,9 @@ function paintPresence() {
   const pad = number => String(number).padStart(2, "0");
   $("clock").textContent = "Day " + pad(1 + Math.floor(minutes / 1440)) + " · " +
     pad(Math.floor(minutes / 60) % 24) + ":" + pad(minutes % 60);
-  $("dpad").hidden = mode !== "visitor" || !visitor.active;
+  $("mail-unread").textContent = simulation.mail_unread > 99 ? "99+" : String(simulation.mail_unread ?? "");
+  $("mail-unread").hidden = !simulation.mail_unread;
+  $("dpad").hidden = mode !== "visitor" || !simulation.controls_visit;
   $("map-hint").textContent = mode === "visitor" && visitor.active ?
     "Walk with WASD, arrows or the pad" : "Drag to pan · Select a place to inspect";
 }
@@ -209,22 +269,27 @@ function paintPanel() {
     events: () => [events, archivedEvents],
     archive: () => [archiveResults, archiveOptions],
     creations: () => [creations, olderCreations, moreCreations],
-    talk: () => [messages, visitor.active, findVisitorPlace(visitor), close, identity?.name, status.paused],
+    mail: () => [identity?.name, simulation.mail_unread],
+    talk: () => [messages, simulation.message_before, simulation.visit, simulation.controls_visit, visitor.active, findVisitorPlace(visitor), close, identity?.name, status.paused],
     object: () => [selection, objectResult, findVisitorPlace(visitor)],
-    admin: () => [config, status.paused, status.busy, status.step_pending, status.error, backups, inventory, simulation.ecology?.populations],
+    admin: () => [config, status.paused, status.busy, status.step_pending, status.error, backups, inventory, deviceState, deviceCode, simulation.ecology?.populations],
   }[tab]();
   const next = JSON.stringify([mode, tab, relevant]);
   if (signature === next) return;
   signature = next;
   ({
     resident: showResident, archive: showArchive, events: showEvents, creations: showCreations, talk: showTalk,
-    object: showObject, admin: showAdmin,
+    object: showObject, admin: showAdmin, mail: showMail,
   })[tab]();
 }
 function showResident() {
   const {identity, relationship, events} = simulation;
   if (!identity) {
     render(title("Identity"), muted("The inhabitant can choose a name and a self-description in its first decision."));
+    return;
+  }
+  if (!identity.description) {
+    render(title(identity.name), muted(simulation.activity.label));
     return;
   }
   const parts = [title("Self-description"), node("p", identity.description), title("Interests")];
@@ -243,7 +308,7 @@ function showResident() {
           node("small", "Evidence · event " + item.evidence)), ""));
     }
   }
-  if (relationship.encounters) parts.push(muted(
+  if (relationship?.encounters) parts.push(muted(
     relationship.encounters + " visits from Rigr · " + relationship.exchanges + " inhabitant messages"));
   parts.push(title("Recent activity"), eventList(events.filter(e => e.origin === "inhabitant").slice(0, 3)));
   render(...parts);
@@ -351,51 +416,28 @@ function showCreations() {
   }
   render(...children);
 }
-function showTalk() {
-  const {visitor, messages, identity, status, can_talk: close} = simulation;
-  const parts = [];
-  if (!visitor.active) {
-    parts.push(title("Visit Birch Crossing"), muted("Enter at the South Gate and approach the inhabitant to speak."),
-      button("Enter as Rigr", () => post("visitor/enter"), "primary"));
-  } else {
-    const place = world.places[findVisitorPlace(visitor)]?.name ?? "Connecting paths";
-    parts.push(title(place), group(button("Leave world", () => post("visitor/leave"))));
-    parts.push(muted(close ? (status.paused ? "Nearby. The inhabitant is paused." : "You are within speaking distance.") :
-      "Use the arrow keys, WASD or the movement pad to approach the inhabitant."));
-  }
-  const transcript = append(node("div", undefined, "transcript"), ...messages.map(message =>
-    append(node("div", undefined, "bubble " + message.speaker),
-      node("b", message.speaker === "visitor" ? "Rigr" + (message.pending ? " · awaiting reply" : "") : (identity?.name ?? "Inhabitant")),
-      node("p", message.body))));
-  transcript.setAttribute("aria-label", "Conversation history");
-  if (messages.length) parts.push(transcript);
-  const form = node("form", undefined, "fields");
-  const input = node("textarea");
-  input.id = "message"; input.maxLength = 600; input.required = true;
-  input.placeholder = "Speak to " + (identity?.name ?? "the inhabitant");
-  input.value = talkingDraft; input.disabled = !close;
-  input.addEventListener("input", () => { talkingDraft = input.value; });
-  const submit = node("button", "Send", "primary");
-  submit.type = "submit"; submit.disabled = !close;
-  form.addEventListener("submit", event => {
-    event.preventDefault();
-    if (!input.value.trim()) return;
-    run(async () => {
-      await api("visitor/say", {body: input.value});
-      talkingDraft = ""; input.value = "";
-      await refresh();
-    }, submit);
-  });
-  if (visitor.active) parts.push(append(form, append(node("label", "Message"), input), submit));
-  const previous = $("panel").querySelector(".transcript")?.scrollTop;
-  const focused = document.activeElement?.id === "message";
-  const caret = focused ? document.activeElement.selectionStart : 0;
-  render(...parts);
-  if (previous !== undefined && lastMessageCount === messages.length) transcript.scrollTop = previous;
-  else transcript.scrollTop = transcript.scrollHeight;
-  lastMessageCount = messages.length;
-  if (focused && !input.disabled) { input.focus(); input.setSelectionRange(caret, caret); }
+const mail = createMail({node, append, button, api, report: toast, openReading});
+function showMail() {
+  if (!$("panel").contains(mail.root)) render(mail.root);
+  run(() => mail.update(simulation.identity?.name ?? "Inhabitant"));
 }
+setInterval(() => {
+  if (mode === "mail" && tab === "mail" && document.visibilityState === "visible") showMail();
+}, 12_000);
+
+const talk = createConversation({
+  node, append, button, api, refresh, onFarewell: () => changeMode("observer"), report: toast,
+});
+function showTalk() {
+  const place = world.places[findVisitorPlace(simulation.visitor)]?.name ?? "Connecting paths";
+  if (!$("panel").contains(talk.root)) render(talk.root);
+  talk.update(simulation, place);
+}
+
+setInterval(() => {
+  if (mode !== "visitor" || !simulation?.controls_visit || document.visibilityState !== "visible") return;
+  void api("visitor/presence", {visit: simulation.visit}).catch(() => {});
+}, 10_000);
 async function useObject(id, verb, fields = {}) {
   objectResult = await api("visitor/object", {id, verb, ...fields});
   if (objectResult.reading) {
@@ -465,6 +507,62 @@ async function loadModels() {
   inventory = await api("models");
   paintPanel();
 }
+async function loadDevices() {
+  if (mode !== "admin" || client?.transport === "private") return;
+  deviceState = await api("watchtower-admin");
+  paintPanel();
+}
+
+function deviceControls() {
+  const block = node("section", undefined, "device-controls");
+  block.append(title("WATCHTOWER devices"));
+  if (!deviceState?.enabled) {
+    block.append(muted("Private networking is disabled."));
+    return block;
+  }
+  const form = node("form", undefined, "fields");
+  for (const [value, label] of [["observer", "Read the Personal Archive"], ["visitor", "Enter as a visitor"],
+    ["mail", "Read and send letters"]]) {
+    const field = node("input");
+    field.type = "checkbox"; field.name = "mode"; field.value = value;
+    form.append(append(node("label", label), field));
+  }
+  const start = node("button", "Create pairing code");
+  start.type = "submit";
+  form.append(start);
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    run(async () => {
+      deviceCode = await api("admin/watchtower/challenge", {modes: new FormData(form).getAll("mode")});
+      const issued = deviceCode;
+      const expiry = deviceCode.expires_in;
+      setTimeout(() => { if (deviceCode === issued) { deviceCode = undefined; paintPanel(); } }, expiry * 1000);
+      paintPanel();
+    }, start);
+  });
+  block.append(form);
+  if (deviceCode) block.append(muted("Enter this code on the private device within five minutes."),
+    node("code", deviceCode.code), button("Copy code", () => navigator.clipboard.writeText(deviceCode.code), "subtle"));
+  block.append(button("Refresh device requests", loadDevices, "subtle"));
+  for (const request of deviceState.pending) {
+    const description = `${request.label} · confirmation ${request.confirmation} · ${request.modes.join(", ")}`;
+    block.append(append(node("div", undefined, "device-row"), node("p", description),
+      button("Approve device", async () => {
+        await api("admin/watchtower/approve", {id: request.id});
+        deviceCode = undefined;
+        await loadDevices();
+      })));
+  }
+  for (const device of deviceState.devices) {
+    block.append(append(node("div", undefined, "device-row"), node("p", `${device.label} · ${device.modes.join(", ")}`),
+      button("Revoke device", async () => {
+        await api("admin/watchtower/revoke", {id: device.id});
+        await loadDevices();
+      })));
+  }
+  return block;
+}
+
 function showAdmin() {
   const {config, status, backups} = simulation;
   const controls = group(
@@ -481,9 +579,9 @@ function showAdmin() {
   }
   model.value = config.model;
   const fields = [["Decision interval (s)", "interval", 2, 600], ["Timeout (s)", "timeout", 5, 300],
-    ["Retries", "retries", 0, 2], ["Context tokens", "context", 4096, 8192], ["Output tokens", "tokens", 192, 1600]];
+    ["Retries", "retries", 0, 2], ["Reply grace (real seconds)", "reply_grace", 10, 300], ["Context tokens", "context", 4096, 8192], ["Output tokens", "tokens", 192, 1600]];
   const grid = append(node("div", undefined, "grid-fields"), ...fields.map(([label, key, min, max]) => {
-    const wrapper = field(label, key, config[key]);
+    const wrapper = field(label, key, config[key] ?? (key === "reply_grace" ? 90 : ""));
     wrapper.lastChild.min = min; wrapper.lastChild.max = max;
     return wrapper;
   }));
@@ -529,6 +627,7 @@ function showAdmin() {
         toast(quiet ? "Quiet mode enabled." : "Normal activity restored.");
       }), wildlifeForm);
   }
+  children.push(deviceControls());
   if (backups.length) {
     const selector = node("select");
     for (const id of backups) {
@@ -574,7 +673,7 @@ async function refresh() {
   }
   simulation = fresh;
   renderer?.state(simulation);
-  $("connection").textContent = "Local world online";
+  $("connection").textContent = client?.transport === "private" ? "Private connection online" : "Local world online";
   $("light").className = "online";
   $("map-error").hidden = true;
   paintPresence();
@@ -584,6 +683,8 @@ async function poll() {
   if (stopped) return;
   try {
     if (changingMode) return;
+    if (!client || !client.paired) await syncClient();
+    if (!client?.paired) return;
     if (!world) {
       world = await api("world");
       renderer = worldRenderer($("map"), world, mapSelect, () => setFollow(false), (x, y) => api(`terrain/${x}/${y}`));
@@ -628,13 +729,13 @@ for (const control of $("dpad").children) {
   }
 }
 setInterval(async () => {
-  if (moveInFlight || mode !== "visitor" || !simulation?.visitor.active || (!keys.size && !pad) || stopped) return;
+  if (moveInFlight || mode !== "visitor" || !simulation?.controls_visit || (!keys.size && !pad) || stopped) return;
   const sum = [...keys].map(key => directions[key]).reduce(([x, y], [dx, dy]) => [x + dx, y + dy], [0, 0]);
   const [dx, dy] = pad ?? sum.map(Math.sign);
   if (!dx && !dy) return;
   moveInFlight = true;
   try {
-    const result = await api("visitor/move", {dx, dy});
+    const result = await api("visitor/move", {dx, dy, visit: simulation.visit});
     changedVisitor = performance.now();
     simulation.visitor = result.visitor;
     simulation.can_talk = result.can_talk;
@@ -645,4 +746,5 @@ setInterval(async () => {
   finally { moveInFlight = false; }
 }, 62);
 paintMode("observer");
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 poll();

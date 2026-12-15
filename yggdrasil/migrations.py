@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timezone
 
 
-CURRENT_VERSION = 5
+CURRENT_VERSION = 7
 LEGACY_TABLES = ("world", "events", "memories", "artifacts", "messages", "decisions")
 LEGACY_FIELDS = {"tick", "config", "identity", "place", "activity", "visitor", "relationship", "recent_readings"}
 
@@ -63,6 +63,10 @@ def verify(db, *, expected=CURRENT_VERSION, full=False):
             raise RuntimeError("World snapshot is missing its ecology state.")
     if actual >= 5 and not {"memory_terms", "profile_history"} <= tables:
         raise RuntimeError("World snapshot is missing its memory index or authored profile history.")
+    if actual >= 6 and not {"visits", "live_turns"} <= tables:
+        raise RuntimeError("World snapshot is missing its conversation records.")
+    if actual >= 7 and not {"mail", "mail_preferences"} <= tables:
+        raise RuntimeError("World snapshot is missing its correspondence tables.")
     require_integrity(db, full=full)
     return state
 
@@ -168,7 +172,12 @@ def initialize_memory(db):
                        (item["event_id"], identifier, category, item["title"], item["body"], item["evidence"]))
 
 
-STEPS = {2: initialize_lineage, 3: initialize_region, 4: initialize_ecology, 5: initialize_memory}
+from .conversation import initialize as initialize_conversation
+from .mail import initialize as initialize_mail
+
+
+STEPS = {2: initialize_lineage, 3: initialize_region, 4: initialize_ecology, 5: initialize_memory,
+         6: initialize_conversation, 7: initialize_mail}
 
 
 def upgrade(db):

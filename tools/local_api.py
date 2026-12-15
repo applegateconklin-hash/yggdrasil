@@ -7,7 +7,7 @@ from urllib.request import Request, urlopen
 
 def local_request(origin, path, payload=None, headers=None, *, mode=None):
     if mode is None:
-        mode = "visitor" if path.startswith("/api/visitor/") else "admin"
+        mode = "visitor" if path.startswith("/api/visitor/") else "mail" if path.startswith("/api/mail") else "admin"
     request_headers = {"Origin": origin, "Content-Type": "application/json"}
     request_headers.update(headers or {})
 

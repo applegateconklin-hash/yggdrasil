@@ -145,3 +145,41 @@ dialog h2 { font: 1.9rem Georgia, serif; }
 
 .map-controls { display: flex; flex-wrap: wrap; gap: .35rem; }
 .map-controls button { min-height: 36px; }
+
+/* The live conversation can grow independently of the map. */
+.panel:has(.talk) { max-height: none; }
+.talk { display: grid; gap: .55rem; min-width: 0; }
+.talk-header { display: grid; gap: .35rem; }
+.talk-header .actions { flex-wrap: wrap; }
+.talk-header h3, .talk-info, .talk-submit p { margin: 0; }
+.talk-history { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: .35rem;
+  height: clamp(18rem, 42vh, 38rem); min-height: 14rem; max-height: 85vh; overflow: hidden; resize: vertical; }
+.talk .transcript { max-height: none; min-height: 0; overflow: auto; margin: 0; scrollbar-gutter: stable; }
+.talk .bubble p { white-space: pre-wrap; }
+.bubble-meta { display: flex; gap: .35rem .55rem; flex-wrap: wrap; align-items: baseline; }
+.bubble-meta time { font-size: .69rem; color: var(--muted); }
+.talk .new-messages { position: absolute; z-index: 1; bottom: .35rem; right: .8rem; }
+.talk-composer textarea { display: block; width: 100%; min-height: 3.5rem; max-height: 160px; resize: none; }
+.talk-submit { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.farewell-note { border: 1px solid var(--line); padding: .55rem; border-radius: .4rem; }
+@media (min-width: 801px) {
+  .layout:has(.talk-expanded) { grid-template-columns: minmax(0, 1fr) minmax(360px, 49%); }
+  .talk-expanded .talk-history { height: 62vh; }
+}
+@media (max-width: 800px) {
+  .talk-history { resize: none; }
+  .talk.talk-expanded { position: fixed; z-index: 30; inset: 0; background: var(--panel);
+    padding: max(.65rem, env(safe-area-inset-top)) .75rem max(.65rem, env(safe-area-inset-bottom));
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto; }
+  .talk-expanded .talk-history { height: 100%; max-height: none; min-height: 0; grid-row: 4; }
+  .talk-expanded .talk-composer { grid-row: 5; }
+  .talk-composer textarea { font-size: 16px; }
+  body:has(.talk-expanded) { overflow: hidden; }
+}
+
+#mail-unread { margin-inline-start: .2rem; padding: .07rem .35rem; background: #dcc18a;
+  color: #192018; border-radius: 1rem; font-size: .75em; }
+.mail-panel { display: grid; gap: .65rem; }
+.mail-panel .letter { border-top: 1px solid var(--line); padding: .75rem 0; }
+.mail-panel .letter h4 { margin: 0; }
+.mail-body { white-space: pre-wrap; }

@@ -1,0 +1,179 @@
+"""Disposable WATCHTOWER browser fault and HTTPS device qualification."""
+
+from argparse import ArgumentParser
+from contextlib import ExitStack
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import ssl
+import subprocess
+from threading import Thread
+from time import monotonic
+
+from playwright.sync_api import expect, sync_playwright
+
+from tests.support import MockProvider, until
+from tools.browser_qualify import finish_step
+from tools.local_api import local_request
+from tools.smoke import command
+from yggdrasil.knowledge import LocalArchive
+from yggdrasil.server import LocalServer, WatchtowerServer
+from yggdrasil.simulation import Simulation
+from yggdrasil.store import Store
+from yggdrasil.watchtower import DeviceAccess
+
+
+def tls_context(directory):
+    git_ssl = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Git" / "usr" / "bin" / "openssl.exe"
+    binary = shutil.which("openssl") or (str(git_ssl) if git_ssl.is_file() else None)
+    if not binary:
+        raise RuntimeError("OpenSSL is required for the isolated HTTPS test certificate.")
+    certificate, private_key = directory / "fixture.crt", directory / "fixture.key"
+    args = [binary, "req", "-x509", "-nodes", "-newkey", "rsa:2048", "-days", "1",
+            "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost",
+            "-keyout", str(private_key), "-out", str(certificate)]
+    subprocess.run(args, check=True, timeout=20, capture_output=True,
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(certificate, private_key)
+    return context
+
+
+def listen(scope, server):
+    worker = Thread(target=server.serve_forever, kwargs={"poll_interval": .05})
+    worker.start()
+    scope.callback(worker.join, 3)
+    scope.callback(server.shutdown)
+
+
+def verify(browser, local, remote, sim, output):
+    host_page = browser.new_page(viewport={"width": 1400, "height": 1000})
+    phone = browser.new_page(is_mobile=True, has_touch=True, viewport={"width": 390, "height": 844},
+                             ignore_https_errors=True)
+    errors = []
+    host_page.on("pageerror", lambda error: errors.append(str(error)))
+    phone.on("pageerror", lambda error: errors.append(str(error)))
+    phone.goto(remote.origin)
+    expect(phone.get_by_role("heading", name="Pair WATCHTOWER")).to_be_visible()
+    assert phone.evaluate("fetch('/api/state').then(r=>r.status)") == 401
+    host_page.goto(local.origin)
+    expect(host_page.locator("#connection")).to_have_text("Local world online")
+    host_page.get_by_role("button", name="Administrator", exact=True).click()
+    finish_step(host_page, local.origin, "awaken")
+    expect(host_page.get_by_role("heading", name="WATCHTOWER devices")).to_be_visible()
+    for grant in ("Read the Personal Archive", "Enter as a visitor", "Read and send letters"):
+        host_page.get_by_role("checkbox", name=grant).check()
+    host_page.get_by_role("button", name="Create pairing code").click()
+    code = host_page.locator(".device-controls code")
+    expect(code).to_have_count(1)
+    phone.get_by_label("Device label").fill("Disposable mobile layout")
+    phone.get_by_label("Pairing code").fill(code.inner_text())
+    phone.get_by_role("button", name="Request access").tap()
+    expect(phone.locator("#pair-status")).to_contain_text("Confirm")
+    host_page.get_by_role("button", name="Refresh device requests").click()
+    host_page.get_by_role("button", name="Approve device").click()
+    expect(phone.locator("#connection")).to_have_text("Private connection online", timeout=12_000)
+    expect(phone.get_by_role("button", name="Administrator")).to_be_hidden()
+    assert phone.evaluate("fetch('/api/models').then(r=>r.status)") == 403
+    phone.wait_for_function("navigator.serviceWorker.ready.then(() => true)")
+    manifest = phone.evaluate("fetch('/manifest.webmanifest').then(r=>r.json())")
+    assert manifest["display"] == "standalone" and len(manifest["icons"]) == 2
+
+    phone.get_by_role("button", name="Visitor", exact=True).tap()
+    phone.get_by_role("button", name="Enter as Rigr").tap()
+    expect(phone.get_by_role("heading", name="South Gate", exact=True)).to_be_visible()
+    north = phone.get_by_role("button", name="Walk up")
+    north.scroll_into_view_if_needed()
+    box = north.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    cdp = phone.context.new_cdp_session(phone)
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+    try:
+        until(lambda: sim.snapshot()["visitor"]["y"] < 704)
+    finally:
+        cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    # The chat and layout fixture begins next to the resident rather than
+    # spending the browser test traversing the entire map.
+    with sim.condition, sim.store.transaction() as db:
+        state = sim.store.state(db)
+        state["visitor"].update(x=255, y=240)
+        sim.store.save(db, state)
+    phone.get_by_role("button", name="Expand conversation").tap()
+    composer = phone.get_by_role("textbox", name="Message")
+    expect(composer).to_be_enabled()
+    composer.fill("Hello from the phone layout.\nA second line.")
+    phone.get_by_role("button", name="Send", exact=True).tap()
+    expect(phone.get_by_text("Delivered", exact=True)).to_be_visible()
+    assert sim.conversation()["items"][-1]["body"] == "Hello from the phone layout.\nA second line."
+    expect(phone.get_by_role("button", name="I have to go")).to_be_visible()
+    phone.screenshot(path=output / "mobile-conversation.png")
+    phone.get_by_role("button", name="Add farewell note").tap()
+    phone.get_by_label("Optional farewell note").fill("Back after the garden walk.")
+    phone.get_by_role("button", name="Send note and leave").tap()
+    expect(phone.get_by_role("button", name="Observer")).to_have_attribute("aria-current", "page")
+    assert not sim.snapshot()["visitor"]["active"]
+    leaving = [event for event in sim.snapshot()["events"] if event["kind"] == "leave"]
+    assert len(leaving) == 1 and leaving[0]["details"]["note"] == "Back after the garden walk."
+
+    phone.get_by_role("button", name="Mailbox").tap()
+    phone.get_by_role("textbox", name="Letter").fill("Please recommend a book.")
+    phone.get_by_role("button", name="Send letter").tap()
+    expect(phone.get_by_text("Please recommend a book.", exact=True)).to_be_visible()
+    assert len(sim.correspondence()["items"]) == 1
+    phone.screenshot(path=output / "mobile-mailbox.png")
+    host_page.get_by_role("button", name="Refresh device requests").click()
+    host_page.get_by_role("button", name="Revoke device").click()
+    expect(phone.get_by_role("heading", name="Pair WATCHTOWER")).to_be_visible(timeout=9_000)
+    assert phone.evaluate("fetch('/api/state').then(r=>r.status)") == 401
+    assert not errors, errors
+    return {"isolated_https": True, "approval_required": True, "private_cookie_session": True, "remote_admin_denied": True,
+            "touch_movement": True, "mobile_multiline_send": True, "noted_farewell": True, "mailbox": True,
+            "revocation": True, "manifest_and_service_worker": True, "actual_android_device": False,
+            "private_network_deployed": False, "page_errors": errors}
+
+
+def main():
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    args.output.mkdir(parents=True, exist_ok=False)
+    start = monotonic()
+    revision = command(["git", "rev-parse", "HEAD"])
+    dirty = bool(command(["git", "status", "--porcelain"]))
+    context = tls_context(args.output)
+    store = Store(args.output / "fixture.sqlite3")
+    with store.transaction() as db:
+        state = store.state(db)
+        state["config"]["paused"] = True
+        store.save(db, state)
+    provider = MockProvider([{"choice": "awaken", "title": "Juniper", "body": "A disposable resident for UI checks."}])
+    with ExitStack() as scope:
+        sim = Simulation(store, provider, LocalArchive())
+        scope.callback(sim.stop)
+        local = scope.enter_context(LocalServer(0, sim))
+        with socket.socket() as reservation:
+            reservation.bind(("127.0.0.1", 0))
+            port = reservation.getsockname()[1]
+        origin = f"https://localhost:{port}"
+        access = DeviceAccess(args.output / "devices.sqlite3", store.world_id, origin)
+        remote = scope.enter_context(WatchtowerServer(port, sim, access))
+        remote.socket = context.wrap_socket(remote.socket, server_side=True)
+        local.watchtower = access
+        listen(scope, local)
+        listen(scope, remote)
+        with sync_playwright() as playwright:
+            browser = playwright.chromium.launch(channel="chrome", args=["--ignore-certificate-errors"])
+            try:
+                results = verify(browser, local, remote, sim, args.output)
+            finally:
+                browser.close()
+    results.update(source_commit=revision, working_tree_dirty_at_start=dirty, elapsed_seconds=round(monotonic() - start, 2))
+    report = json.dumps(results, indent=2)
+    (args.output / "summary.json").write_text(report, encoding="utf-8")
+    print(report)
+
+
+if __name__ == "__main__":
+    main()

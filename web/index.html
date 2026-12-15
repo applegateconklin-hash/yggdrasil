@@ -6,6 +6,7 @@
   <meta name="theme-color" content="#111714">
   <title>YGGDRASIL · Midgard</title>
   <link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
@@ -16,6 +17,7 @@
       <nav aria-label="Operating mode" class="modes">
         <button type="button" data-mode="observer" aria-current="page">Observer</button>
         <button type="button" data-mode="visitor">Visitor</button>
+        <button type="button" data-mode="mail">Mailbox <span id="mail-unread" hidden></span></button>
         <button type="button" data-mode="admin">Administrator</button>
       </nav>
       <div class="connection"><i id="light"></i><span id="connection">Connecting</span></div>
@@ -75,6 +77,16 @@
     <footer class="workspace-footer"><span>YGGDRASIL · MIDGARD</span><span>LOCAL WORLD <b>◆</b> OLLAMA</span></footer>
   </main>
   <div id="toast" role="status" hidden></div>
+  <dialog id="pairing" aria-labelledby="pair-title">
+    <h2 id="pair-title">Pair WATCHTOWER</h2>
+    <p id="pair-status" role="status"></p>
+    <form id="pair-form" class="fields">
+      <label>Device label <input name="label" type="text" maxlength="64" autocomplete="off" required></label>
+      <label>Pairing code <input name="code" type="text" minlength="16" maxlength="16" autocapitalize="off"
+        spellcheck="false" autocomplete="off" required></label>
+      <button class="primary" type="submit">Request access</button>
+    </form>
+  </dialog>
   <dialog id="reader">
     <article><div class="reader-top"><p class="eyebrow" id="reading-type"></p><form method="dialog"><button aria-label="Close reading" type="submit">×</button></form></div>
     <h2 id="reading-title"></h2><p id="reading-body"></p><p class="muted" id="reading-source"></p></article>

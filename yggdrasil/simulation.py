@@ -6,10 +6,13 @@ import threading
 import time
 import uuid
 
+from . import mail
 from .actions import Actions, Rejected, close_to_resident, finish, offer, schema, text
+from .conversation import KEY, Presence, page as conversation_page, pending_turn
 from .ecology import Ecology, LIMITS, habitat_for, initial_wildlife
 from .inference import InferenceError, MalformedOutput, permitted_model
 from .perception import describe
+from .store import utc
 from .terrain import region_manifest, terrain_chunk
 from .world import OBJECTS, PLACES, PATHS, resident_position, visitor_place
 
@@ -22,7 +25,9 @@ You have no job or obligation to be busy. You may explore, read, create, convers
 Form and revise your own interests. Choose using actual experiences and avoid getting stuck on repeated actions.
 Walking through the crossing opens routes to other locations. You may put an idea into a terminal document,
 record an interest or unfinished project, or simply see what is at the next location.
-A pending greeting or question is an opportunity to respond, while you keep your own interests.
+A pending greeting or question is an opportunity to respond while keeping your own interests.
+When a visitor departs, treat the departure as temporary unavailability. A farewell may be brief and neutral.
+Do not assign blame, imply distress or demand a return. Ordinary conversation never requires a reply.
 Your choices do not require the visitor to be here. If someone is nearby you may start a conversation.
 For fresh awakening, choose your own name and write a brief first-person description of yourself as you are now.
 For writing or replies, use the offered action to author the complete text directly. Keep answers concise.
@@ -32,15 +37,16 @@ When answering about an earlier interaction, look in recalled memory and use rel
 Separate what you observed, what the visitor told you, and what you imagine.
 For profile or remember use an event_id from observed events or memory; distinguish interpretations from facts."""
 
-RANGES = {"interval": (2, 600), "timeout": (5, 300), "retries": (0, 2),
+RANGES = {"reply_grace": (10, 300), "interval": (2, 600), "timeout": (5, 300), "retries": (0, 2),
           "context": (4096, 8192), "tokens": (192, 1600)}
 
 
 class Simulation:
     def __init__(self, store, provider, archive, *, clock=time.monotonic):
         self.store, self.provider, self.archive = store, provider, archive
-        self.actions = Actions(store, archive)
         self.clock = clock
+        self.presence = Presence(clock)
+        self.actions = Actions(store, archive, presence=self.presence)
         self.condition = threading.Condition()
         self.epoch = 0
         self.phase = "ready"
@@ -59,6 +65,10 @@ class Simulation:
             state = store.state(db)
             self.load_ecology(db)
             state["visitor"]["active"] = False
+            db.execute("UPDATE visits SET ended='connection_lost' WHERE ended IS NULL")
+            prior = db.execute("SELECT id,witnessed,farewell_message FROM visits ORDER BY entered_event DESC LIMIT 1").fetchone()
+            if prior and prior["witnessed"] and not prior["farewell_message"]:
+                self.presence.departure = prior["id"]
             self.anchor_tick = state["tick"]
             self.anchor_time = self.clock()
             self.paused = state["config"]["paused"]
@@ -89,6 +99,7 @@ class Simulation:
                 if self.stopping:
                     return
                 now = self.clock()
+                self.expire_visit()
                 if not self.paused and now >= self.ecology_update:
                     with self.store.lock:
                         state = self.world(self.store.db)
@@ -147,8 +158,14 @@ class Simulation:
         identity = state["identity"]
         messages = [dict(row) for row in db.execute(
             "SELECT id,event_id,speaker,body,pending FROM messages ORDER BY id DESC LIMIT 4")][::-1]
-        pending = db.execute("SELECT id,event_id,speaker,body,pending FROM messages WHERE pending=1 "
-                             "ORDER BY id LIMIT 1").fetchone()
+        pending = pending_turn(db, self.presence.visit) if self.presence.alive() else None
+        departure = self.presence.observed_departure(db)
+        if departure:
+            details = json.loads(departure.pop("details"))
+            departure["participant"] = details["participant"]
+            if "note" in details:
+                departure["note"] = details["note"]
+            departure["availability"] = "temporarily unavailable"
         if pending and pending["id"] not in {message["id"] for message in messages}:
             messages.insert(0, dict(pending))
         topic = " ".join([PLACES[state["place"]]["name"], state["activity"]["label"],
@@ -156,6 +173,11 @@ class Simulation:
                           *([item["title"] for item in identity["interest"][:5]] if identity else [])])
         current = state["activity"].get("resource")
         content = self.archive.read(current) if current else None
+        if current and current.startswith("mail:") and state["place"] == "home":
+            item = db.execute("SELECT sender,body,kind FROM mail WHERE id=? AND recipient=?",
+                              (current.partition(":")[2], self.store.resident_id)).fetchone()
+            if item:
+                content = {"title": "Letter", "kind": item["kind"], "sender": item["sender"], "body": item["body"][:1000]}
         if current and not content:
             row = db.execute("SELECT title,body FROM artifacts WHERE id=?", (current,)).fetchone()
             content = {"title": row["title"], "body": row["body"][:900]} if row else None
@@ -170,6 +192,7 @@ class Simulation:
         scene = describe(state, self.habitat, self.ecology.animals)
         observation = {
             "identity": profile, **scene, "visitor_nearby": close_to_resident(state),
+            "departure": departure,
             "messages": [{**item, "body": item["body"][:350],
                           "basis": "communicated" if item["speaker"] == "visitor" else "authored"}
                          for item in messages],
@@ -220,10 +243,13 @@ class Simulation:
                     self.finish_movement(db, state)
                     if ready:
                         self.step_pending = False
-                        choices = offer(state, db, self.store, self.archive, self.habitat)
+                        if self.presence.alive() and close_to_resident(state):
+                            self.presence.seen = True
+                        choices = offer(state, db, self.store, self.archive, self.habitat, self.presence)
                         observation = self.observation(db, state, choices)
                         config = state["config"]
                         epoch = self.epoch
+                        conversation_revision = self.presence.revision
                         self.busy = True
                         self.phase = "thinking"
                     elif self.clock() - self.checkpoint >= 5 and not self.paused:
@@ -233,7 +259,7 @@ class Simulation:
                     self.condition.wait(timeout=0.8 if self.paused else min(0.8, max(0.05, remaining, waiting)))
                     continue
             try:
-                self.run_decision(config, choices, observation, epoch)
+                self.run_decision(config, choices, observation, epoch, conversation_revision)
             except Exception as exc:
                 with self.condition:
                     self.error = f"Internal simulation error ({type(exc).__name__})."
@@ -250,7 +276,7 @@ class Simulation:
                     self.busy = False
                     self.condition.notify_all()
 
-    def run_decision(self, config, choices, observation, epoch):
+    def run_decision(self, config, choices, observation, epoch, conversation_revision):
         decision = uuid.uuid4().hex
         retries = 0 if config.get("quiet") else config["retries"]
         for attempt in range(retries + 1):
@@ -274,6 +300,11 @@ class Simulation:
                             selected = proposal.get("choice") if isinstance(proposal, dict) else None
                             if not isinstance(selected, str) or selected not in choices:
                                 raise Rejected("The proposal does not match an offered action.")
+                            if (selected.partition(":")[0] in {"speak", "reply", "farewell"}
+                                    and self.presence.revision != conversation_revision):
+                                self.phase = "ready"
+                                self.next_due = self.clock() + 1
+                                return
                             self.actions.execute(db, state, proposal, decision, metrics)
                     except Rejected as exc:
                         failure = ("rejected", str(exc))
@@ -300,24 +331,34 @@ class Simulation:
                     return
                 self.phase = "thinking"
 
-    def snapshot(self, mode="admin"):
+    def snapshot(self, mode="admin", controller=None, owner_view=True):
         with self.condition, self.store.lock:
             db = self.store.db
             state = self.world(db)
             state["visitor"] = state["visitor"].copy()
+            if self.presence.visit and not self.presence.alive():
+                state["visitor"]["active"] = False
+            state["visit"] = self.presence.visit if state["visitor"]["active"] else None
             state["discovered_places"] = [row[0] for row in db.execute(
                 "SELECT place FROM discovered_places WHERE actor=? ORDER BY place", (self.store.resident_id,))]
-            state["can_talk"] = close_to_resident(state)
+            owns_visit = controller is None or controller == self.presence.controller
+            state["can_talk"] = close_to_resident(state) and (owns_visit or mode != "visitor")
+            state["controls_visit"] = state["visit"] is not None and owns_visit
             state["status"] = {"phase": self.phase, "error": self.error, "busy": self.busy,
                                "paused": self.paused, "step_pending": self.step_pending,
                                "stopping": self.stopping, "worker_alive": self.worker.is_alive(),
                                "next_decision_seconds": None if self.paused else max(0, round(self.next_due - self.clock()))}
-            state["events"] = self.store.events(db, limit=32) if mode != "visitor" else []
-            state["messages"] = [dict(row) for row in db.execute(
-                "SELECT id,speaker,body,pending,reply_to FROM messages ORDER BY id DESC LIMIT 32")][::-1]
-            state["creations"] = self.store.artifacts(db, shared_only=mode == "visitor")
+            state["events"] = self.store.events(db, limit=32) if owner_view and mode in {"admin", "observer"} else []
+            messages = conversation_page(db) if mode in {"admin", "visitor"} else {"items": [], "before": None}
+            state["messages"] = messages["items"]
+            state["message_before"] = messages["before"]
+            if mode == "mail" or (owner_view and mode != "visitor"):
+                state["mail_unread"] = mail.unread(db, state["visitor"]["id"])
+            state["creations"] = self.store.artifacts(db, shared_only=mode == "visitor" or not owner_view)
             state["backups"] = self.store.backup_ids() if mode == "admin" else []
-            if mode == "visitor":
+            if mode != "visitor" or not owns_visit:
+                state["visit"] = None
+            if mode == "visitor" or not owner_view:
                 kind = state["activity"]["kind"]
                 state["activity"] = {key: value for key, value in state["activity"].items()
                                      if key in {"kind", "start", "until", "origin", "path"}}
@@ -333,6 +374,9 @@ class Simulation:
                 state.pop("relationship", None)
                 state.pop("recent_readings", None)
                 state.pop("discovered_places", None)
+            if mode != "admin":
+                state.pop("config", None)
+                state["status"]["error"] = None
             state["wildlife"] = json.loads(json.dumps(self.ecology.animals))
             state["ecology"] = {"populations": self.populations.copy(), "transitions": self.ecology.transitions,
                                 "worker_alive": self.environment.is_alive(),
@@ -348,42 +392,157 @@ class Simulation:
         plants = self.habitat.chunks.get((cx, cy), ())
         return {"x": cx, "y": cy, "terrain": terrain_chunk(cx, cy), "instances": plants}
 
-    def visitor(self, action, data):
-        with self.condition, self.store.transaction() as db:
-            state = self.world(db)
-            visitor = state["visitor"]
-            result = {}
-            if action == "enter":
-                if not visitor["active"]:
-                    visitor.update(active=True, x=578, y=704)
-                    state["relationship"]["encounters"] += 1
-                    event = self.store.event(db, state, "visitor", "arrive", "Rigr entered at the South Gate.")
-                    self.store.remember(db, event, "experience", "Rigr entered the world at the South Gate.")
-            elif action == "leave":
-                if visitor["active"]:
-                    visitor["active"] = False
-                    self.store.event(db, state, "visitor", "leave", "Rigr left the world.")
-            elif not visitor["active"]:
-                raise Rejected("Enter the world first.")
-            elif action == "move":
-                result = self.walk_visitor(db, state, data)
-            elif action == "say":
-                message = text(data, "body", 600)
-                if not close_to_resident(state):
+    def end_visit(self, db, state, reason, note=None):
+        visit = self.presence.visit
+        if visit is None:
+            return None
+        visitor = state["visitor"]
+        event = None
+        heard = reason == "explicit" and (self.presence.seen or close_to_resident(state))
+        if reason == "explicit":
+            details = {"participant": visitor["id"], "visit": visit}
+            if note:
+                details["note"] = note
+            event = self.store.event(db, state, "visitor", "leave", f"{visitor['name']} departed.", **details)
+            if heard:
+                self.store.remember(db, event, "conversation",
+                                    f"{visitor['name']} ended the visit and is temporarily unavailable.")
+        visitor["active"] = False
+        db.execute("UPDATE visits SET ended=?,departed_event=?,witnessed=? WHERE id=?",
+                   (reason, event, int(heard), visit))
+        db.execute("UPDATE messages SET pending=0 WHERE pending=1 AND id IN "
+                   "(SELECT message FROM live_turns WHERE visit=?)", (visit,))
+        self.presence.clear()
+        if heard:
+            self.presence.departure = visit
+        return event
+
+    def release_controller(self, controller):
+        with self.condition:
+            if self.presence.visit and self.presence.controller == controller:
+                with self.store.transaction() as db:
+                    state = self.world(db)
+                    self.end_visit(db, state, "connection_lost")
+                    self.store.save(db, state)
+                self.condition.notify_all()
+
+    def expire_visit(self):
+        if self.presence.visit and not self.presence.alive():
+            with self.store.transaction() as db:
+                state = self.world(db)
+                self.end_visit(db, state, "connection_lost")
+                self.store.save(db, state)
+
+    def visitor(self, action, data, *, controller="local-test"):
+        with self.condition:
+            self.expire_visit()
+            with self.store.transaction() as db:
+                return self.visitor_transaction(db, action, data, controller)
+
+    def visitor_transaction(self, db, action, data, controller):
+        state = self.world(db)
+        visitor = state["visitor"]
+        result = {}
+        visit = self.presence.visit
+        expected = data.get("visit")
+        if expected is not None and (not isinstance(expected, str) or len(expected) != 32):
+            raise Rejected("Invalid visit identifier.")
+        if action in {"leave", "farewell"} and expected and expected != visit:
+            prior = db.execute("SELECT departed_event,controller FROM visits WHERE id=?", (expected,)).fetchone()
+            if prior and prior["controller"] == controller and prior["departed_event"]:
+                return {"departed": prior["departed_event"], "visit": expected, "duplicate": True}
+            raise Rejected("This visit is no longer active.")
+        if action == "say" and expected and expected != visit:
+            prior = db.execute("SELECT t.message,m.body FROM live_turns t JOIN visits v ON v.id=t.visit "
+                               "JOIN messages m ON m.id=t.message WHERE v.id=? AND v.controller=? AND t.request_key=?",
+                               (expected, controller, data.get("request_id") if isinstance(data.get("request_id"), str) else None)
+                               ).fetchone()
+            if prior and prior["body"] == text(data, "body", 600):
+                return {"message": prior["message"], "duplicate": True}
+        if visit and self.presence.controller != controller:
+            raise Rejected("Another session is controlling the visitor.")
+        if expected and expected != visit:
+            raise Rejected("This visit is no longer active.")
+        if action == "enter":
+            if not visitor["active"]:
+                visit = self.presence.enter(controller)
+                visitor.update(active=True, x=578, y=704)
+                state["relationship"]["encounters"] += 1
+                event = self.store.event(db, state, "visitor", "arrive",
+                                         f"{visitor['name']} entered at the South Gate.", visit=visit)
+                db.execute("INSERT INTO visits(id,participant,controller,entered_event) VALUES (?,?,?,?)",
+                           (visit, visitor["id"], controller, event))
+        elif action in {"leave", "farewell"}:
+            if data.keys() - {"visit", "note"}:
+                raise Rejected("Unexpected departure fields.")
+            note = text(data, "note", 180, False)
+            result["departed"] = self.end_visit(db, state, "explicit", note)
+        elif not visitor["active"]:
+            raise Rejected("Enter the world first.")
+        elif action in {"presence", "typing"}:
+            if action == "typing":
+                active = data.get("active")
+                if type(active) is not bool or data.keys() - {"active", "visit"}:
+                    raise Rejected("Typing presence accepts only a Boolean signal.")
+                if not close_to_resident(state) and active:
                     raise Rejected("Approach the inhabitant to speak.")
-                if db.execute("SELECT count(*) FROM messages WHERE pending=1").fetchone()[0] >= 8:
-                    raise Rejected("There are already eight unanswered messages.")
-                event = self.store.event(db, state, "visitor", "say", "Rigr spoke to the inhabitant.")
-                db.execute("INSERT INTO messages(event_id,speaker,body,pending) VALUES(?,?,?,1)",
-                           (event, "visitor", message))
-                self.store.remember(db, event, "conversation", f"Rigr said: {message}")
-            elif action == "object":
-                result = self.inspect_object(db, state, data)
-            else:
-                raise Rejected("Unknown visitor capability.")
-            self.store.save(db, state)
-            self.condition.notify_all()
-            return result | {"visitor": visitor, "can_talk": close_to_resident(state)}
+                self.presence.composing(active)
+            elif data.keys() - {"visit"}:
+                raise Rejected("Unexpected presence fields.")
+            self.presence.touch()
+            return {"visitor": visitor, "visit": visit, "can_talk": close_to_resident(state)}
+        elif action == "move":
+            was_near = close_to_resident(state)
+            result = self.walk_visitor(db, state, data)
+            if was_near and not close_to_resident(state):
+                self.presence.revision += 1
+                self.presence.composing(False)
+        elif action == "say":
+            result = self.receive_speech(db, state, data, visit)
+        elif action == "object":
+            result = self.inspect_object(db, state, data)
+        else:
+            raise Rejected("Unknown visitor capability.")
+        if self.presence.visit:
+            self.presence.touch()
+        self.store.save(db, state)
+        self.condition.notify_all()
+        return result | {"visitor": visitor, "visit": visit, "can_talk": close_to_resident(state)}
+
+    def receive_speech(self, db, state, data, visit):
+        if data.keys() - {"visit", "request_id", "body"}:
+            raise Rejected("Unexpected message fields.")
+        message = text(data, "body", 600)
+        key = data.get("request_id")
+        if key is not None:
+            if not isinstance(key, str) or not KEY.fullmatch(key):
+                raise Rejected("Invalid request identifier.")
+            prior = db.execute("SELECT m.id,m.body FROM live_turns t JOIN messages m ON m.id=t.message "
+                               "WHERE t.visit=? AND t.request_key=?", (visit, key)).fetchone()
+            if prior:
+                if prior["body"] != message:
+                    raise Rejected("This request identifier belongs to a different message.")
+                return {"message": prior["id"], "duplicate": True}
+        if not close_to_resident(state):
+            raise Rejected("Approach the inhabitant to speak.")
+        waiting = db.execute("SELECT count(*) FROM live_turns t JOIN messages m ON m.id=t.message "
+                             "WHERE t.visit=? AND m.pending=1", (visit,)).fetchone()[0]
+        if waiting >= 8:
+            raise Rejected("There are already eight unanswered messages.")
+        visitor = state["visitor"]
+        event = self.store.event(db, state, "visitor", "say", f"{visitor['name']} spoke to the inhabitant.", visit=visit)
+        identifier = db.execute("INSERT INTO messages(event_id,speaker,body,pending) VALUES(?,?,?,1)",
+                                (event, "visitor", message)).lastrowid
+        db.execute("INSERT INTO live_turns(message,visit,request_key) VALUES(?,?,?)", (identifier, visit, key))
+        self.store.remember(db, event, "conversation", f"{visitor['name']} said: {message}")
+        self.presence.seen = True
+        self.presence.incoming()
+        self.next_due = min(self.next_due, self.clock())
+        return {"message": identifier}
+
+    def conversation(self, before=None):
+        with self.store.lock:
+            return conversation_page(self.store.db, before)
 
     def walk_visitor(self, db, state, data):
         dx, dy = data.get("dx"), data.get("dy")
@@ -427,6 +586,45 @@ class Simulation:
             result["creations"] = self.store.artifacts(db, shared_only=True)
         self.store.event(db, state, "visitor", "object", f"Rigr used {obj['name']}.", object=key, verb=verb)
         return result
+
+    def correspondence(self, before=None):
+        with self.store.lock:
+            db = self.store.db
+            return mail.inbox(db, self.store.state(db)["visitor"]["id"], before)
+
+    def mail_command(self, action, data):
+        try:
+            with self.condition, self.store.transaction() as db:
+                state = self.world(db)
+                owner = state["visitor"]["id"]
+                if action == "notice" and not data:
+                    return {"notice": mail.claim_notice(db, owner)}
+                if action == "preferences":
+                    mail.change_preferences(db, data)
+                    return {"preferences": mail.preferences(db)}
+                if action == "read" and set(data) == {"id"}:
+                    if mail.read(db, owner, data["id"], utc()) is None:
+                        raise mail.MailRejected("This letter is unavailable.")
+                    return {"read": data["id"]}
+                if action != "send" or data.keys() - {"body", "kind", "request_id", "reply_to"}:
+                    raise mail.MailRejected("Unsupported correspondence request.")
+                resident = state["identity"]
+                if not resident:
+                    raise mail.MailRejected("The inhabitant is not available to receive mail yet.")
+                recipient = resident["id"]
+                key = data.get("request_id")
+                kind = data.get("kind", "note")
+                reply = data.get("reply_to")
+                previous, body, thread = mail.prepared(db, sender=owner, recipient=recipient, body=data.get("body"),
+                                                       kind=kind, key=key, reply=reply)
+                if previous:
+                    return {"id": previous, "delivery": "delivered", "duplicate": True}
+                event = self.store.event(db, state, "owner", "mail_send", "The owner left a letter for the inhabitant.")
+                identifier = mail.insert(db, event=event, sender=owner, recipient=recipient, body=body,
+                                         kind=kind, key=key, sent=utc(), reply=reply, thread=thread)
+                return {"id": identifier, "delivery": "delivered"}
+        except mail.MailRejected as exc:
+            raise Rejected(str(exc)) from exc
 
     def creation(self, identifier, visitor=False):
         with self.store.lock:
@@ -484,6 +682,8 @@ class Simulation:
                     self.reanchor(state["tick"])
                     self.paused = state["config"]["paused"] = True
                     state["visitor"]["active"] = False
+                    self.presence.clear()
+                    db.execute("UPDATE visits SET ended='connection_lost' WHERE ended IS NULL")
                     self.step_pending = False
                 elif command not in {"backup", "shutdown"}:
                     raise Rejected("Unknown administrator operation.")

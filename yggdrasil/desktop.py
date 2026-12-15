@@ -21,6 +21,8 @@ from .inference import InferenceError, Ollama, has_local_weights
 from .server import DEFAULT_OLLAMA_PORT, DEFAULT_PORT, DEFAULT_WORLD, DESKTOP_PROTOCOL, PROJECT, world_key
 from .store import FileLease
 
+from .watchtower import safe_origin
+
 LOG = logging.getLogger("yggdrasil.desktop")
 DESKTOP_DATA = PROJECT / "data" / "desktop"
 CONFIG_FILE = PROJECT / "data" / "desktop.json"
@@ -42,6 +44,8 @@ class Settings:
     world: Path = DEFAULT_WORLD
     start_ollama: bool = True
     world_id: str | None = None
+    watchtower_origin: str | None = None
+    watchtower_port: int = 8777
 
     @property
     def runtime(self):
@@ -63,8 +67,8 @@ def load_settings(path, *, optional=False):
             values = json.load(handle)
     except (OSError, ValueError) as exc:
         raise StartupError(f"Could not read the desktop configuration at {path}.\n{exc}") from exc
-    if not isinstance(values, dict) or values.keys() - {"port", "ollama_port", "world", "start_ollama", "world_id"}:
-        raise StartupError("Desktop configuration accepts only port, ollama_port, world, world_id and start_ollama.")
+    if not isinstance(values, dict) or values.keys() - {"port", "ollama_port", "world", "start_ollama", "world_id", "watchtower_origin", "watchtower_port"}:
+        raise StartupError("Desktop configuration includes an unsupported field. See docs/desktop.md.")
     port = values.get("port", DEFAULT_PORT)
     ollama_port = values.get("ollama_port", DEFAULT_OLLAMA_PORT)
     if any(type(value) is not int or not 1 <= value <= 65535 for value in (port, ollama_port)):
@@ -78,7 +82,18 @@ def load_settings(path, *, optional=False):
     world_id = values.get("world_id")
     if world_id is not None and not valid_world_id(world_id):
         raise StartupError("world_id must contain 32 lowercase hexadecimal characters.")
-    return Settings(port, ollama_port, (PROJECT / world).resolve(), start, world_id)
+    watchtower = values.get("watchtower_origin")
+    remote_port = values.get("watchtower_port", 8777)
+    if watchtower is not None:
+        try:
+            if not isinstance(watchtower, str):
+                raise ValueError("WATCHTOWER origin must be an HTTPS URL.")
+            safe_origin(watchtower)
+        except ValueError as exc:
+            raise StartupError(str(exc)) from exc
+        if type(remote_port) is not int or not 1 <= remote_port <= 65535 or remote_port in (port, ollama_port):
+            raise StartupError("WATCHTOWER must use a separate loopback proxy port.")
+    return Settings(port, ollama_port, (PROJECT / world).resolve(), start, world_id, watchtower, remote_port)
 
 
 def executable(candidates):
@@ -272,6 +287,8 @@ def start_backend(settings):
             settings.ollama_port, "--data", settings.world, "--require-existing"]
     if settings.world_id is not None:
         args.extend(["--world-id", settings.world_id])
+    if settings.watchtower_origin is not None:
+        args.extend(["--watchtower-origin", settings.watchtower_origin, "--watchtower-port", settings.watchtower_port])
     process, offset = background_process(args, log)
     deadline = time.monotonic() + 18
     while time.monotonic() < deadline:

@@ -1,0 +1,120 @@
+from contextlib import closing
+import http.client
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+import unittest
+
+from tests.support import MockProvider
+from tools.local_api import local_request
+from yggdrasil.knowledge import LocalArchive
+from yggdrasil.server import LocalServer, WatchtowerServer
+from yggdrasil.simulation import Simulation
+from yggdrasil.store import Store
+from yggdrasil.watchtower import COOKIE, DeviceAccess, PairingRejected
+
+
+class WatchtowerTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        store = Store(Path(directory.name) / "watched.sqlite3")
+        with store.transaction() as db:
+            state = store.state(db)
+            state["config"]["paused"] = True
+            store.save(db, state)
+        self.sim = Simulation(store, MockProvider(), LocalArchive())
+        self.addCleanup(self.sim.stop)
+        self.now = 50_000
+        self.origin = "https://private-fixture.example"
+        self.access = DeviceAccess(Path(directory.name) / "devices.sqlite3", store.world_id, self.origin,
+                                   clock=lambda: self.now)
+        self.remote = WatchtowerServer(0, self.sim, self.access)
+        self.local = LocalServer(0, self.sim)
+        self.start(self.remote)
+        self.start(self.local)
+
+    def start(self, server):
+        worker = Thread(target=server.serve_forever, kwargs={"poll_interval": .05})
+        worker.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(worker.join, 2)
+        self.addCleanup(server.shutdown)
+
+    def request(self, path, payload=None, headers=None):
+        default = {"Host": "private-fixture.example", "Origin": self.origin, "Content-Type": "application/json"}
+        with closing(http.client.HTTPConnection("127.0.0.1", self.remote.server_port, timeout=3)) as connection:
+            connection.request("GET" if payload is None else "POST", path,
+                         None if payload is None else json.dumps(payload), default | (headers or {}))
+            with connection.getresponse() as response:
+                return response.status, json.load(response), response.headers
+
+    def pair(self, modes):
+        code = self.access.challenge(modes)["code"]
+        status, data, pending_headers = self.request("/api/pair", {"code": code, "label": "Test phone"})
+        self.assertEqual(status, 200)
+        pending_cookie = pending_headers.get("Set-Cookie")
+        headers = {"Cookie": pending_cookie.split(";", 1)[0]}
+        self.assertEqual(self.request("/api/pair", {"code": code, "label": "Replay"})[0], 400)
+        self.assertEqual(self.request("/api/pair/activate", {}, headers)[0], 400)
+        approval = self.access.list_devices()["pending"][0]
+        self.assertEqual(data["confirmation"], approval["confirmation"])
+        self.access.approve(approval["id"])
+        status, issued, response_headers = self.request("/api/pair/activate", {}, headers)
+        self.assertEqual(status, 200)
+        credentials = response_headers.get_all("Set-Cookie")[0]
+        for flag in ("Secure", "HttpOnly", "SameSite=Strict", "Path=/"):
+            self.assertIn(flag, credentials)
+        self.assertTrue(credentials.startswith(COOKIE + "="))
+        self.assertEqual(self.request("/api/pair/activate", {}, headers)[0], 400)
+        return {"Cookie": credentials.split(";", 1)[0], "X-Yggdrasil-CSRF": issued["csrf"]}, approval["id"]
+
+    def test_role_boundaries_and_revocation(self):
+        self.assertEqual(self.request("/api/state")[0], 401)
+        self.assertEqual(self.request("/api/archive/writings")[0], 401)
+        self.assertEqual(self.request("/api/ready")[0], 404)
+        self.assertEqual(self.request("/api/world", headers={"Host": "other.example"})[0], 403)
+        self.assertEqual(self.request("/api/session", {"mode": "admin"})[0], 401)
+        self.assertFalse(local_request(self.local.origin, "/api/watchtower-admin")["enabled"])
+        headers, device = self.pair(["visitor"])
+        client = self.request("/api/client", headers=headers)[1]
+        self.assertEqual(client["modes"], ["observer", "visitor"])
+        self.assertFalse(client["archive"])
+        self.assertEqual(self.request("/api/archive/writings", headers=headers)[0], 403)
+        self.assertNotIn("config", self.request("/api/state", headers=headers)[1])
+        self.assertEqual(self.request("/api/session", {"mode": "admin"}, headers)[0], 400)
+        self.assertEqual(self.request("/api/session", {"mode": "visitor"},
+                                      {"Cookie": headers["Cookie"]})[0], 403)
+        self.assertEqual(self.request("/api/session", {"mode": "visitor"},
+                                      headers | {"Origin": "https://other.example"})[0], 403)
+        status, result, out = self.request("/api/session", {"mode": "visitor"}, headers)
+        self.assertEqual(status, 200)
+        self.assertEqual(self.request("/api/state", headers=headers)[0], 401)
+        visitor = {"Cookie": out["Set-Cookie"].split(";", 1)[0], "X-Yggdrasil-CSRF": result["csrf"]}
+        self.assertEqual(self.request("/api/visitor/enter", {}, visitor)[0], 200)
+        self.assertEqual(self.request("/api/admin/shutdown", {}, visitor)[0], 403)
+        self.assertEqual(self.request("/api/mail", headers=visitor)[0], 403)
+        with closing(self.access.connect()) as db:
+            tokens = [row[0] for row in db.execute("SELECT digest FROM sessions")]
+        self.assertTrue(all(len(token) == 64 and token not in visitor["Cookie"] for token in tokens))
+        self.access.revoke(device)
+        self.assertEqual(self.request("/api/state", headers=visitor)[0], 401)
+
+    def test_expiry_and_distinct_grants(self):
+        code = self.access.challenge(["observer"])["code"]
+        self.now += 301
+        with self.assertRaises(PairingRejected):
+            self.access.submit(code, "Expired fixture")
+        observer, _ = self.pair(["observer"])
+        self.assertEqual(self.request("/api/archive/memories", headers=observer)[0], 200)
+        self.assertEqual(self.request("/api/mail/send", {"body": "No access."}, observer)[0], 403)
+        self.now += 1801
+        self.assertEqual(self.request("/api/state", headers=observer)[0], 401)
+        box, _ = self.pair(["mail"])
+        status, result, issued = self.request("/api/session", {"mode": "mail"}, box)
+        self.assertEqual(status, 200)
+        mail_client = {"Cookie": issued["Set-Cookie"].split(";", 1)[0], "X-Yggdrasil-CSRF": result["csrf"]}
+        self.assertEqual(self.request("/api/mail", headers=mail_client)[0], 200)
+        self.access.invalidate()
+        self.assertEqual(self.request("/api/mail", headers=mail_client)[0], 401)
