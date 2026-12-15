@@ -1,0 +1,19 @@
+{
+  "added": 100,
+  "activated_utc": "2026-12-15T22:33:16.855+00:00",
+  "manifest_sha256": "89fac2811d22d79f12b1eac3a5a344ca2c769a27200a5704d6c8160d42c01749",
+  "verified_live_books": 100,
+  "previous_books_retained": 18,
+  "expanded_catalog_total": 118,
+  "backend_pid_unchanged": true,
+  "identity_and_model_configuration_preserved": true,
+  "same_autonomy_state": true,
+  "backup_restoration_verified": true,
+  "database_schema": 11,
+  "installed_payload_bytes": 36005296,
+  "import_and_prevalidation_ms": 187.0,
+  "accepted_source_bytes": 43971679,
+  "verified_source_records": 100,
+  "substitutions": 1,
+  "archive_online_configuration_unchanged": true
+}

@@ -1,0 +1,21 @@
+{
+  "added": 100,
+  "verified_distinct_readable_books": 100,
+  "previous_books_retained": 18,
+  "expanded_catalog_total": 118,
+  "existing_world_records_verified": true,
+  "backup_restore_verified": true,
+  "repeat_import_added": 0,
+  "offline_reading_and_bookmark_survived_restart": true,
+  "search_and_pagination_verified": true,
+  "bounded_prompt_excerpt_verified": true,
+  "chapter_heading_and_body_opened": true,
+  "unsupported_imported_operation_rejected": true,
+  "sqlite_integrity_verified": true,
+  "largest_book_pages": 6458,
+  "catalog_browse_ms": 31.0,
+  "full_text_search_ms": 1125.0,
+  "staged_import_ms": 203.0,
+  "database_growth_bytes": 36155392,
+  "manifest_sha256": "89fac2811d22d79f12b1eac3a5a344ca2c769a27200a5704d6c8160d42c01749"
+}
