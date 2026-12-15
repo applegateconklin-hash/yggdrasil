@@ -61,3 +61,19 @@ command is active. Remove the optional configuration as part of the authorized r
 4. If activation fails, remove just the controls mount, stop the new helper with its operator command, and
    check that ordinary WATCHTOWER is available. Follow the release-switch journal for runtime rollback if
    needed. Keep any newer world records and reconcile with the owner before selecting an older copy.
+
+### Read-only rehearsal before a maintenance window
+
+From the qualification checkout, stage the verified runtime archive into a new private directory.
+
+```powershell
+python -m tools.watchtower_stage --bundle <runtime-archive.tar> --sha256 <verified-SHA-256> --output <new-private-directory>
+```
+
+The rehearsal copies the live catalog, registered worlds, checkpoints and existing WATCHTOWER phone
+grants using verified SQLite snapshots. It checks the original world and launcher before and after the
+copy. The rehearsal shortcut and its copies stay private. They may become stale as soon as Vesper
+acts or a phone session changes. At cutover, pause and drain activity, take fresh verified copies
+under the [release procedure](program/V1-FOUNDATIONS/PRESERVATION.md), and keep the original runtime
+and launcher recovery journal. Verify the ordinary phone route with the already paired phone before
+adding or pairing the separate lifecycle route. Verify the controller port is free before activation.

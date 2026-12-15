@@ -1,0 +1,14 @@
+{
+  "windows_headless_touch": true,
+  "pairing_and_revocation": true,
+  "start_from_stopped": true,
+  "control_survives_backend_stop": true,
+  "restart_same_world": true,
+  "fresh_world_distinct": true,
+  "original_identity_and_writing_kept": true,
+  "interrupted_reply_recovered": true,
+  "fresh_request_replayed_without_another_world": true,
+  "controller_stopped_without_stopping_world": true,
+  "physical_android": false,
+  "production_activation": false
+}
