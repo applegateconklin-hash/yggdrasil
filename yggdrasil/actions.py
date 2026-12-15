@@ -1,7 +1,6 @@
 """Allowlisted action offers and authoritative action execution."""
 
 import math
-import time
 from dataclasses import dataclass
 
 from .world import OBJECTS, PLACES, nearby_places, route
@@ -157,7 +156,9 @@ class Actions:
         db.execute("INSERT INTO decisions VALUES(?,?,?)", (decision, event, state["config"]["model"]))
         if memory:
             self.store.remember(db, event, memory[0], memory[1])
-        if kind in {"write", "craft", "reflect"}:
+        if kind == "awaken":
+            state["identity"]["description_event"] = event
+        elif kind in {"write", "craft", "reflect"}:
             shared = int(data.get("shared", False)) if kind != "reflect" else 0
             db.execute("INSERT INTO artifacts VALUES(?,?,?,?,?,?,?,?)",
                        ("creation-" + str(event), event, event, kind, name, body, folder or "Unfiled", shared))

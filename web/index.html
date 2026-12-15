@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#111714">
+  <title>YGGDRASIL · Genesis</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="mast-inner">
+      <div class="wordmark"><span class="rune" aria-hidden="true">ᛉ</span><div>YGGDRASIL<small>GENESIS</small></div></div>
+      <nav aria-label="Operating mode" class="modes">
+        <button type="button" data-mode="observer" aria-current="page">Observer</button>
+        <button type="button" data-mode="visitor">Visitor</button>
+        <button type="button" data-mode="admin">Administrator</button>
+      </nav>
+      <div class="connection"><i id="light"></i><span id="connection">Connecting</span></div>
+    </div>
+  </header>
+  <main class="workspace">
+    <div class="page-top">
+      <div>
+        <p class="eyebrow">GENESIS WORLD</p>
+        <h1>Birch Crossing</h1>
+      </div>
+      <div class="world-clock"><span>WORLD TIME</span><strong id="clock">Day 01 · 08:00</strong></div>
+    </div>
+    <div class="layout">
+      <section class="map-card" aria-label="Live world map">
+        <div class="card-top">
+          <div class="map-heading"><span aria-hidden="true">⌖</span><h2>World map</h2></div>
+          <button class="subtle" id="follow" type="button" aria-pressed="false">Follow inhabitant</button>
+        </div>
+        <div class="view">
+          <canvas id="map" width="1156" height="800" tabindex="0" aria-label="Live top-down world map. In visitor mode move with arrow keys or W A S D."></canvas>
+          <div id="map-error" class="map-error" hidden></div>
+          <div class="dpad" id="dpad" aria-label="Visitor movement" hidden>
+            <button type="button" data-dir="0,-1" aria-label="Walk up">↑</button>
+            <button type="button" data-dir="-1,0" aria-label="Walk left">←</button>
+            <button type="button" data-dir="0,1" aria-label="Walk down">↓</button>
+            <button type="button" data-dir="1,0" aria-label="Walk right">→</button>
+          </div>
+        </div>
+        <div class="map-footer">
+          <div class="legend"><span><i class="resident-dot"></i> Inhabitant</span><span><i class="visitor-dot"></i> Rigr</span></div>
+          <span id="map-hint">Select a place or object to inspect</span>
+        </div>
+      </section>
+      <aside class="sidebar" aria-label="World activity and controls">
+        <div class="pane presence">
+          <div class="identity-row">
+            <div id="monogram" class="monogram" aria-hidden="true">✧</div>
+            <div><p class="eyebrow">INHABITANT</p><h2 id="resident-name">Awaiting awakening</h2><p id="location" class="muted compact"></p></div>
+          </div>
+          <div class="activity">
+            <div class="activity-icon" id="activity-icon" aria-hidden="true">◇</div>
+            <div><strong id="activity">Connecting to the world</strong><p id="phase" class="muted compact"></p></div>
+          </div>
+          <p id="diagnostic" class="diagnostic" hidden></p>
+        </div>
+        <div class="pane details">
+          <nav id="tabs" class="tabs" aria-label="World panels"></nav>
+          <div class="panel" id="panel"></div>
+        </div>
+      </aside>
+    </div>
+    <footer class="workspace-footer"><span>YGGDRASIL · GENESIS</span><span>LOCAL WORLD <b>◆</b> OLLAMA</span></footer>
+  </main>
+  <div id="toast" role="status" hidden></div>
+  <dialog id="reader">
+    <article><div class="reader-top"><p class="eyebrow" id="reading-type"></p><form method="dialog"><button aria-label="Close reading" type="submit">×</button></form></div>
+    <h2 id="reading-title"></h2><p id="reading-body"></p><p class="muted" id="reading-source"></p></article>
+  </dialog>
+</body>
+</html>

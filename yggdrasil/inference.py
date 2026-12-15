@@ -7,7 +7,7 @@ import threading
 import time
 from typing import Protocol
 
-MODEL_NAME = re.compile(r"[\w][\w./-]{0,120}:[\w.-]{1,48}", re.ASCII)
+MODEL_NAME = re.compile(r"(?:[\w][\w.-]{0,63}/)?[\w][\w.-]{0,120}:[\w.-]{1,48}", re.ASCII)
 
 
 class InferenceError(RuntimeError):
@@ -19,8 +19,8 @@ class MalformedOutput(ValueError):
 
 
 def permitted_model(name):
-    return (isinstance(name, str) and MODEL_NAME.fullmatch(name) and ".." not in name
-            and "cloud" not in name.casefold() and "/" not in name)
+    return bool(isinstance(name, str) and MODEL_NAME.fullmatch(name) and ".." not in name
+                and "cloud" not in name.casefold())
 
 
 def decode(raw):

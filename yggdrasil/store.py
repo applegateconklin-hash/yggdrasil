@@ -54,27 +54,43 @@ def seed():
     }
 
 
+class FileLease:
+    """An OS-released process lock. The file remains in place after release."""
+
+    def __init__(self, path):
+        self.handle = path.open("a+b")
+        try:
+            if os.name == "nt":
+                import msvcrt
+                if self.handle.seek(0, os.SEEK_END) == 0:
+                    self.handle.write(b"0")
+                    self.handle.flush()
+                self.handle.seek(0)
+                msvcrt.locking(self.handle.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self.handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            self.handle.close()
+            raise
+
+    def close(self):
+        self.handle.close()
+
+
 class Store:
     def __init__(self, path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.backups = self.path.parent / "backups"
         self.lock = threading.RLock()
-        self.lease = self.path.with_suffix(self.path.suffix + ".lock").open("a+b")
-        if os.name == "nt":
-            import msvcrt
-            if self.lease.seek(0, os.SEEK_END) == 0:
-                self.lease.write(b"0")
-                self.lease.flush()
-            self.lease.seek(0)
-            self.acquire = lambda: msvcrt.locking(self.lease.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-            self.acquire = lambda: fcntl.flock(self.lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        self.db = None
-        existed = self.path.exists()
         try:
-            self.acquire()
+            self.lease = FileLease(self.path.with_suffix(self.path.suffix + ".lock"))
+        except OSError as exc:
+            raise RuntimeError("The world is in use or its lock file cannot be opened.") from exc
+        self.db = None
+        try:
+            existed = self.path.exists()
             self.db = sqlite3.connect(self.path, check_same_thread=False)
             self.db.row_factory = sqlite3.Row
             if existed:
@@ -87,7 +103,7 @@ class Store:
             self.db.execute("PRAGMA foreign_keys = ON")
             self.db.execute("PRAGMA journal_mode = WAL")
             self.db.execute("PRAGMA synchronous = FULL")
-        except (OSError, RuntimeError, sqlite3.DatabaseError):
+        except (OSError, ValueError, RuntimeError, sqlite3.DatabaseError):
             self.close()
             raise
 
@@ -139,10 +155,11 @@ class Store:
         return [{"event_id": row["event_id"], "kind": row["kind"], "content": row["content"][:420]}
                 for row in [*recent, *relevant[:4]]]
 
-    def artifacts(self, db, shared_only=False, limit=48):
+    def artifacts(self, db, shared_only=False, limit=48, before=None, kind=None):
         return [dict(row) for row in db.execute(
             "SELECT id, kind, title, folder, shared, updated_event FROM artifacts "
-            "WHERE shared >= ? ORDER BY updated_event DESC LIMIT ?", (int(shared_only), limit))]
+            "WHERE shared >= ? AND (? IS NULL OR updated_event < ?) AND (? IS NULL OR kind=?) "
+            "ORDER BY updated_event DESC LIMIT ?", (int(shared_only), before, before, kind, kind, limit))]
 
     def backup_ids(self):
         return sorted([file.stem for file in self.backups.glob("snapshot-*.sqlite3")

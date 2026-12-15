@@ -14,7 +14,7 @@ from .actions import Rejected
 from .inference import Ollama
 from .knowledge import LocalArchive
 from .simulation import Simulation
-from .store import Store
+from .store import FileLease, Store
 
 PROJECT = Path(__file__).resolve().parent.parent
 LOG = logging.getLogger("yggdrasil")
@@ -30,7 +30,6 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' 
 
 
 class LocalServer(ThreadingHTTPServer):
-    daemon_threads = True
     request_queue_size = 12
 
     def __init__(self, port, simulation):
@@ -112,13 +111,16 @@ class LocalHandler(BaseHTTPRequestHandler):
             self.response(200, sim.snapshot())
         elif path == "/api/models":
             self.response(200, sim.provider.status())
-        elif path == "/api/events":
+        elif path in {"/api/events", "/api/creations"}:
             before = query.get("before", [None])[0]
             if before is not None and (not before.isdecimal() or len(before) > 18):
-                raise Rejected("Invalid event cursor.")
+                raise Rejected("Invalid history cursor.")
+            cursor = int(before) if before else None
             with sim.store.lock:
-                events = sim.store.events(sim.store.db, before=int(before) if before else None)
-            self.response(200, events)
+                rows = (sim.store.events(sim.store.db, before=cursor) if path == "/api/events"
+                        else sim.store.artifacts(sim.store.db, before=cursor,
+                                                 shared_only=query.get("view") == ["visitor"]))
+            self.response(200, rows)
         elif path.startswith("/api/creations/"):
             identifier = path.removeprefix("/api/creations/")
             visitor = query.get("view") == ["visitor"]
@@ -144,10 +146,10 @@ class LocalHandler(BaseHTTPRequestHandler):
         sim = self.server.sim
         handler = sim.admin if family == "admin" else sim.visitor
         result = handler(action, data)
-        self.response(200, result)
         if family == "admin" and action == "shutdown" and not self.server.closing:
             self.server.closing = True
             threading.Thread(target=self.server.shutdown, name="http-shutdown", daemon=True).start()
+        self.response(200, result)
 
 
 def main():
@@ -159,21 +161,39 @@ def main():
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     sim = None
+    lease = None
     try:
-        store = Store(args.data)
-        sim = Simulation(store, Ollama(args.ollama_port), LocalArchive())
-        with LocalServer(args.port, sim) as server:
+        if not all(1 <= port <= 65535 for port in (args.port, args.ollama_port)):
+            parser.error("Ports must be between 1 and 65535.")
+        with LocalServer(args.port, None) as server:
+            lock_dir = PROJECT / "data"
+            lock_dir.mkdir(exist_ok=True)
+            try:
+                lease = FileLease(lock_dir / f"ollama-{args.ollama_port}.lock")
+            except OSError as exc:
+                raise RuntimeError("Another YGGDRASIL backend is using this Ollama endpoint.") from exc
+            store = Store(args.data)
+            try:
+                sim = Simulation(store, Ollama(args.ollama_port), LocalArchive())
+            except BaseException:
+                store.close()
+                raise
+            server.sim = sim
             LOG.info("YGGDRASIL at %s | world %s", server.origin, args.data)
             if args.open:
                 threading.Thread(target=webbrowser.open, args=(server.origin,), daemon=True).start()
             server.serve_forever(poll_interval=0.2)
     except KeyboardInterrupt:
         LOG.info("Console shutdown requested.")
-    except (OSError, RuntimeError, sqlite3.Error) as exc:
+    except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
         LOG.error("Launch failed: %s", exc)
         return 1
     finally:
-        if sim:
-            sim.stop()
-            LOG.info("World saved. Backend stopped.")
+        try:
+            if sim:
+                sim.stop()
+                LOG.info("World saved. Backend stopped.")
+        finally:
+            if lease:
+                lease.close()
     return 0
