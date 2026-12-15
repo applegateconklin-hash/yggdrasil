@@ -36,6 +36,57 @@ def new_event(origin, previous, kind):
     return state if any(e["id"] > previous and e["kind"] == kind for e in state["events"]) else False
 
 
+def draft_retry_checks(page, origin, output):
+    composer = page.get_by_role("textbox", name="Message")
+    submit = page.get_by_role("button", name="Send", exact=True)
+    original_size = page.viewport_size
+    page.get_by_role("button", name="Expand conversation").click()
+    initial_height = composer.bounding_box()["height"]
+    expect(submit).to_be_disabled()
+    composer.fill("   ")
+    expect(submit).to_be_disabled()
+    draft = "\n".join(("Keeping a draft while offline.", "The next line stays.", "So does the third line.",
+                       "And this line.", "The fifth line.", "The last line."))
+    composer.fill(draft)
+    assert initial_height < composer.bounding_box()["height"] <= 161
+    page.set_viewport_size({"width": 960, "height": 780})
+    page.get_by_role("button", name="Collapse conversation").click()
+    expect(composer).to_have_value(draft)
+    page.context.set_offline(True)
+    try:
+        expect(page.locator("#connection")).to_have_text("Backend offline")
+        page.get_by_role("button", name="Expand conversation").click()
+        expect(composer).to_have_value(draft)
+        page.set_viewport_size(original_size)
+    finally:
+        page.context.set_offline(False)
+    expect(page.locator("#connection")).to_have_text("Local world online")
+    expect(composer).to_have_value(draft)
+    already_delivered = []
+
+    def drop_ack(route):
+        response = route.fetch()
+        assert response.ok
+        already_delivered.append(route.request.post_data_json["request_id"])
+        route.abort("failed")
+
+    path = "**/api/visitor/say"
+    page.route(path, drop_ack, times=1)
+    submit.click()
+    expect(page.get_by_text("Delivery not confirmed.", exact=False)).to_be_visible()
+    expect(composer).to_have_value(draft)
+    page.screenshot(path=output / "conversation-retry.png", full_page=True)
+    with page.expect_request(lambda request: request.url.endswith("/api/visitor/say")) as sent:
+        submit.click()
+    assert [sent.value.post_data_json["request_id"]] == already_delivered
+    expect(page.get_by_text("Delivered", exact=True)).to_be_visible()
+    expect(composer).to_have_value("")
+    messages = local_json(origin, "/api/state")["messages"]
+    assert sum(row["body"] == draft for row in messages) == 1
+    page.get_by_role("button", name="Collapse conversation").click()
+    return True
+
+
 def browser_checks(origin, output, headed):
     checks = {}
     with sync_playwright() as playwright:
@@ -177,6 +228,7 @@ def browser_checks(origin, output, headed):
         page.get_by_role("button", name="Close reading").click()
         checks["catalog_reading_and_shared_document"] = True
         page.get_by_role("button", name="Conversation", exact=True).click()
+        checks["conversation_offline_draft_and_ambiguous_ack_retry"] = draft_retry_checks(page, origin, output)
         page.get_by_role("button", name="I have to go", exact=True).click()
         expect(page.get_by_role("button", name="Observer", exact=True)).to_have_attribute("aria-current", "page")
         farewell = local_json(origin, "/api/state")
