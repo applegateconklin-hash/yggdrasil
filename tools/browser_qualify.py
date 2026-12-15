@@ -48,6 +48,23 @@ def browser_checks(origin, output, headed):
         expect(page.locator("#connection")).to_have_text("Local world online")
         checks["visible_world"] = page.locator("#map").evaluate(
             "(canvas) => canvas.getContext('2d').getImageData(570,390,22,22).data.some(x => x !== 0)")
+        art = browser.new_page(viewport={"width": 1200, "height": 1050})
+        art.on("pageerror", lambda error: errors.append(str(error)))
+        art.goto(origin + "/artwork")
+        figures = art.locator("figure canvas")
+        expect(figures).to_have_count(31)
+        checks["artwork_preview"] = figures.evaluate_all(
+            """canvases => canvases.every(canvas => {
+                const pixels = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+                const colors = new Set();
+                for (let i = 0; i < pixels.length; i += 16) {
+                    colors.add(pixels[i] * 65536 + pixels[i + 1] * 256 + pixels[i + 2]);
+                }
+                return colors.size > 6;
+            })"""
+        )
+        art.screenshot(path=output / "asset-preview.png", full_page=True)
+        art.close()
         page.get_by_role("button", name="Administrator").click()
         finish_step(page, origin, "awaken")
         finish_step(page, origin, "browse")

@@ -1,3 +1,5 @@
+import { drawAsset } from "/art.js";
+
 const WIDTH = 1156, HEIGHT = 800;
 const TAU = Math.PI * 2;
 const palette = {
@@ -268,6 +270,7 @@ function terrainPainter(region) {
       const sheet = document.createElement("canvas");
       sheet.width = span; sheet.height = span;
       const ctx = sheet.getContext("2d");
+      const details = [];
       for (const [y, row] of chunk.terrain.entries()) {
         for (const [x, code] of [...row].entries()) {
           ctx.fillStyle = terrainColors[Number(code)];
@@ -277,8 +280,16 @@ function terrainPainter(region) {
           ctx.fillStyle = scatter & 4 ? "#ffedb51d" : "#273d341c";
           ctx.fillRect(x * cell + (scatter & 7), y * cell + ((scatter >>> 6) & 7),
             2 + ((scatter >>> 9) & 7), 1 + ((scatter >>> 13) & 3));
+          if ((scatter & 15) === 11 && Number(code) < 6 && code !== "3") {
+            const variation = (scatter >>> 12) % 3;
+            const kind = [["grass", "clover", "grass"], ["fern", "moss", "leaf-litter"],
+              ["grass", "pebbles", "moss"], [], ["pebbles", "grass", "reeds"],
+              ["grass", "leaf-litter", "clover"]][Number(code)][variation];
+            details.push([kind, x * cell + cell * .5, y * cell + cell * .66, variation]);
+          }
         }
       }
+      for (const [kind, x, y, variant] of details) drawAsset(ctx, kind, x, y, {variant, scale: .44});
       chunks.set(key, sheet);
     } catch {
       setTimeout(() => pending.delete(key), 2000);
@@ -312,15 +323,7 @@ function terrainPainter(region) {
     }
     for (const item of region.obstacles) {
       if (item.x + 45 < x0 || item.x - 45 > x1 || item.y + 45 < y0 || item.y - 45 > y1) continue;
-      const r = item.radius, x = item.x, y = item.y;
-      ellipse(ctx, x + 4, y + 8, r, r * .66, "#293a335e");
-      if (item.kind === "stone") {
-        ellipse(ctx, x, y, r * .88, r * .69, "#777d6c", "#576452", 2);
-        ellipse(ctx, x - 5, y - 6, r * .53, r * .27, "#a0a08a");
-      } else {
-        box(ctx, x - r * .85, y - 12, r * 1.7, 24, 7, "#775b40", "#554732", 2);
-        ellipse(ctx, x - r * .76, y, 7, 11, "#ab885b", "#654b34", 2);
-      }
+      drawAsset(ctx, item.kind, item.x, item.y, {variant: Math.abs(item.x) % 3, scale: item.radius / 23});
     }
   };
 }

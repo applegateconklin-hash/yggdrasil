@@ -30,6 +30,10 @@ LOG = logging.getLogger("yggdrasil")
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+    "/art.js": ("art.js", "text/javascript; charset=utf-8"),
+    "/artwork": ("asset-preview.html", "text/html; charset=utf-8"),
+    "/asset-preview.js": ("asset-preview.js", "text/javascript; charset=utf-8"),
+    "/asset-preview.css": ("asset-preview.css", "text/css; charset=utf-8"),
     "/world.js": ("world.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/favicon.ico": ("yggdrasil.ico", "image/x-icon"),
