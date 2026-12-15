@@ -73,8 +73,10 @@ def setup_fixture(path, scenario):
 
 
 def trial(path, seconds, ollama_port, output, cpu_threads):
+    from tests.test_internet_archive import FixtureReader
     from yggdrasil.inference import Ollama
     from yggdrasil.knowledge import LocalArchive
+    from yggdrasil.research import Research
     from yggdrasil.simulation import Simulation
     from yggdrasil.store import Store
 
@@ -103,12 +105,23 @@ def trial(path, seconds, ollama_port, output, cpu_threads):
                 observations.flush()
             return response, metrics
 
+    class MatchedArchive(FixtureReader):
+        def book(self, key, model):
+            return super().book(key, model) | {"sections": [
+                "A glass prism separates colors into a broad band.",
+                "An angled mirror redirects light toward another room.",
+                "A drawing can record the light as it moves across the wall.",
+            ]}
+
     with (output / "context.jsonl").open("x", encoding="utf-8") as observations:
         with closing(Store(path, create=False)) as db:
             before = db.db.execute("SELECT COALESCE(max(id),0) FROM events").fetchone()[0]
             provider = MeasuredOllama(ollama_port, cpu_threads=cpu_threads)
-            sim = Simulation(db, provider, LocalArchive())
+            sim = Simulation(db, provider, LocalArchive(),
+                             research_factory=lambda store, settings: Research(
+                                 store, settings, client_factory=MatchedArchive))
             try:
+                sim.admin("archive-access", {"enabled": True})
                 start = monotonic()
                 sim.admin("resume", {})
                 while monotonic() - start < seconds:
@@ -128,22 +141,53 @@ def trial(path, seconds, ollama_port, output, cpu_threads):
                                                   "identity_preserved_on_reopen": True}), encoding="utf-8")
 
 
+def peek(path):
+    from tests.support import MockProvider
+    from yggdrasil.actions import offer
+    from yggdrasil.knowledge import LocalArchive
+    from yggdrasil.simulation import Simulation
+    from yggdrasil.store import Store
+
+    with closing(Store(path, create=False)) as store:
+        provider = MockProvider()
+        archive = LocalArchive()
+        sim = Simulation(store, provider, archive, held=True)
+        try:
+            with store.transaction() as db:
+                state = sim.world(db)
+                choices = offer(state, db, store, archive, sim.habitat, sim.presence, sim.research)
+                view = json.loads(sim.observation(db, state, choices))
+                journal = sum(db.execute("SELECT kind FROM events WHERE id=?", (item["event_id"],)).fetchone()[0]
+                              == "reflect" for item in view["recalled_memory"])
+                print(json.dumps({"journal_excerpts": journal, "recall_slots_used": len(view["recalled_memory"]),
+                                  "offered_actions": sorted(view["choices"]),
+                                  "recorded_outcomes": len(view.get("recent_outcomes", ())),
+                                  "model_calls": len(provider.calls)}))
+        finally:
+            sim.stop()
+
+
 def run(args):
     from tools.preserve import capture
 
     root = args.output.resolve()
     root.mkdir(parents=True, exist_ok=False)
     candidate = Path(__file__).resolve().parent.parent
-    baseline = root / "baseline-runtime"
-    baseline.mkdir()
-    bundle = root / "baseline.tar"
-    subprocess.run(["git", "archive", "--format=tar", "-o", str(bundle), BASELINE, "yggdrasil", "web"],
-                   cwd=candidate, timeout=30, check=True)
-    with tarfile.open(bundle) as archive:
-        archive.extractall(baseline, filter="data")
     revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=candidate, text=True).strip()
     dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=candidate, text=True).strip())
-    env = os.environ | {"YGG_MIMIR_HARNESS": str(Path(__file__).resolve()), "PYTHONDONTWRITEBYTECODE": "1"}
+    if dirty and not args.fixtures_only:
+        raise RuntimeError("Commit the qualification candidate before running model trials.")
+    for name, ref in (("baseline", BASELINE), ("candidate", revision)):
+        bundle = root / f"{name}.tar"
+        subprocess.run(["git", "archive", "--format=tar", "-o", str(bundle), ref, "yggdrasil", "web",
+                        "tests", "tools"], cwd=candidate, timeout=30, check=True)
+        with tarfile.open(bundle) as archive:
+            archive.extractall(root / f"{name}-runtime", filter="data")
+    baseline = root / "baseline-runtime"
+    staged_candidate = root / "candidate-runtime"
+    runner = root / "matched-runner.py"
+    shutil.copy2(Path(__file__), runner)
+    env = os.environ | {"YGG_MIMIR_HARNESS": str(runner), "PYTHONDONTWRITEBYTECODE": "1"}
     cases = SCENARIOS[:1] if args.smoke else SCENARIOS
     for scenario in cases:
         case = root / scenario
@@ -161,9 +205,23 @@ def run(args):
                 destination.mkdir()
                 shutil.copy2(sealed, destination / "world.sqlite3")
     if args.fixtures_only:
-        print("Matched fixture copies verified. No model requests were made.")
+        report = {"baseline": BASELINE, "candidate": revision, "fixtures": {}}
+        for scenario in cases:
+            report["fixtures"][scenario] = outcomes = {}
+            for arm, working in (("baseline", baseline), ("candidate", staged_candidate)):
+                initial = root / scenario / arm / "world.sqlite3"
+                inspection = initial.with_name("prompt-inspection.sqlite3")
+                shutil.copy2(initial, inspection)
+                output = subprocess.check_output([sys.executable, "-c", WORKER, "--peek", str(inspection)],
+                                                 cwd=working, env=env, text=True, timeout=30)
+                outcomes[arm] = json.loads(output)
+            lost = set(outcomes["baseline"]["offered_actions"]) - set(outcomes["candidate"]["offered_actions"])
+            if lost:
+                raise RuntimeError(f"The corrected {scenario} fixture lost existing choices: {sorted(lost)}")
+        (root / "paired-prompt-audit.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        print("Matched fixture copies and offered actions verified.")
         return
-    run_pairs(root, candidate, baseline, cases, env, args, revision, dirty)
+    run_pairs(root, staged_candidate, baseline, cases, env, args, revision, dirty)
 
 
 def run_pairs(root, candidate, baseline, cases, env, args, revision, dirty):
@@ -177,7 +235,8 @@ def run_pairs(root, candidate, baseline, cases, env, args, revision, dirty):
         raise RuntimeError("The expected production backend is unavailable.")
     provider_port = port()
     report = {"baseline": BASELINE, "candidate": revision, "candidate_dirty": dirty, "smoke": args.smoke,
-              "hardware": "isolated CPU", "model": MODEL, "pairs": {}, "network": "disabled in autonomous worlds"}
+              "hardware": "isolated CPU", "model": MODEL, "pairs": {},
+              "network": "matched local Archive replies; no outbound traffic from trial worlds"}
     with QualificationJob() as job:
         if job.available_memory_gib() < 52:
             raise RuntimeError("The host does not meet the free-memory floor for concurrent CPU-only qualification.")
@@ -212,10 +271,17 @@ def run_pairs(root, candidate, baseline, cases, env, args, revision, dirty):
                         "median_context_section_bytes": median(prompt_sizes) if prompt_sizes else 0,
                     }
                     (root / "comparison.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+    report["sample_size_gate"] = (not args.smoke and len(report["pairs"]) == len(SCENARIOS)
+                                  and all(len(pair) == 2 and all(arm["actions"] >= 30 for arm in pair.values())
+                                          for pair in report["pairs"].values()))
+    (root / "comparison.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps(report, indent=2))
 
 
 def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "--peek":
+        peek(Path(sys.argv[2]))
+        return
     if len(sys.argv) > 1 and sys.argv[1] == "--fixture":
         setup_fixture(Path(sys.argv[3]), sys.argv[2])
         return
