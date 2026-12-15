@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 310" width="1080" height="930">
+<title>Birch Crossing — expansion concept retaining Genesis</title>
+<defs><pattern id="grass2" width="18" height="20" patternUnits="userSpaceOnUse"><path d="M3 6 l2 -3 M5 6 l2 -2 M13 17 l2 -4" stroke="#aabc80" stroke-width=".7" opacity=".55"/></pattern></defs>
+<rect width="360" height="310" rx="7" fill="#778c58"/>
+<path d="M0 0 H360 V54 Q285 82 205 43 T70 70 L0 90Z" fill="#3f6040"/>
+<path d="M0 60 Q65 95 46 161 T56 240 L0 310Z" fill="#4b6943"/>
+<path d="M65 214 Q185 180 279 230 V310 H64Z" fill="#93a56a"/>
+<rect width="360" height="310" fill="url(#grass2)"/>
+<path d="M307 -15 Q245 54 296 111 T283 199 Q262 250 320 325" stroke="#91a68a" stroke-width="37" fill="none"/>
+<path d="M307 -15 Q245 54 296 111 T283 199 Q262 250 320 325" stroke="#628c9a" stroke-width="25" fill="none"/>
+<ellipse cx="11" cy="13" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="8" cy="8" r="6" fill="#365638"/><circle cx="5" cy="5" r="5" fill="#62834f"/>
+<ellipse cx="82" cy="56" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="79" cy="51" r="7" fill="#365638"/><circle cx="76" cy="48" r="6" fill="#62834f"/>
+<ellipse cx="20" cy="228" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="17" cy="223" r="8" fill="#365638"/><circle cx="14" cy="220" r="7" fill="#62834f"/>
+<ellipse cx="162" cy="22" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="159" cy="17" r="9" fill="#365638"/><circle cx="156" cy="14" r="5" fill="#62834f"/>
+<ellipse cx="29" cy="151" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="26" cy="146" r="10" fill="#365638"/><circle cx="23" cy="143" r="6" fill="#62834f"/>
+<ellipse cx="313" cy="31" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="310" cy="26" r="6" fill="#365638"/><circle cx="307" cy="23" r="7" fill="#62834f"/>
+<ellipse cx="38" cy="74" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="35" cy="69" r="7" fill="#365638"/><circle cx="32" cy="66" r="5" fill="#62834f"/>
+<ellipse cx="47" cy="289" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="44" cy="284" r="8" fill="#365638"/><circle cx="41" cy="281" r="6" fill="#62834f"/>
+<ellipse cx="118" cy="40" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="115" cy="35" r="9" fill="#365638"/><circle cx="112" cy="32" r="7" fill="#62834f"/>
+<ellipse cx="331" cy="169" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="328" cy="164" r="10" fill="#365638"/><circle cx="325" cy="161" r="5" fill="#62834f"/>
+<ellipse cx="269" cy="49" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="266" cy="44" r="6" fill="#365638"/><circle cx="263" cy="41" r="6" fill="#62834f"/>
+<ellipse cx="349" cy="15" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="346" cy="10" r="7" fill="#365638"/><circle cx="343" cy="7" r="7" fill="#62834f"/>
+<ellipse cx="12" cy="230" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="9" cy="225" r="8" fill="#365638"/><circle cx="6" cy="222" r="5" fill="#62834f"/>
+<ellipse cx="154" cy="24" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="151" cy="19" r="9" fill="#365638"/><circle cx="148" cy="16" r="6" fill="#62834f"/>
+<ellipse cx="21" cy="153" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="18" cy="148" r="10" fill="#365638"/><circle cx="15" cy="145" r="7" fill="#62834f"/>
+<ellipse cx="305" cy="33" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="302" cy="28" r="6" fill="#365638"/><circle cx="299" cy="25" r="5" fill="#62834f"/>
+<ellipse cx="30" cy="76" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="27" cy="71" r="7" fill="#365638"/><circle cx="24" cy="68" r="6" fill="#62834f"/>
+<ellipse cx="39" cy="291" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="36" cy="286" r="8" fill="#365638"/><circle cx="33" cy="283" r="7" fill="#62834f"/>
+<ellipse cx="110" cy="42" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="107" cy="37" r="9" fill="#365638"/><circle cx="104" cy="34" r="5" fill="#62834f"/>
+<ellipse cx="48" cy="214" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="45" cy="209" r="10" fill="#365638"/><circle cx="42" cy="206" r="6" fill="#62834f"/>
+<ellipse cx="261" cy="51" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="258" cy="46" r="6" fill="#365638"/><circle cx="255" cy="43" r="7" fill="#62834f"/>
+<ellipse cx="341" cy="17" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="338" cy="12" r="7" fill="#365638"/><circle cx="335" cy="9" r="5" fill="#62834f"/>
+<ellipse cx="350" cy="232" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="347" cy="227" r="8" fill="#365638"/><circle cx="344" cy="224" r="6" fill="#62834f"/>
+<ellipse cx="146" cy="26" rx="10" ry="5" fill="#263b29" opacity=".4"/><circle cx="143" cy="21" r="9" fill="#365638"/><circle cx="140" cy="18" r="7" fill="#62834f"/>
+<path d="M165 294 V191 V143 V65 M100 143 H236 M165 143 Q226 147 275 152 M165 192 Q93 227 68 175 T100 72 M165 65 Q218 68 241 95" fill="none" stroke="#bbaa85" stroke-width="7" stroke-linecap="round"/>
+<rect x="270" y="145" width="55" height="13" rx="2" fill="#98784f" stroke="#dbc29b"/>
+<rect x="77" y="76" width="176" height="119" rx="7" fill="#596a49" stroke="#e2d6a8" stroke-dasharray="4 4"/>
+<g font-family="sans-serif">
+<rect x="91" y="90" width="51" height="31" rx="3" fill="#263925" opacity=".4"/><rect x="88" y="86" width="51" height="31" rx="3" fill="#a78560" stroke="#cdbd99"/><text x="113.5" y="105" fill="#fff4df" font-size="8" text-anchor="middle" font-weight="bold">Hearth</text>
+<rect x="192" y="90" width="51" height="31" rx="3" fill="#263925" opacity=".4"/><rect x="189" y="86" width="51" height="31" rx="3" fill="#9d9279" stroke="#cdbd99"/><text x="214.5" y="105" fill="#fff4df" font-size="8" text-anchor="middle" font-weight="bold">Archive</text>
+<rect x="91" y="160" width="51" height="31" rx="3" fill="#263925" opacity=".4"/><rect x="88" y="156" width="51" height="31" rx="3" fill="#7e965a" stroke="#cdbd99"/><text x="113.5" y="175" fill="#fff4df" font-size="8" text-anchor="middle" font-weight="bold">Garden</text>
+<rect x="192" y="160" width="51" height="31" rx="3" fill="#263925" opacity=".4"/><rect x="189" y="156" width="51" height="31" rx="3" fill="#a18064" stroke="#cdbd99"/><text x="214.5" y="175" fill="#fff4df" font-size="8" text-anchor="middle" font-weight="bold">Foundry</text>
+<circle cx="165" cy="143" r="16" fill="#bcae85" stroke="#ded0a5"/><circle cx="165" cy="143" r="7" fill="#6e9da6"/>
+<circle cx="72" cy="217" r="1.5" fill="#dfd28b"/>
+<circle cx="115" cy="236" r="1.5" fill="#dfb9ce"/>
+<circle cx="158" cy="255" r="1.5" fill="#e9e5c8"/>
+<circle cx="201" cy="274" r="1.5" fill="#dfd28b"/>
+<circle cx="244" cy="293" r="1.5" fill="#dfb9ce"/>
+<circle cx="106" cy="229" r="1.5" fill="#e9e5c8"/>
+<circle cx="149" cy="248" r="1.5" fill="#dfd28b"/>
+<circle cx="192" cy="267" r="1.5" fill="#dfb9ce"/>
+<circle cx="235" cy="286" r="1.5" fill="#e9e5c8"/>
+<circle cx="97" cy="222" r="1.5" fill="#dfd28b"/>
+<circle cx="140" cy="241" r="1.5" fill="#dfb9ce"/>
+<circle cx="183" cy="260" r="1.5" fill="#e9e5c8"/>
+<circle cx="226" cy="279" r="1.5" fill="#dfd28b"/>
+<circle cx="88" cy="298" r="1.5" fill="#dfb9ce"/>
+<circle cx="131" cy="234" r="1.5" fill="#e9e5c8"/>
+<circle cx="174" cy="253" r="1.5" fill="#dfd28b"/>
+<circle cx="217" cy="272" r="1.5" fill="#dfb9ce"/>
+<circle cx="79" cy="291" r="1.5" fill="#e9e5c8"/>
+<circle cx="122" cy="227" r="1.5" fill="#dfd28b"/>
+<circle cx="165" cy="246" r="1.5" fill="#dfb9ce"/>
+<circle cx="208" cy="265" r="1.5" fill="#e9e5c8"/>
+<circle cx="251" cy="284" r="1.5" fill="#dfd28b"/>
+<circle cx="113" cy="220" r="1.5" fill="#dfb9ce"/>
+<circle cx="156" cy="239" r="1.5" fill="#e9e5c8"/>
+<circle cx="199" cy="258" r="1.5" fill="#dfd28b"/>
+<circle cx="242" cy="277" r="1.5" fill="#dfb9ce"/>
+<circle cx="104" cy="296" r="1.5" fill="#e9e5c8"/>
+<circle cx="147" cy="232" r="1.5" fill="#dfd28b"/>
+<circle cx="190" cy="251" r="1.5" fill="#dfb9ce"/>
+<circle cx="233" cy="270" r="1.5" fill="#e9e5c8"/>
+<circle cx="95" cy="289" r="1.5" fill="#dfd28b"/>
+<circle cx="138" cy="225" r="1.5" fill="#dfb9ce"/>
+<circle cx="181" cy="244" r="1.5" fill="#e9e5c8"/>
+<circle cx="224" cy="263" r="1.5" fill="#dfd28b"/>
+<circle cx="86" cy="282" r="1.5" fill="#dfb9ce"/>
+<circle cx="129" cy="218" r="1.5" fill="#e9e5c8"/>
+<circle cx="172" cy="237" r="1.5" fill="#dfd28b"/>
+<circle cx="215" cy="256" r="1.5" fill="#dfb9ce"/>
+<circle cx="77" cy="275" r="1.5" fill="#e9e5c8"/>
+<circle cx="120" cy="294" r="1.5" fill="#dfd28b"/>
+<circle cx="163" cy="230" r="1.5" fill="#dfb9ce"/>
+<circle cx="206" cy="249" r="1.5" fill="#e9e5c8"/>
+<circle cx="249" cy="268" r="1.5" fill="#dfd28b"/>
+<circle cx="111" cy="287" r="1.5" fill="#dfb9ce"/>
+<circle cx="154" cy="223" r="1.5" fill="#e9e5c8"/>
+<circle cx="58" cy="81" r="3" fill="#b18a52"/><path d="M56 81 q-9 -10 -8 -2 q0 5 6 4" fill="none" stroke="#b18a52" stroke-width="2.5"/>
+<circle cx="237" cy="57" r="3" fill="#b18a52"/><path d="M235 57 q-9 -10 -8 -2 q0 5 6 4" fill="none" stroke="#b18a52" stroke-width="2.5"/>
+<circle cx="65" cy="205" r="3" fill="#b18a52"/><path d="M63 205 q-9 -10 -8 -2 q0 5 6 4" fill="none" stroke="#b18a52" stroke-width="2.5"/>
+<circle cx="228" cy="245" r="3" fill="#b18a52"/><path d="M226 245 q-9 -10 -8 -2 q0 5 6 4" fill="none" stroke="#b18a52" stroke-width="2.5"/>
+<path d="M98 45 q2 -4 4 0 q2 -4 4 0" fill="none" stroke="#ece8d9" stroke-width="1.3"/>
+<path d="M109 39 q2 -4 4 0 q2 -4 4 0" fill="none" stroke="#ece8d9" stroke-width="1.3"/>
+<path d="M125 46 q2 -4 4 0 q2 -4 4 0" fill="none" stroke="#ece8d9" stroke-width="1.3"/>
+<path d="M224 213 q2 -4 4 0 q2 -4 4 0" fill="none" stroke="#ece8d9" stroke-width="1.3"/>
+<path d="M235 207 q2 -4 4 0 q2 -4 4 0" fill="none" stroke="#ece8d9" stroke-width="1.3"/>
+<circle cx="200" cy="108" r="4" fill="#e8cc88" stroke="#fff5d5"/>
+<text x="170" y="135" text-anchor="middle" font-size="7" fill="#fff5da">Birch Crossing</text>
+<text x="155" y="17" text-anchor="middle" font-size="9" fill="#dbe6ca" font-weight="bold" letter-spacing="1">NORTH WOODLAND</text>
+<text x="23" y="145" transform="rotate(-90 23 145)" text-anchor="middle" font-size="9" fill="#dbe6ca" font-weight="bold">WEST FOREST</text>
+<text x="166" y="263" text-anchor="middle" font-size="10" font-weight="bold" fill="#edf0d3">WILDFLOWER MEADOW</text>
+<text x="312" y="214" transform="rotate(66 312 214)" font-size="9" fill="#e8f4f6">River</text>
+<rect x="146" y="285" width="39" height="13" rx="3" fill="#76654b" stroke="#d9c79c"/><text x="165" y="294" font-size="6" text-anchor="middle" fill="#fff1d4">SOUTH GATE</text>
+</g></svg>
