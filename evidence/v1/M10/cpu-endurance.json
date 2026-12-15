@@ -1,0 +1,116 @@
+{
+  "qualification": "Unattended CPU-only Ollama on separate background Windows job",
+  "endurance": {
+    "source_commit": "d1fb125691a313745533b1ec62f4c4c2689a9fbc",
+    "runtime_trees": [
+      "1d82131b7d1aaa1496dad9103f3a5df8d0cb5d68",
+      "0ab14994c42509e27f0e2ece0925c98674ba1527"
+    ],
+    "working_tree_dirty_at_start": false,
+    "requested_seconds": 1800.0,
+    "internet_archive_enabled": false,
+    "cpu_threads": 4,
+    "decision_timeout_seconds": 240,
+    "measurement_completed": true,
+    "model": "qwen3.8:27b",
+    "runtime_seconds": 1800.0,
+    "sample_count": 61,
+    "largest_sample_gap_seconds": 30.016,
+    "animal_transitions": 15720,
+    "completed_decisions": 10,
+    "decision_counts": {
+      "awaken": 1,
+      "reflect": 7,
+      "read": 2
+    },
+    "archive_decisions": {},
+    "archive_results": 0,
+    "archive_failures": 0,
+    "failure_counts": {
+      "rejected": 0,
+      "malformed": 0,
+      "inference_error": 0,
+      "internal_error": 0
+    },
+    "token_counts": {
+      "prompt_eval_count": 18645,
+      "eval_count": 946
+    },
+    "durable_counts": {
+      "decisions": 10,
+      "visits": 0,
+      "messages": 0,
+      "mail": 0,
+      "foundry_deliveries": 0
+    },
+    "name": "Vesper",
+    "world_ended_at": "home",
+    "integrity": "ok",
+    "foreign_key_errors": 0,
+    "last_event_id": 14,
+    "last_event": "stop",
+    "restart_checks": {
+      "backend_replaced": true,
+      "same_world": true,
+      "identity_and_location": true,
+      "prior_stop_event_present": true
+    },
+    "source_commit_at_finish": "d1fb125691a313745533b1ec62f4c4c2689a9fbc",
+    "working_tree_dirty_at_finish": false
+  },
+  "supervisor": {
+    "source_commit": "d1fb125691a313745533b1ec62f4c4c2689a9fbc",
+    "phase": "endurance",
+    "qualification_hardware": "CPU only, separate Ollama loopback process",
+    "cpu_limit_percent": 15,
+    "commit_limit_gib": 32,
+    "cpu_inference_threads": 4,
+    "decision_timeout_seconds": 240,
+    "available_gib_at_start": 96.38,
+    "ollama_version": "0.40.22",
+    "owned_cpu_only_endpoint_verified": true,
+    "runner_exit_code": 0,
+    "qualification_endpoint_exited": true
+  },
+  "cpu_only_pilot": {
+    "source_commit": "25080b652c633c1c8fdac3dc6ad786d459b885c1",
+    "job_cpu_limit_percent": 15,
+    "job_commit_limit_gib": 32,
+    "available_memory_gib_at_start": 96.4,
+    "ollama_version": "0.40.22",
+    "model": "qwen3.8:27b",
+    "loopback_process_verified": true,
+    "cpu_only_discovery": true,
+    "response_elapsed_seconds": 15.42,
+    "eval_count": 12,
+    "size_vram_bytes": 0,
+    "model_loaded_bytes": 17405438850,
+    "synthetic_response_verified": true,
+    "genesis_ready_on_original_process": true,
+    "pilot_process_exited": true
+  },
+  "interrupted_initial_run": {
+    "source_commit": "647ece422eedc54bb79e3b6ddaf721301dca3f1a",
+    "measurement_completed": false,
+    "last_reported_seconds": 180.703,
+    "observed_unavailable_after_seconds": 120.453,
+    "observed_issue": "Initial model request took longer than the 120-second default before awakening. The diagnostic run was stopped through its disposable Administrator endpoint."
+  },
+  "resources": {
+    "process_samples": 61,
+    "backend_cpu_seconds": 2.484,
+    "logical_host_processors": 28,
+    "backend_peak_working_set_mib": 34.781,
+    "backend_average_share_of_host_cpu_percent": 0.0049,
+    "peak_decoded_state_response_bytes": 17157,
+    "peak_state_read_milliseconds": 32.0,
+    "database_bytes_start": 327680,
+    "database_bytes_end": 335872,
+    "peak_wal_bytes": 4136512,
+    "isolation_samples": 121,
+    "loaded_model_samples_with_zero_vram": 120,
+    "minimum_available_host_gib": 73.33,
+    "genesis_ready_on_original_process_in_every_sample": true,
+    "gpu_note": "Host GPU readings include the existing Genesis service. The isolated CPU endpoint reported zero model VRAM."
+  }
+}

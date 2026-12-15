@@ -39,7 +39,7 @@
 | M08 | Development creation qualified | [Evidence](../../../evidence/v1/M08/README.md). Final real-model and production separation checks remain. |
 | M09 | Development checkpoint qualified | [Evidence](../../../evidence/v1/M09/README.md). Optional companion, durable movement and actor isolation tested. The clean checkpoint passed 61 automated tests. |
 | M08 addendum | Directed capability qualified and compatible Genesis release deployed | [Live HTTPS, Windows Chrome, Ollama, preservation and activation](../../../evidence/v1/INTERNET-ARCHIVE-001/README.md). No spontaneous Archive use was observed in either bounded trial. Carry the reader and reversible catalog preference into M10 regression. |
-| M10 | Windows, recovery and local transport checks passed on disposable worlds | [Release rehearsal and live public providers](../../../evidence/v1/M10/release-cutover.md), [visible Windows conversation and 60-second rendering](../../../evidence/v1/M10/browser-pacing-and-recovery.md), [native launcher diagnostics](../../../evidence/v1/M10/startup-diagnostics.md), [latest runtime and shutdown evidence](../../../evidence/v1/M10/inference-shutdown.md). Actual remote Android and the exact V1 real-model endurance and interaction gates remain open. |
+| M10 | Windows, recovery and 30-minute CPU-only real inference passed on disposable worlds | [Real Ollama endurance and restart](../../../evidence/v1/M10/cpu-endurance.md), [release rehearsal](../../../evidence/v1/M10/release-cutover.md), [browser controls and rendering](../../../evidence/v1/M10/browser-pacing-and-recovery.md), [Shared Sky](../../../evidence/v1/M10/shared-sky-audio.md). GPU performance, directed model interaction and actual remote Android remain open. |
 
 ## Follow-up delivery
 
