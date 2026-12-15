@@ -395,8 +395,9 @@ class LocalHandler(BaseHTTPRequestHandler):
             manager = self.server.manager
             if self.private_transport or not manager:
                 raise RequestDenied(403, "World Manager is available on the Windows host.")
-            result = manager.execute(action.removeprefix("world-manager/"), data, self.server.make_world,
-                                     self.server.prepare_world, self.server.attach_world)
+            command = action.removeprefix("world-manager/")
+            prepare = self.prepare_checkpoint_restore if command == "restore" else self.server.prepare_world
+            result = manager.execute(command, data, self.server.make_world, prepare, self.server.attach_world)
             self.response(200, result)
             return
         with sim.condition:
@@ -421,6 +422,12 @@ class LocalHandler(BaseHTTPRequestHandler):
             self.server.closing = True
             threading.Thread(target=self.server.shutdown, name="http-shutdown", daemon=True).start()
         self.response(200, result)
+
+    def prepare_checkpoint_restore(self, world):
+        access = self.server.prepare_world(world)
+        if access is not None:
+            access.invalidate()
+        return access
 
     def manage_watchtower(self, action, data):
         access = self.server.watchtower

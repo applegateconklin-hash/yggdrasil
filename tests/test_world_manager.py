@@ -4,6 +4,7 @@ import sqlite3
 from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
+from unittest.mock import patch
 from urllib.error import HTTPError
 
 from tests.support import MockProvider, until
@@ -13,6 +14,7 @@ from yggdrasil.knowledge import LocalArchive
 from yggdrasil.server import LocalServer
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
+from yggdrasil.watchtower import DeviceAccess
 from yggdrasil.world_manager import WorldManager, checked_path, selected_world
 
 
@@ -158,6 +160,60 @@ class ManagedWorldsTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "missing"):
             WorldManager(wrong)
         self.assertFalse(wrong.is_file())
+
+    def test_checkpoint_restore_requires_watchtower_to_pair_again(self):
+        access = DeviceAccess(self.base.parent / "devices.sqlite3", self.base_id, "https://fixture.example")
+        challenge = access.challenge(["foundry"])
+        pending, _ = access.submit(challenge["code"], "Disposable paired device")
+        device = access.list_devices()["pending"][0]["id"]
+        access.approve(device)
+        token, _, _ = access.activate(pending)
+        token = access.switch(token, "foundry")
+
+        server = LocalServer(0, self.active)
+        self.addCleanup(server.server_close)
+        server.watchtower = access
+        server.manager = self.manager
+        server.make_world = self.make_world
+        server.prepare_world = lambda world: access
+
+        def attach(simulation, device_access):
+            self.attach(simulation, device_access)
+            server.sim, server.watchtower = simulation, device_access
+
+        server.attach_world = attach
+        worker = Thread(target=server.serve_forever, kwargs={"poll_interval": .05})
+        worker.start()
+        self.addCleanup(worker.join, 2)
+        self.addCleanup(server.shutdown)
+
+        def operate(command, **fields):
+            context = local_request(server.origin, "/api/world-manager")
+            target = {"world": context["current"], "revision": context["revision"]}
+            return local_request(server.origin, "/api/admin/world-manager/" + command, target | fields)
+
+        checkpoint = operate("checkpoint", name="Before changes")["checkpoint"]
+        operate("restart")
+        self.assertIsNotNone(access.identify(token))
+        with self.assertRaises(HTTPError) as issue:
+            operate("restore", checkpoint=checkpoint)
+        self.assertEqual(issue.exception.code, 400)
+        issue.exception.close()
+        self.assertIsNotNone(access.identify(token))
+
+        previous_simulation = self.active
+        with patch.object(access, "invalidate", side_effect=sqlite3.OperationalError("Device store busy.")):
+            with self.assertLogs("yggdrasil", level="ERROR"), self.assertRaises(HTTPError) as issue:
+                operate("restore", checkpoint=checkpoint, confirm=True)
+        self.assertEqual(issue.exception.code, 500)
+        issue.exception.close()
+        self.assertIs(self.active, previous_simulation)
+        self.assertIsNotNone(access.identify(token))
+
+        restored = operate("restore", checkpoint=checkpoint, confirm=True)
+        self.assertEqual(restored["cutover"], "restore")
+        self.assertIsNone(access.identify(token))
+        self.assertEqual([row["id"] for row in access.list_devices()["devices"]], [device])
 
     def test_requires_administrator_session_and_current_revision(self):
         server = LocalServer(0, self.active)
