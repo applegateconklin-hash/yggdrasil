@@ -1,0 +1,8 @@
+{
+  "owner_compatibility_backend_online": true,
+  "same_owner_process_after_disposable_tests": true,
+  "active_local_endpoint": true,
+  "exclusive_ollama_lease_held": true,
+  "v1_real_model_test_started": false,
+  "private_network_activated": false
+}

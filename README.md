@@ -42,10 +42,11 @@ For browser qualification with an existing Chrome installation, install the opti
 python -m venv .venv
 .venv\Scripts\python.exe -m pip install playwright==1.66.0
 .venv\Scripts\python.exe -m tools.browser_qualify --output evidence/runs/new-browser
+.venv\Scripts\python.exe -m tools.world_manager_qualify evidence/runs/new-world-manager
 .venv\Scripts\python.exe -m tools.live_qualify --browser --output evidence/runs/new-live
 ```
 
-Run the smoke and live qualification sequentially. Both run on isolated SQLite worlds and use the existing Ollama endpoint. The deterministic browser check uses a mock provider. The live check reports which actions the model chose in its bounded scenarios. Output directories must be new. [Genesis qualification](evidence/README.md) and [Windows desktop qualification](evidence/desktop/README.md) record the observed results.
+Run the smoke and live qualification sequentially. Both run on isolated SQLite worlds and use the existing Ollama endpoint. The deterministic browser check uses a mock provider. The live check reports which actions the model chose in its bounded scenarios. Output directories must be new. The [M10 integration evidence](evidence/v1/M10/README.md) records the V1 candidate. The native-window test uses the optional Pillow dependency and a disposable endpoint. Run `.venv\Scripts\python.exe -m tools.windows_shortcut_qualify evidence/runs/new-native-window` during an authorized desktop window.
 
 ## Release status
 

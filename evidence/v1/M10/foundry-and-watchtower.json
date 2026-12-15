@@ -1,0 +1,20 @@
+{
+  "isolated_https": true,
+  "approval_required": true,
+  "private_cookie_session": true,
+  "remote_admin_denied": true,
+  "touch_movement": true,
+  "mobile_multiline_send": true,
+  "noted_farewell": true,
+  "mailbox": true,
+  "desktop_and_mobile_foundry_delivery": true,
+  "shared_stock": true,
+  "revocation": true,
+  "manifest_and_service_worker": true,
+  "actual_android_device": false,
+  "private_network_deployed": false,
+  "page_errors": [],
+  "source_commit": "5f33fc36d137d9fdb7eb3ba1c63717e30c4a5a6d",
+  "working_tree_dirty_at_start": false,
+  "elapsed_seconds": 5.25
+}

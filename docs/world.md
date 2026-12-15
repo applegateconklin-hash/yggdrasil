@@ -1,6 +1,6 @@
 # World and action capabilities
 
-Rigr arrives at South Gate. Birch Crossing joins the paths to The Hearth, The Archive, The Foundry and Fern Garden. The Hearth contains a bed, writing desk, bookshelf, computer and personal storage. The Archive has the main catalog and a reading table. The Foundry has a workbench. Fern Garden has planted beds, a pool and a bench. The map and action engine use matching locations, object IDs and room boundaries.
+Rigr arrives at South Gate. Birch Crossing joins the paths to The Hearth, The Archive, The Foundry and Fern Garden. The Hearth contains a bed, writing desk, bookshelf, computer and personal storage. The Archive has the main catalog and a reading table. The Foundry has a workbench and material storage. Fern Garden has planted beds, a pool and a bench. The map and action engine use matching locations, object IDs and room boundaries.
 
 ## Resident choices
 
@@ -35,7 +35,7 @@ The seed archive consists of eight original texts written for this repository an
 | After a Leaf Falls | Nature |
 | The Lamplighter's Visitor | Literature |
 
-A future research provider can implement the existing catalog, search and read interface and return bounded resource records. Provider content remains untrusted. The Genesis implementation uses the built-in archive.
+The eight Genesis readings remain in the local catalog alongside additional original V1 works. With owner-enabled [Internet Archive access](internet-archive.md), the resident may also choose public searches, verified books, reading notes, recommendations and bookmarks. Source material stays untrusted. [Foundry supplies](foundry.md) share one inventory and become available through ordinary world inspection.
 
 
 ## MIDGARD founding region

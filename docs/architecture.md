@@ -11,7 +11,9 @@ The standard-library Python backend runs a decision worker independently of the 
 | Local inference | `inference.py` requests a structured action from Ollama and discards any separate thinking field |
 | Action validation and execution | `actions.py` builds currently available choices and revalidates each proposal before applying it |
 | Persistence | `store.py` owns transactions, identity, memories, event history, creations, recovery and snapshots |
-| Knowledge | `knowledge.py` implements `KnowledgeProvider` and the local archive |
+| Knowledge | `knowledge.py` implements the offline catalog. `research.py` validates and queues reading actions through `internet_archive.py`. |
+| World lifecycle | `world_manager.py` holds the registry, verifies lineage and checkpoints, and switches the single resident scheduler |
+| Foundry | `making.py` owns inventory. `foundry.py` deduplicates owner deliveries and records provenance, receipts and later stock discovery. |
 | Human and administrative interfaces | `server.py` serves the loopback JSON API and static browser assets |
 | Presentation | `web/` renders the state in a top-down Canvas map with HTML controls and reading views |
 
@@ -38,7 +40,7 @@ The map coordinate space is 1156 × 800. A move activity has start and end world
 
 ## Database
 
-The default database is `data/world.sqlite3`. SQLite runs in WAL mode with full synchronous commits and foreign keys on. Schema version 1 is registered through `PRAGMA user_version`. Startup creates only a new database. A database with an unknown schema or failed integrity check stops startup and is left in place.
+The default database is `data/world.sqlite3`. SQLite runs in WAL mode with full synchronous commits and foreign keys on. Schema 11 uses `PRAGMA user_version` with an additive migration ledger. Startup requires the current supported schema, and an older database must be upgraded explicitly in staging. A missing configured world or failed integrity check stops startup.
 
 | Record | Data |
 | --- | --- |
@@ -51,7 +53,7 @@ The default database is `data/world.sqlite3`. SQLite runs in WAL mode with full 
 
 The backend checkpoints the clock during operation and persists every committed action or intervention. On restart the visitor begins outside the world. Identity, position, unfinished activity and pending messages are recovered from SQLite. Time starts from the saved tick with no catch-up. An abrupt exit can lose up to the last unsaved clock checkpoint and any uncommitted decision. A graceful shutdown closes generation, persists the current world and releases the database and endpoint leases.
 
-Snapshot files are created under the database’s `backups` directory using the SQLite backup API. After integrity checks they become visible in the Administrator panel. Restoring replaces the world transactionally from the chosen snapshot and leaves it paused. The current world is separately snapshotted first, so restoring remains reversible. Copy named snapshot files for external backups. If copying the working database manually, stop the backend first.
+The [World Manager](world-manager.md) keeps a private selection registry beside the base deployment. Named checkpoints use SQLite backup, hash and lineage verification, and a verified pre-restore copy. A cutover drains the previous scheduler, verifies the candidate and only then releases the replacement scheduler. Managed world directories and all external backup copies should remain private.
 
 
 ## MIMIR resident perception

@@ -1,0 +1,31 @@
+{
+  "source_commit": "5f33fc36d137d9fdb7eb3ba1c63717e30c4a5a6d",
+  "working_tree_dirty_at_start": false,
+  "started_utc": "2026-12-15T06:18:38.631045+00:00",
+  "cognition": "Deterministic fixture. Public HTTP and book text are live.",
+  "checks": {
+    "live_search": {
+      "public_key": "pride-prejudice",
+      "result_count": 8
+    },
+    "live_text": {
+      "id": "prideandprejudic37431gut",
+      "title": "Pride and Prejudice, a play founded on Jane Austen's novel",
+      "author": "Steele, Mrs. MacKaye, Jane Austen",
+      "url": "https://archive.org/details/prideandprejudic37431gut",
+      "rights": "Public domain in the USA.",
+      "provenance": "Internet Archive item metadata",
+      "file": "37431.txt",
+      "downloaded_bytes": 187660,
+      "sha256": "d950878f3a26f4a66d9bad198627d3b68cedd3e2b3f07fb36504a1e9b2629259",
+      "pages": 157
+    },
+    "owner_api_responsiveness": {
+      "samples": 45,
+      "worst_seconds": 0.016
+    },
+    "windows_chrome_headless": true,
+    "restart_offline_bookmark_note_shelf_seed_catalog": true
+  },
+  "elapsed_seconds": 10.78
+}

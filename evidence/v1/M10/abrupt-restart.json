@@ -1,0 +1,8 @@
+{
+  "process_interruption": true,
+  "disposable_only": true,
+  "committed_state_retained": true,
+  "uncommitted_record_rolled_back": true,
+  "integrity": "ok",
+  "foreign_key_errors": 0
+}

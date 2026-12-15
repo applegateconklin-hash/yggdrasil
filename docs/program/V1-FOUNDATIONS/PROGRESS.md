@@ -39,13 +39,13 @@
 | M08 | Development creation qualified | [Evidence](../../../evidence/v1/M08/README.md). Final real-model and production separation checks remain. |
 | M09 | Development checkpoint qualified | [Evidence](../../../evidence/v1/M09/README.md). Optional companion, durable movement and actor isolation tested. The clean checkpoint passed 61 automated tests. |
 | M08 addendum | Directed capability qualified and compatible Genesis release deployed | [Live HTTPS, Windows Chrome, Ollama, preservation and activation](../../../evidence/v1/INTERNET-ARCHIVE-001/README.md). No spontaneous Archive use was observed in either bounded trial. Carry the reader and reversible catalog preference into M10 regression. |
-| M10 | Integration underway | F1–F3, R1 and all [mandatory checks](ACCEPTANCE.md) on the candidate |
+| M10 | Integrated candidate verified on Windows and isolated browser fixtures | [M10 evidence](../../../evidence/v1/M10/README.md). Actual remote Android and the exact V1 real-model endurance window remain open. |
 
 ## Follow-up delivery
 
 - [Amendment 003](../../design/FOUNDRY-MOBILE-MATERIALS-AMENDMENT-003.md) adds scoped mobile and desktop Foundry deliveries to M06, M08 and M10. The V2 backlog and actual remote Android acceptance stay pending their separate approvals.
 
-- [Foundry starting stock](../../design/FOUNDRY-STOCK-001.md) is queued after the Archive maintenance and World Manager. The request has no effect on the installed world until a verified inventory deployment can accept it.
+- [Foundry starting stock](../../design/FOUNDRY-STOCK-001.md) is queued after the Archive maintenance and World Manager. The requested starting quantities passed additive and duplicate-prevention checks on the shared disposable inventory. The installed world will need a separately authorized V1 inventory deployment.
 
 ## Resume procedure
 
