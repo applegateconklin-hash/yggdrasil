@@ -66,6 +66,12 @@ class DesktopTests(unittest.TestCase):
         with patch("yggdrasil.desktop.http.client.HTTPConnection.connect", side_effect=TimeoutError):
             self.assertIsNone(probe(Settings()))
 
+    def test_readiness_treats_a_peer_disconnect_during_shutdown_as_transient(self):
+        with (patch("yggdrasil.desktop.http.client.HTTPConnection.connect"),
+              patch("yggdrasil.desktop.http.client.HTTPConnection.request"),
+              patch("yggdrasil.desktop.http.client.HTTPConnection.getresponse", side_effect=ConnectionResetError)):
+            self.assertEqual(probe(Settings()), {"ready": False, "starting": True})
+
     def test_readiness_matches_database_and_reports_shutdown(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

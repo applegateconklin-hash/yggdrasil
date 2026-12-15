@@ -244,10 +244,13 @@ def probe(settings):
         connection.request("GET", "/api/ready")
         with connection.getresponse() as response:
             status = response.status
-            result = json.loads(response.read(4096))
+            raw = response.read(4096)
+            if not raw and status in {200, 503}:
+                return {"ready": False, "starting": True}
+            result = json.loads(raw)
     except ConnectionRefusedError:
         return None
-    except TimeoutError:
+    except (TimeoutError, ConnectionResetError, ConnectionAbortedError, BrokenPipeError):
         return {"ready": False, "starting": True}
     except (OSError, ValueError, http.client.HTTPException):
         result, status = None, None
