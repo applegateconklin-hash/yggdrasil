@@ -1,0 +1,5 @@
+/data/
+/.venv/
+/evidence/runs/
+__pycache__/
+*.py[cod]

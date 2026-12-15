@@ -1,0 +1,143 @@
+"""One bounded local Ollama chat request at a time. No external inference routes."""
+
+import http.client
+import json
+import re
+import threading
+import time
+from typing import Protocol
+
+MODEL_NAME = re.compile(r"[\w][\w./-]{0,120}:[\w.-]{1,48}", re.ASCII)
+
+
+class InferenceError(RuntimeError):
+    pass
+
+
+class MalformedOutput(ValueError):
+    pass
+
+
+def permitted_model(name):
+    return (isinstance(name, str) and MODEL_NAME.fullmatch(name) and ".." not in name
+            and "cloud" not in name.casefold() and "/" not in name)
+
+
+def decode(raw):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise MalformedOutput("Duplicate output field.")
+            result[key] = value
+        return result
+
+    if not isinstance(raw, str) or len(raw) > 12000:
+        raise MalformedOutput("Model answer is missing or oversized.")
+    try:
+        value = json.loads(raw, object_pairs_hook=unique)
+    except (ValueError, RecursionError) as exc:
+        raise MalformedOutput("Model answer is not a valid JSON object.") from exc
+    if not isinstance(value, dict):
+        raise MalformedOutput("Model answer must be a JSON object.")
+    return value
+
+
+class Provider(Protocol):
+    def complete(self, system, observation, schema, config) -> tuple[dict, dict]: ...
+    def status(self) -> dict: ...
+    def cancel(self) -> None: ...
+
+
+class Ollama:
+    def __init__(self, port=11434):
+        self.port = port
+        self.lock = threading.Lock()
+        self.active = None
+        self.stopped = False
+        self.checked = 0.0
+        self.inventory = {}
+
+    def request(self, path, payload=None, timeout=3, inference=False):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
+        if inference:
+            with self.lock:
+                if self.stopped or self.active:
+                    raise InferenceError("Local generation is occupied or stopping.")
+                self.active = connection
+        try:
+            connection.request("POST" if payload is not None else "GET", path,
+                               json.dumps(payload, ensure_ascii=False).encode() if payload is not None else None,
+                               {"Content-Type": "application/json"})
+            with connection.getresponse() as response:
+                if response.status != 200:
+                    raise InferenceError(f"Ollama {path} returned HTTP {response.status}.")
+                raw = response.read(1_048_577)
+                if len(raw) > 1_048_576:
+                    raise InferenceError("Ollama response exceeded the application limit.")
+            return json.loads(raw)
+        except (OSError, ValueError, http.client.HTTPException) as exc:
+            raise InferenceError(f"Ollama {path} failed ({type(exc).__name__}).") from exc
+        finally:
+            connection.close()
+            if inference:
+                with self.lock:
+                    self.active = None
+
+    def status(self, refresh=False):
+        with self.lock:
+            if not refresh and time.monotonic() - self.checked < 12 and self.inventory:
+                return self.inventory.copy()
+        try:
+            tags = self.request("/api/tags")["models"]
+            models = sorted(item["name"] for item in tags if permitted_model(item.get("name"))
+                            and not item.get("remote_model") and not item.get("remote_host"))
+            result = {"reachable": True, "models": models}
+        except (InferenceError, KeyError, TypeError) as exc:
+            result = {"reachable": False, "models": [], "error": str(exc)}
+        with self.lock:
+            self.inventory = result
+            self.checked = time.monotonic()
+        return result.copy()
+
+    def complete(self, system, observation, schema, config):
+        model = config["model"]
+        status = self.status()
+        if not status["reachable"]:
+            raise InferenceError(status.get("error", "Local Ollama is unavailable."))
+        if model not in status["models"]:
+            raise InferenceError(f"Model {model} is absent from the local inventory.")
+        # Ollama can list a locally tagged proxy for a remote model. Check its manifest
+        # directly before sending any world or conversation data.
+        metadata = self.request("/api/show", {"model": model})
+        if (not isinstance(metadata, dict) or not metadata.get("model_info")
+                or metadata.get("remote_model") or metadata.get("remote_host")
+                or any(line.strip().upper().startswith(("REMOTE ", "REMOTE_MODEL ", "REMOTE_HOST "))
+                       for line in metadata.get("modelfile", "").splitlines())):
+            raise InferenceError("Selected model does not expose a local weight manifest.")
+        options = metadata.get("thinking", {}).get("values", [])
+        think = "low" if "low" in options and False not in options else False
+        result = self.request("/api/chat", {
+            "model": model, "messages": [{"role": "system", "content": system},
+                                          {"role": "user", "content": observation}],
+            "stream": False, "think": think, "format": schema, "keep_alive": "2m",
+            "options": {"num_ctx": config["context"], "num_predict": config["tokens"], "temperature": 0.65},
+        }, timeout=config["timeout"], inference=True)
+        if not isinstance(result, dict) or not result.get("done"):
+            raise MalformedOutput("Ollama returned an incomplete chat response.")
+        message = result.get("message", {})
+        content = message.get("content") if isinstance(message, dict) else None
+        metrics = {key: result[key] for key in ("total_duration", "eval_count", "eval_duration", "prompt_eval_count")
+                   if type(result.get(key)) is int}
+        return decode(content), metrics
+
+    def cancel(self):
+        import socket
+        with self.lock:
+            self.stopped = True
+            sock = self.active.sock if self.active else None
+            if sock:
+                try:
+                    sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
