@@ -1,0 +1,23 @@
+{
+  "isolated_https": true,
+  "approval_required": true,
+  "private_cookie_session": true,
+  "remote_admin_denied": true,
+  "touch_movement": true,
+  "mobile_multiline_send": true,
+  "landscape_draft_preserved_and_sent": true,
+  "noted_farewell": true,
+  "mailbox": true,
+  "foreground_notice_deduplicated_and_read": true,
+  "desktop_and_mobile_foundry_delivery": true,
+  "shared_stock": true,
+  "world_manager_restart_reopened_same_foundry_and_grant": true,
+  "revocation": true,
+  "manifest_and_service_worker": true,
+  "actual_android_device": false,
+  "private_network_deployed": false,
+  "page_errors": [],
+  "source_commit": "e5573b916522353f0f476d2f65b715b0d1522470",
+  "working_tree_dirty_at_start": false,
+  "elapsed_seconds": 6.67
+}

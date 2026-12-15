@@ -1,0 +1,16 @@
+{
+  "source": "e5573b916522353f0f476d2f65b715b0d1522470",
+  "working_tree_dirty": false,
+  "browser": "Installed Google Chrome in headless Windows mode, mock cognition",
+  "checks": [
+    "checkpoint preview and save",
+    "same identity after restart",
+    "verified pre-restore checkpoint",
+    "separate creation",
+    "switch and new awakening",
+    "archive previous world",
+    "return to original",
+    "launcher selection resolution",
+    "no browser errors"
+  ]
+}

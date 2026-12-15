@@ -1,0 +1,11 @@
+{
+  "published_source": "e5573b916522353f0f476d2f65b715b0d1522470",
+  "source_archive_sha256": "379b1aadb4dc3a9d962087332e8c47069e812a2530a09188ae70965162496211",
+  "files_in_source_export": 306,
+  "expected_fix_and_regression_present": true,
+  "private_directories_database_files_and_certificate_files_in_export": 0,
+  "historical_fixture_logs_retained_unchanged": 5,
+  "historical_logs_with_fixture_project_paths": 4,
+  "windows_user_profile_or_secret_signature_in_legacy_logs": false,
+  "new_logs_in_published_commits_since_predecessor": 0
+}

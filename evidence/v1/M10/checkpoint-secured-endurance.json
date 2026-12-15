@@ -1,0 +1,119 @@
+{
+  "endurance": {
+    "source_commit": "e5573b916522353f0f476d2f65b715b0d1522470",
+    "source_commit_at_finish": "e5573b916522353f0f476d2f65b715b0d1522470",
+    "runtime_trees": [
+      "ef2390545e330d46e3862df035651b9aed69b68c",
+      "0ab14994c42509e27f0e2ece0925c98674ba1527"
+    ],
+    "working_tree_dirty_at_start": false,
+    "working_tree_dirty_at_finish": false,
+    "requested_seconds": 1800.0,
+    "runtime_seconds": 1800.0,
+    "measurement_completed": true,
+    "sample_count": 61,
+    "largest_sample_gap_seconds": 30.016,
+    "model": "qwen3.8:27b",
+    "cpu_threads": 4,
+    "decision_timeout_seconds": 240,
+    "internet_archive_enabled": false,
+    "completed_decisions": 11,
+    "decision_counts": {
+      "awaken": 1,
+      "read": 2,
+      "reflect": 3,
+      "inspect": 3,
+      "move": 1,
+      "adopt": 1
+    },
+    "archive_decisions": {},
+    "archive_results": 0,
+    "archive_failures": 0,
+    "failure_counts": {
+      "rejected": 0,
+      "malformed": 0,
+      "inference_error": 0,
+      "internal_error": 0
+    },
+    "token_counts": {
+      "prompt_eval_count": 20472,
+      "eval_count": 628
+    },
+    "durable_counts": {
+      "decisions": 11,
+      "visits": 0,
+      "messages": 0,
+      "mail": 0,
+      "foundry_deliveries": 0
+    },
+    "animal_transitions": 15579,
+    "world_ended_at": "garden",
+    "integrity": "ok",
+    "foreign_key_errors": 0,
+    "last_event_id": 16,
+    "last_event": "stop",
+    "restart_checks": {
+      "backend_replaced": true,
+      "same_world": true,
+      "identity_and_location": true,
+      "prior_stop_event_present": true
+    }
+  },
+  "supervisor": {
+    "phase": "endurance",
+    "source_commit": "e5573b916522353f0f476d2f65b715b0d1522470",
+    "runner_exit_code": 0,
+    "qualification_endpoint_exited": true,
+    "qualification_hardware": "CPU only, separate Ollama loopback process",
+    "ollama_version": "0.40.22",
+    "owned_cpu_only_endpoint_verified": true,
+    "available_gib_at_start": 96.66,
+    "commit_limit_gib": 32,
+    "cpu_inference_threads": 4,
+    "cpu_limit_percent": 15,
+    "decision_timeout_seconds": 240
+  },
+  "environment": "Windows 11, separate real CPU-only Ollama, no viewers, offline catalog",
+  "resources": {
+    "state_samples": 61,
+    "isolation_samples": 121,
+    "backend_process_samples": 61,
+    "logical_host_processors": 28,
+    "backend_cpu_seconds": 2.359,
+    "backend_average_share_of_host_cpu_percent": 0.00468,
+    "backend_peak_working_set_mib": 34.012,
+    "early_to_late_median_working_set_delta_mib": 0.668,
+    "peak_state_read_milliseconds": 31.0,
+    "p95_state_read_milliseconds": 16.0,
+    "peak_decoded_state_response_bytes": 17436,
+    "peak_ecology_update_ms": 0.973,
+    "database_bytes_start": 327680,
+    "database_bytes_end": 335872,
+    "database_growth_mib_per_hour": 0.0156,
+    "peak_wal_bytes": 4140632,
+    "loaded_model_samples_with_zero_vram": 120,
+    "minimum_available_host_gib": 71.72,
+    "genesis_ready_on_original_process_in_every_sample": true,
+    "gpu": {
+      "readings": 61,
+      "aggregate_graphics_memory_mib": [
+        1610.0,
+        19682.0
+      ],
+      "gpu_utilization_percent": [
+        12.0,
+        44.0
+      ],
+      "temperature_celsius": [
+        35.0,
+        37.0
+      ],
+      "monitor_scope": "Whole host, including the installed Genesis service. No GPU generation in the qualification Ollama endpoint."
+    }
+  },
+  "saved_companion_verification": {
+    "real_model_adoption_event": 14,
+    "cat_persisted_after_restart": true,
+    "autonomous_resident_count": 1
+  }
+}

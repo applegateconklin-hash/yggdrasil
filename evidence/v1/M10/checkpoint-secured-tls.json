@@ -1,0 +1,21 @@
+{
+  "source_commit": "e5573b916522353f0f476d2f65b715b0d1522470",
+  "transport": "actual verified loopback TLS",
+  "new_world_distinct_and_stays_unselected_until_admin_switch": true,
+  "prior_pair_cannot_read_or_deliver_to_new_world": true,
+  "new_world_pair_rejects_payload_pinned_to_other_world": true,
+  "remote_cannot_manage_worlds": true,
+  "quantity_in_each_world": [
+    12,
+    34
+  ],
+  "same_delivery_key_deduplicated_only_within_correct_world": true,
+  "return_reopens_original_receipt_and_inventory": true,
+  "original_grant_reusable_only_after_return_to_its_own_world": true,
+  "one_scheduler_preserved_at_each_switch": true,
+  "named_restore_reverted_only_world_a_inventory": true,
+  "stale_read_and_delivery_denied_over_tls_after_restore": true,
+  "fresh_pairing_after_restore_observed_over_tls": true,
+  "world_b_existing_grant_and_receipt_preserved_after_world_a_restore": true,
+  "installed_genesis_ready_on_original_process_and_world": true
+}

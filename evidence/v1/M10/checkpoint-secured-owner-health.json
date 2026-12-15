@@ -1,0 +1,9 @@
+{
+  "installed_runtime": "892104ac2377b9e51f35f07709044774be9ee390",
+  "installed_genesis_ready_on_original_process": true,
+  "installed_resident_identity_matches_expected": true,
+  "world_autonomy_running": true,
+  "internet_archive_discovery_enabled": true,
+  "archive_only_catalog_preference_held": true,
+  "simulation_interventions": 0
+}
