@@ -21,6 +21,8 @@ Ran `python -m tools.render_qualify` at clean revision `40ed7c268dee978a1ce7ae65
 
 These are headless Chrome renderer callbacks on Windows. Physical display presentation and performance on an Android handset remain unverified. [Complete timing report](render-pacing.json).
 
+During the real Ollama Archive continuation, two headless Chrome observers stayed connected while GPT-OSS generated on the isolated CPU endpoint. One hundred local state reads in that interval took at most 28.078 ms, with a p95 of 25.051 ms. The largest decoded observer snapshot was 19,495 bytes and neither viewer reported page errors. [Timing report](real-inference-state-timing.json).
+
 ## Windows conversation recovery
 
 Ran `python -m tools.browser_qualify --headed` in a visible Windows Chrome window at clean revision `2de4961771d6cbcb27136262379d5f32b607bdae`. The suite verified transcript resizing and scroll retention, one-send Enter behavior, Shift+Enter line breaks, IME protection and a neutral return to Observer after farewell.

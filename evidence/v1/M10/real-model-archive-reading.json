@@ -1,0 +1,202 @@
+{
+  "source_commit": "11033f4a3d51ad82e9817c3df9b319fdfa0c99ff",
+  "runtime_trees": [
+    "1d82131b7d1aaa1496dad9103f3a5df8d0cb5d68",
+    "0ab14994c42509e27f0e2ece0925c98674ba1527"
+  ],
+  "method": "verified disposable restart and explicit stage-level invitations",
+  "model": "gpt-oss:20b",
+  "checks": {
+    "preserved_search_results_after_disposable_restart": true,
+    "fresh_owned_backend": true,
+    "model_selected_an_eligible_book": true,
+    "retrieved_book_contains_passages": true,
+    "real_chrome_reader_source_link": true,
+    "same_resident_identity": true,
+    "isolation_observations_passed": true,
+    "disposed_cpu_ollama_process_exited": true,
+    "source_disposable_database_preserved": true,
+    "database_integrity": true,
+    "clean_stop_persisted": true,
+    "real_model_opened_rights_verified_retrieved_text": true
+  },
+  "decisions": [
+    {
+      "id": 62,
+      "kind": "ia_inspect",
+      "phase": "eligibility",
+      "model": "gpt-oss:20b",
+      "job_message": "The item has no eligible plain-text file within the size limit.",
+      "job_pending": false
+    },
+    {
+      "id": 66,
+      "kind": "reply",
+      "phase": "eligibility",
+      "model": "gpt-oss:20b"
+    },
+    {
+      "id": 68,
+      "kind": "reply",
+      "phase": "eligibility",
+      "model": "gpt-oss:20b"
+    },
+    {
+      "id": 71,
+      "kind": "reply",
+      "phase": "eligibility",
+      "model": "gpt-oss:20b"
+    },
+    {
+      "id": 73,
+      "kind": "ia_inspect",
+      "phase": "eligibility",
+      "model": "gpt-oss:20b",
+      "job_message": "Publication and public reading eligibility verified.",
+      "job_pending": false
+    },
+    {
+      "id": 77,
+      "kind": "reply",
+      "phase": "retrieval",
+      "model": "gpt-oss:20b"
+    },
+    {
+      "id": 79,
+      "kind": "ia_fetch",
+      "phase": "retrieval",
+      "model": "gpt-oss:20b",
+      "job_message": "Eligible text is ready. Open the book to begin reading.",
+      "job_pending": false
+    },
+    {
+      "id": 83,
+      "kind": "reply",
+      "phase": "reading",
+      "model": "gpt-oss:20b"
+    },
+    {
+      "id": 85,
+      "kind": "ia_open",
+      "phase": "reading",
+      "model": "gpt-oss:20b"
+    }
+  ],
+  "ollama_version": "0.40.22",
+  "preserved_book_count": 11,
+  "reader_event": 85,
+  "elapsed_seconds": 578.015,
+  "jobs": [
+    {
+      "event": 38,
+      "action": "ia_search",
+      "argument": "astronomy",
+      "status": "complete",
+      "attempts": 1,
+      "model": "gpt-oss:20b"
+    },
+    {
+      "event": 42,
+      "action": "ia_search",
+      "argument": "astronomy",
+      "status": "complete",
+      "attempts": 1,
+      "model": "gpt-oss:20b"
+    },
+    {
+      "event": 45,
+      "action": "ia_search",
+      "argument": "astronomy",
+      "status": "complete",
+      "attempts": 1,
+      "model": "gpt-oss:20b"
+    },
+    {
+      "event": 48,
+      "action": "ia_search",
+      "argument": "astronomy",
+      "status": "complete",
+      "attempts": 1,
+      "model": "gpt-oss:20b"
+    },
+    {
+      "event": 51,
+      "action": "ia_search",
+      "argument": "astronomy",
+      "status": "complete",
+      "attempts": 1,
+      "model": "gpt-oss:20b"
+    },
+    {
+      "event": 62,
+      "action": "ia_inspect",
+      "argument": "baev_gravitation",
+      "status": "failed",
+      "attempts": 1,
+      "model": "gpt-oss:20b"
+    },
+    {
+      "event": 73,
+      "action": "ia_inspect",
+      "argument": "bub_gb_H9MzAQAAIAAJ",
+      "status": "complete",
+      "attempts": 1,
+      "model": "gpt-oss:20b"
+    },
+    {
+      "event": 79,
+      "action": "ia_fetch",
+      "argument": "bub_gb_H9MzAQAAIAAJ",
+      "status": "complete",
+      "attempts": 1,
+      "model": "gpt-oss:20b"
+    }
+  ],
+  "passages": [
+    {
+      "event": 85,
+      "section": 1,
+      "model": "gpt-oss:20b",
+      "title": "Astronomische Beobachtungen an der K.K. Sternwarte zu Prag im Jahre ..",
+      "author": "K.K. Sternwarte zu Prag",
+      "url": "https://archive.org/details/bub_gb_H9MzAQAAIAAJ",
+      "rights": "https://creativecommons.org/publicdomain/mark/1.0/",
+      "sha256": "d75c0d806acb2099f58625f6b0cd42d8884e587b5144242525755ed2310297c3",
+      "bytes": 1205,
+      "rights_verified": true,
+      "digest_matches_text": true
+    }
+  ],
+  "offline_restart": {
+    "offline_archive_disabled_and_no_pending_requests": true,
+    "same_disposable_identity": true,
+    "browser_reader_api_reopened_real_model_selected_passage": true,
+    "normal_model_observation_contains_identical_cached_passage_and_next_action": true,
+    "bytes": 1205,
+    "section": 1,
+    "cached_sections": 754,
+    "sha256": "d75c0d806acb2099f58625f6b0cd42d8884e587b5144242525755ed2310297c3",
+    "url": "https://archive.org/details/bub_gb_H9MzAQAAIAAJ",
+    "clean_sqlite_integrity": true,
+    "source_disposable_world_preserved": true,
+    "owner_genesis_ready_on_original_process": true
+  },
+  "eligibility_probe": {
+    "records_with_failed_eligibility": 1,
+    "failed_sources_offer_neither_fetch_nor_open": true,
+    "other_titles_available_for_inspection": 4,
+    "no_cached_passage_for_failed_sources": true
+  },
+  "isolation": {
+    "samples": 39,
+    "samples_with_loaded_model": 38,
+    "observed_model_vram_bytes": [
+      0
+    ],
+    "genesis_ready_on_original_process_in_every_sample": true,
+    "minimum_available_host_memory_gib": 82.4
+  },
+  "spontaneous_selection_observed": false,
+  "working_tree_had_evidence_edits_at_start": true,
+  "runtime_trees_changed_during_qualification": false
+}

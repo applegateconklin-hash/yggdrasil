@@ -1,0 +1,13 @@
+{
+  "source_commit": "11033f4a3d51ad82e9817c3df9b319fdfa0c99ff",
+  "model": "gpt-oss:20b",
+  "profile": "CPU-only separate Ollama listener",
+  "actual_chrome_observers": 2,
+  "elapsed_seconds": 10.703,
+  "samples_while_runtime_busy": 100,
+  "p95_state_ms": 25.051,
+  "worst_state_ms": 28.078,
+  "maximum_decoded_state_bytes": 19495,
+  "page_error_count": 0,
+  "genesis_ready_on_original_process": true
+}
