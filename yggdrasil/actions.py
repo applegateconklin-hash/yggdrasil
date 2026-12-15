@@ -3,7 +3,7 @@
 import math
 from dataclasses import dataclass
 
-from . import mail, making
+from . import companion, mail, making
 from .knowledge import CATALOG_PAGE, pages
 from .memory import known_evidence
 from .perception import visible_habitat, visible_visitor
@@ -101,6 +101,13 @@ def offer(state, db, store, archive, habitat=None, presence=None):
                 choices[f"finish_draft:{work['id']}"] = f"Finish {work['title']} (genre and optional shared setting)."
     actor = state["identity"]["id"]
     materials = making.supplies(db, actor)
+    animal = companion.read(db, actor)
+    if companion.opportunity(state, animal):
+        choices["adopt"] = "Optionally adopt the garden cat. You may choose a title for its name or leave it unnamed."
+    if companion.nearby(state, animal):
+        choices["name_companion"] = "Name or rename your cat (title)."
+        for behavior in companion.BEHAVIORS:
+            choices[f"meet_companion:{behavior}"] = f"Spend time with your cat or invite it to {behavior}."
     if place == "workshop":
         for kind, required in making.RECIPES.items():
             if all(materials.get(resource, 0) >= units for resource, units in required.items()):
@@ -151,7 +158,7 @@ FIELDS = {
     "building": {"enum": list(making.BUILDING_KINDS)}, "x": {"type": "number"}, "y": {"type": "number"},
 }
 REQUIRED = {
-    "draft": {"title", "body"}, "revise": {"title", "body"}, "finish_draft": {"genre"},
+    "name_companion": {"title"}, "draft": {"title", "body"}, "revise": {"title", "body"}, "finish_draft": {"genre"},
     "reading_note": {"title", "body"}, "plant": {"x", "y"}, "place_piece": {"x", "y"},
     "proposal": {"title", "body", "building"},
     "mail_send": {"body", "mail_kind"}, "mail_reply": {"body", "mail_kind"},
@@ -159,7 +166,7 @@ REQUIRED = {
     "craft": {"title", "body"}, "reflect": {"title", "body"}, "remember": {"body", "evidence"},
     "profile": {"title", "body", "category", "evidence"}, "speak": {"body"}, "reply": {"body"}, "farewell": {"body"},
 }
-OPTIONAL = {"write": {"folder", "shared", "genre"}, "draft": {"folder"}, "finish_draft": {"shared"}, "craft": {"folder", "shared"}, "organize": {"folder", "shared"},
+OPTIONAL = {"adopt": {"title"}, "write": {"folder", "shared", "genre"}, "draft": {"folder"}, "finish_draft": {"shared"}, "craft": {"folder", "shared"}, "organize": {"folder", "shared"},
             "speak": {"await_reply"}, "reply": {"await_reply"},
             "mail_send": {"attachment"}, "mail_reply": {"attachment"}}
 
@@ -215,7 +222,7 @@ class Actions:
             raise Rejected("Unknown document category.")
         if "await_reply" in data and type(data["await_reply"]) is not bool:
             raise Rejected("await_reply must be a boolean.")
-        name = text(data, "title", 48 if kind == "awaken" else 100, "title" in required)
+        name = text(data, "title", 48 if kind in {"awaken", "adopt", "name_companion"} else 100, "title" in required)
         body = text(data, "body", 600 if kind in {"awaken", "profile", "remember", "speak", "reply", "farewell"} else 2400,
                     "body" in required)
         folder = text(data, "folder", 50, "folder" in data)
@@ -223,7 +230,7 @@ class Actions:
         if "evidence" in required:
             if type(evidence) is not int or not 0 < evidence < 2**63:
                 raise Rejected("Evidence must identify an observed event.")
-            if not known_evidence(db, evidence):
+            if not known_evidence(db, evidence, actor=self.store.resident_id):
                 raise Rejected("Evidence must identify an observed event.")
         event_details = {"choice": choice, "decision": decision, "model": state["config"]["model"],
                          "metrics": metrics}
@@ -248,6 +255,11 @@ class Actions:
                     raise Rejected("This letter was already sent.")
                 finish(state, "writing", "Writing correspondence", 3)
                 result = "Sent correspondence from the terminal.", ("conversation", f"I sent a letter: {body}")
+        elif kind in {"adopt", "name_companion", "meet_companion"}:
+            finish(state, "exploring", "Spending time with the cat", 3)
+            summary = {"adopt": "Adopted the garden cat.", "name_companion": "Chose a name for the cat.",
+                       "meet_companion": "Spent time with the cat."}[kind]
+            result = summary, ("experience", summary)
         elif kind in {"collect", "make", "plant", "place_piece", "tend", "proposal", "gift_piece", "accept_gift"}:
             result = self.creative_activity(state, kind, target, title=name)
         else:
@@ -302,6 +314,29 @@ class Actions:
                        "ON CONFLICT(actor,resource) DO UPDATE SET page=excluded.page,"
                        "bookmark=COALESCE(excluded.bookmark,reading_progress.bookmark),updated_event=excluded.updated_event",
                        (self.store.resident_id, target, selected_page, selected_page if kind == "bookmark" else None, event))
+        elif kind in {"adopt", "name_companion", "meet_companion"}:
+            actor = self.store.resident_id
+            if kind == "adopt":
+                companion.adopt(db, actor, event, state["tick"], name)
+            else:
+                record = companion.read(db, actor)
+                if record is None:
+                    raise Rejected("There is no companion to interact with.")
+                if kind == "name_companion":
+                    record["name"] = name
+                elif target == "follow":
+                    record["following"] = True
+                    record["next_at"] = state["tick"]
+                elif target == "rest":
+                    record["following"] = False
+                    record.pop("path", None)
+                    record["state"] = "rest"
+                    record["next_at"] = state["tick"] + 18
+                else:
+                    record["next_at"] = state["tick"] + 6
+                    record["familiarity"] = min(100, record["familiarity"] + (2 if target == "play" else 1))
+                companion.interaction(db, record, actor, event, target or kind)
+                companion.save(db, record)
         elif kind in {"collect", "make", "plant", "place_piece", "tend", "proposal", "gift_piece", "accept_gift"}:
             try:
                 self.finish_creative_action(db, state, kind, target, event, name, body, data)

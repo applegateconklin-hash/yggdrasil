@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timezone
 
 
-CURRENT_VERSION = 8
+CURRENT_VERSION = 9
 LEGACY_TABLES = ("world", "events", "memories", "artifacts", "messages", "decisions")
 LEGACY_FIELDS = {"tick", "config", "identity", "place", "activity", "visitor", "relationship", "recent_readings"}
 
@@ -72,6 +72,8 @@ def verify(db, *, expected=CURRENT_VERSION, full=False):
         "offerings", "proposals", "artifact_versions",
     } <= tables:
         raise RuntimeError("World snapshot is missing its library or stewardship data.")
+    if actual >= 9 and not {"actors", "companion", "companion_interactions", "memory_owners", "event_witnesses"} <= tables:
+        raise RuntimeError("World snapshot is missing actor or companion records.")
     require_integrity(db, full=full)
     return state
 
@@ -86,7 +88,7 @@ def initialize_lineage(db):
     db.execute("CREATE TABLE world_metadata (id INTEGER PRIMARY KEY CHECK(id=1), "
                "world_id TEXT NOT NULL UNIQUE, resident_id TEXT NOT NULL)")
     db.execute("INSERT INTO world_metadata VALUES (1, ?, ?)",
-               (uuid.uuid4().hex, resident["id"] if resident else "inhabitant-1"))
+               (uuid.uuid4().hex, resident["id"] if resident else "resident-" + uuid.uuid4().hex))
     db.execute("CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_utc TEXT NOT NULL)")
 
 
@@ -181,6 +183,7 @@ from .conversation import initialize as initialize_conversation
 from .mail import initialize as initialize_mail
 from .knowledge import initialize as initialize_library
 from .making import initialize as initialize_making
+from .companion import initialize as initialize_companion
 
 
 def initialize_creation(db):
@@ -189,7 +192,7 @@ def initialize_creation(db):
 
 
 STEPS = {2: initialize_lineage, 3: initialize_region, 4: initialize_ecology, 5: initialize_memory,
-         6: initialize_conversation, 7: initialize_mail, 8: initialize_creation}
+         6: initialize_conversation, 7: initialize_mail, 8: initialize_creation, 9: initialize_companion}
 
 
 def upgrade(db):

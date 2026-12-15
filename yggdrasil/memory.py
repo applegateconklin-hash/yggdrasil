@@ -39,17 +39,17 @@ def memory_basis(kind, origin):
     return "experienced"
 
 
-def recall(db, topic, cue=""):
+def recall(db, topic, cue="", *, actor):
     primary = set(terms(cue, 16))
     secondary = set(terms(topic, 18)) - primary
     select = ("SELECT m.id, m.event_id, m.kind, m.content, e.origin, e.utc, e.details "
-              "FROM memories m JOIN events e ON e.id=m.event_id")
-    visible = "(e.origin != 'visitor' OR m.kind = 'conversation')"
-    recent = list(db.execute(select + " WHERE " + visible + " ORDER BY m.id DESC LIMIT 128"))
+              "FROM memories m JOIN events e ON e.id=m.event_id JOIN memory_owners o ON o.memory_id=m.id")
+    visible = "(e.origin != 'visitor' OR m.kind = 'conversation') AND o.actor=?"
+    recent = list(db.execute(select + " WHERE " + visible + " ORDER BY m.id DESC LIMIT 128", (actor,)))
     cache = {row["id"]: row for row in recent}
     for term in sorted(primary | secondary):
         for row in db.execute(select + " JOIN memory_terms t ON t.memory_id=m.id "
-                              "WHERE t.term=? AND " + visible + " ORDER BY t.memory_id DESC LIMIT 40", (term,)):
+                              "WHERE t.term=? AND " + visible + " ORDER BY t.memory_id DESC LIMIT 40", (term, actor)):
             cache.setdefault(row["id"], row)
     pinned = recent[:4]
     pinned_ids = {row["id"] for row in pinned}
@@ -70,10 +70,11 @@ def recall(db, topic, cue=""):
              "supports": json.loads(row["details"]).get("evidence")} for row in ordered]
 
 
-def known_evidence(db, event_id):
+def known_evidence(db, event_id, *, actor):
     return db.execute(
-        "SELECT 1 FROM events WHERE id=? AND (origin='inhabitant' OR EXISTS "
-        "(SELECT 1 FROM memories WHERE memories.event_id=events.id AND "
-        "(events.origin!='visitor' OR memories.kind='conversation')))",
-        (event_id,)
+        "SELECT 1 FROM events e WHERE e.id=? AND ("
+        "EXISTS (SELECT 1 FROM event_witnesses w WHERE w.event_id=e.id AND w.actor=?) OR EXISTS "
+        "(SELECT 1 FROM memories m JOIN memory_owners o ON o.memory_id=m.id WHERE m.event_id=e.id "
+        "AND o.actor=? AND (e.origin!='visitor' OR m.kind='conversation')))",
+        (event_id, actor, actor)
     ).fetchone() is not None

@@ -136,23 +136,27 @@ class Store:
         db.execute("INSERT INTO world VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET state=excluded.state",
                    (json.dumps(state, ensure_ascii=False),))
 
-    def event(self, db, state, origin, kind, summary, **details):
-        return db.execute("INSERT INTO events(tick, utc, origin, kind, summary, details) VALUES(?,?,?,?,?,?)",
-                          (state["tick"], utc(), origin, kind, summary, json.dumps(details, ensure_ascii=False))).lastrowid
+    def event(self, db, state, origin, kind, summary, *, witness=None, **details):
+        event = db.execute("INSERT INTO events(tick, utc, origin, kind, summary, details) VALUES(?,?,?,?,?,?)",
+                           (state["tick"], utc(), origin, kind, summary, json.dumps(details, ensure_ascii=False))).lastrowid
+        viewer = witness or (self.resident_id if origin == "inhabitant" else None)
+        if viewer:
+            db.execute("INSERT INTO event_witnesses VALUES (?,?)", (event, viewer))
+        return event
 
     def events(self, db, limit=50, before=None):
         rows = db.execute("SELECT * FROM events WHERE (? IS NULL OR id < ?) ORDER BY id DESC LIMIT ?",
                           (before, before, limit))
         return [dict(row) | {"details": json.loads(row["details"])} for row in rows]
 
-    def remember(self, db, event, kind, content):
+    def remember(self, db, event, kind, content, *, actor=None):
         memory_id = db.execute("INSERT INTO memories(event_id, kind, content) VALUES(?,?,?)",
                                (event, kind, content)).lastrowid
         index_memory(db, memory_id, content)
+        db.execute("INSERT INTO memory_owners VALUES (?,?)", (memory_id, actor or self.resident_id))
 
-    @staticmethod
-    def recall(db, topic, cue=""):
-        return recall(db, topic, cue)
+    def recall(self, db, topic, cue="", *, actor=None):
+        return recall(db, topic, cue, actor=actor or self.resident_id)
 
     def artifacts(self, db, shared_only=False, limit=48, before=None, kind=None):
         return [dict(row) for row in db.execute(

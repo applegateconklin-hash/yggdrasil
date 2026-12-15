@@ -487,6 +487,12 @@ export function worldRenderer(canvas, world, select, unfollow, fetchChunk) {
         piece.kind === "flower" ? .85 + piece.growth / 10 : 1);
     }
     if (state?.wildlife) wildlife(ctx, state.wildlife, tick, status.paused, bounds);
+    if (state?.companion) {
+      const animal = state.companion;
+      drawAsset(ctx, "cat", animal.x, animal.y, {state: animal.state, facing: animal.facing, time: tick, scale: .94});
+    } else if (state?.garden_cat) {
+      drawAsset(ctx, "cat", state.garden_cat[0], state.garden_cat[1], {state: "rest", scale: .94});
+    }
     for (const [key, item] of Object.entries(world.objects)) {
       const [x, y] = item.xy, chosen = selected === key;
       ellipse(ctx, x, y, 11, 11, chosen ? "#615133" : "#25362bdc",

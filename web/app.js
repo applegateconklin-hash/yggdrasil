@@ -272,7 +272,7 @@ function paintPanel() {
   if (!simulation || !world) return;
   const {identity, creations, messages, events, config, status, backups, visitor, can_talk: close} = simulation;
   const relevant = {
-    resident: () => [identity, simulation.relationship, events.filter(e => e.origin === "inhabitant").slice(0, 3)],
+    resident: () => [identity, simulation.relationship, simulation.companion?.name, simulation.companion?.familiarity, simulation.companion?.state, events.filter(e => e.origin === "inhabitant").slice(0, 3)],
     events: () => [events, archivedEvents],
     sky: () => [simulation.sky?.status, simulation.sky?.label, simulation.sky?.conditions, simulation.sky?.forecast],
     archive: () => [archiveResults, archiveOptions],
@@ -317,6 +317,10 @@ function showResident() {
         append(node("li", undefined, "item"), node("p", item.title + " · " + item.body),
           node("small", "Evidence · event " + item.evidence)), ""));
     }
+  }
+  if (simulation.companion) {
+    const pet = simulation.companion;
+    parts.push(title("Companion"), muted((pet.name || "Unnamed cat") + " · " + pet.state));
   }
   if (relationship?.encounters) parts.push(muted(
     relationship.encounters + " visits from Rigr · " + relationship.exchanges + " inhabitant messages"));

@@ -6,7 +6,7 @@ import threading
 import time
 import uuid
 
-from . import mail, making
+from . import companion, mail, making
 from .knowledge import pages
 from .actions import Actions, Rejected, close_to_resident, finish, offer, schema, text
 from .conversation import KEY, Presence, page as conversation_page, pending_turn
@@ -96,11 +96,13 @@ class Simulation:
         self.ecology = Ecology(self.habitat, data["animals"])
         self.ecology.transitions = data["transitions"]
         self.populations = data["populations"]
+        self.pet = companion.read(db, self.store.resident_id)
 
     def save_ecology(self, db):
         data = {"populations": self.populations, "animals": self.ecology.animals,
                 "transitions": self.ecology.transitions}
         db.execute("UPDATE ecology SET state=? WHERE id=1", (json.dumps(data, separators=(",", ":")),))
+        companion.save(db, self.pet)
 
     def environment_loop(self):
         while True:
@@ -116,7 +118,14 @@ class Simulation:
                     visitor = state["visitor"]
                     if visitor["active"]:
                         actors.append((visitor["x"], visitor["y"]))
-                    self.ecology.tick(state["tick"], actors, sky=self.sky.view(state))
+                    sky = self.sky.view(state)
+                    self.ecology.tick(state["tick"], actors, sky=sky)
+                    if self.pet and state["identity"]:
+                        with self.store.lock:
+                            db = self.store.db
+                            def pet_clear(a, b):
+                                return self.habitat.clear(a, b) and not making.blocked(db, a, b)
+                            companion.tick(self.pet, state["tick"], resident_position(state), pet_clear, sky)
                     self.ecology_update = now + (2 if state["config"].get("quiet") else .5)
                     if now - self.ecology_checkpoint >= 5:
                         with self.store.transaction() as db:
@@ -200,8 +209,12 @@ class Simulation:
             for key in ("interest", "preference", "goal", "project", "relationship"):
                 profile[key] = [{**item, "body": item["body"][:140]} for item in identity[key][:2]]
         events = [dict(row) for row in db.execute(
-            "SELECT id AS event_id, summary FROM events WHERE origin='inhabitant' OR "
-            "kind='resident_arrived' OR (origin='visitor' AND kind='say') ORDER BY id DESC LIMIT 5")]
+            "SELECT e.id AS event_id,e.summary FROM events e WHERE "
+            "EXISTS (SELECT 1 FROM event_witnesses w WHERE w.event_id=e.id AND w.actor=?) OR ("
+            "(e.kind='resident_arrived' OR (e.origin='visitor' AND e.kind='say')) AND "
+            "EXISTS (SELECT 1 FROM memories m JOIN memory_owners o ON o.memory_id=m.id "
+            "WHERE m.event_id=e.id AND o.actor=?)) ORDER BY e.id DESC LIMIT 5",
+            (self.store.resident_id, self.store.resident_id))]
         scene = describe(state, self.habitat, self.ecology.animals)
         sky = self.sky.view(state)
         sky_observed = {key: sky[key] for key in ("civil", "daylight", "season", "label", "conditions", "status", "source")}
@@ -211,6 +224,8 @@ class Simulation:
                        "conditions": report["conditions"], "forecast": report["forecast"][:3]}
         observation = {
             "identity": profile, **scene, "visitor_nearby": close_to_resident(state), "sky_outside": sky_observed,
+            "companion": companion.public(self.pet) if companion.nearby(state, self.pet) else None,
+            "cat_nearby_for_adoption": companion.opportunity(state, self.pet),
             "inventory": making.supplies(db, self.store.resident_id),
             "working_parcel_spots": making.suggested_spots(db, self.habitat, state),
             "nearby_made_objects": [dict(row) for row in making.nearby_items(db, state)],
@@ -267,6 +282,8 @@ class Simulation:
                         self.step_pending = False
                         if self.presence.alive() and close_to_resident(state):
                             self.presence.seen = True
+                        if self.pet:
+                            companion.save(db, self.pet)
                         choices = offer(state, db, self.store, self.archive, self.habitat, self.presence)
                         observation = self.observation(db, state, choices)
                         config = state["config"]
@@ -327,7 +344,11 @@ class Simulation:
                                 self.phase = "ready"
                                 self.next_due = self.clock() + 1
                                 return
+                            if self.pet:
+                                companion.save(db, self.pet)
                             self.actions.execute(db, state, proposal, decision, metrics)
+                            updated_pet = companion.read(db, self.store.resident_id)
+                        self.pet = updated_pet
                     except Rejected as exc:
                         failure = ("rejected", str(exc))
                 if failure is None:
@@ -405,6 +426,8 @@ class Simulation:
                 state["sky_reference_configured"] = self.sky.settings is not None
                 state["sky_manual"] = state["config"].get("sky_manual", {})
             state["world_items"] = making.items(db)
+            state["companion"] = companion.public(self.pet)
+            state["garden_cat"] = list(companion.OPPORTUNITY) if self.pet is None else None
             state["wildlife"] = json.loads(json.dumps(self.ecology.animals))
             state["ecology"] = {"populations": self.populations.copy(), "transitions": self.ecology.transitions,
                                 "worker_alive": self.environment.is_alive(),
