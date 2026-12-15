@@ -1,7 +1,7 @@
 """Disposable WATCHTOWER browser fault and HTTPS device qualification."""
 
 from argparse import ArgumentParser
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 import json
 import os
 from pathlib import Path
@@ -23,6 +23,7 @@ from yggdrasil.server import LocalServer, WatchtowerServer
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
 from yggdrasil.watchtower import DeviceAccess
+from yggdrasil.world_manager import WorldManager
 
 
 def tls_context(directory):
@@ -103,10 +104,16 @@ def verify(browser, local, remote, sim, output):
     phone.get_by_role("button", name="Expand conversation").tap()
     composer = phone.get_by_role("textbox", name="Message")
     expect(composer).to_be_enabled()
-    composer.fill("Hello from the phone layout.\nA second line.")
+    message = "Hello from the phone layout.\nA second line."
+    composer.fill(message)
+    phone.set_viewport_size({"width": 844, "height": 390})
+    expect(composer).to_have_value(message)
+    assert phone.evaluate("document.documentElement.scrollWidth === window.innerWidth")
     phone.get_by_role("button", name="Send", exact=True).tap()
     expect(phone.get_by_text("Delivered", exact=True)).to_be_visible()
-    assert sim.conversation()["items"][-1]["body"] == "Hello from the phone layout.\nA second line."
+    assert sim.conversation()["items"][-1]["body"] == message
+    phone.screenshot(path=output / "mobile-conversation-landscape.png")
+    phone.set_viewport_size({"width": 390, "height": 844})
     expect(phone.get_by_role("button", name="I have to go")).to_be_visible()
     phone.screenshot(path=output / "mobile-conversation.png")
     phone.get_by_role("button", name="Add farewell note").tap()
@@ -146,6 +153,27 @@ def verify(browser, local, remote, sim, output):
     expect(host_page.get_by_role("list", name="Available stock").get_by_role("listitem").filter(has_text="Copper")).to_contain_text("30 pieces")
     phone.screenshot(path=output / "mobile-foundry.png", full_page=True)
     host_page.screenshot(path=output / "desktop-foundry.png", full_page=True)
+    before = local_request(local.origin, "/api/foundry", mode="admin")
+    runtime = sim.runtime_id
+    host_page.get_by_role("button", name="World Manager", exact=True).click()
+    with host_page.expect_navigation(wait_until="domcontentloaded"):
+        host_page.get_by_role("button", name="Restart simulation", exact=True).click()
+    expect(host_page.get_by_role("heading", name="World Manager", exact=True)).to_be_visible()
+    assert local.sim is remote.sim and local.sim.runtime_id != runtime
+    assert not sim.worker.is_alive()
+
+    with phone.expect_response(lambda reply: reply.url.endswith("/api/foundry") and reply.ok) as paired_stock:
+        phone.reload()
+    expect(phone.locator("#connection")).to_have_text("Private connection online")
+    expect(phone.get_by_role("button", name="Foundry", exact=True)).to_have_attribute("aria-current", "page")
+    host_page.get_by_role("button", name="Foundry", exact=True).click()
+    expect(host_page.get_by_role("list", name="Available stock").get_by_role("listitem").filter(has_text="Copper")).to_contain_text("30 pieces")
+    expect(stock.get_by_role("listitem").filter(has_text="Lumber")).to_contain_text("100 pieces")
+    after = local_request(local.origin, "/api/foundry", mode="admin")
+    assert after == before == paired_stock.value.json()
+    assert phone.evaluate("fetch('/api/world-manager').then(r=>r.status)") == 403
+    phone.screenshot(path=output / "mobile-foundry-after-restart.png", full_page=True)
+
     host_page.get_by_role("button", name="Controls", exact=True).click()
     host_page.get_by_role("button", name="Refresh device requests").click()
     host_page.get_by_role("button", name="Revoke device").click()
@@ -153,7 +181,9 @@ def verify(browser, local, remote, sim, output):
     assert phone.evaluate("fetch('/api/state').then(r=>r.status)") == 401
     assert not errors, errors
     return {"isolated_https": True, "approval_required": True, "private_cookie_session": True, "remote_admin_denied": True,
-            "touch_movement": True, "mobile_multiline_send": True, "noted_farewell": True, "mailbox": True, "desktop_and_mobile_foundry_delivery": True, "shared_stock": True,
+            "touch_movement": True, "mobile_multiline_send": True, "landscape_draft_preserved_and_sent": True,
+            "noted_farewell": True, "mailbox": True, "desktop_and_mobile_foundry_delivery": True, "shared_stock": True,
+            "world_manager_restart_reopened_same_foundry_and_grant": True,
             "revocation": True, "manifest_and_service_worker": True, "actual_android_device": False,
             "private_network_deployed": False, "page_errors": errors}
 
@@ -167,24 +197,37 @@ def main():
     revision = command(["git", "rev-parse", "HEAD"])
     dirty = bool(command(["git", "status", "--porcelain"]))
     context = tls_context(args.output)
-    store = Store(args.output / "fixture.sqlite3")
-    with store.transaction() as db:
+    world_path = args.output / "fixture.sqlite3"
+    with closing(Store(world_path)) as store, store.transaction() as db:
         state = store.state(db)
         state["config"]["paused"] = True
         store.save(db, state)
-    provider = MockProvider([{"choice": "awaken", "title": "Juniper", "body": "A disposable resident for UI checks."}])
+    def make_world(store):
+        provider = MockProvider([{"choice": "awaken", "title": "Juniper", "body": "A disposable resident for UI checks."}])
+        return Simulation(store, provider, LocalArchive(), held=True)
+
     with ExitStack() as scope:
-        sim = Simulation(store, provider, LocalArchive())
-        scope.callback(sim.stop)
+        manager = scope.enter_context(closing(WorldManager(world_path)))
+        sim = manager.start(make_world)
+        sim.release_hold()
         local = scope.enter_context(LocalServer(0, sim))
         with socket.socket() as reservation:
             reservation.bind(("127.0.0.1", 0))
             port = reservation.getsockname()[1]
         origin = f"https://localhost:{port}"
-        access = DeviceAccess(args.output / "devices.sqlite3", store.world_id, origin)
-        remote = scope.enter_context(WatchtowerServer(port, sim, access))
+        access = DeviceAccess(args.output / "devices.sqlite3", sim.store.world_id, origin)
+        remote = scope.enter_context(WatchtowerServer(port, sim, access, flow=local.flow))
         remote.socket = context.wrap_socket(remote.socket, server_side=True)
         local.watchtower = access
+        local.manager = manager
+        local.make_world = make_world
+        local.prepare_world = lambda world: access
+
+        def attach_world(simulation, device_access):
+            local.sim = remote.sim = simulation
+            local.watchtower = remote.watchtower = device_access
+
+        local.attach_world = attach_world
         listen(scope, local)
         listen(scope, remote)
         with sync_playwright() as playwright:

@@ -87,6 +87,27 @@ def draft_retry_checks(page, origin, output):
     return True
 
 
+def commit_ime_text(page, composer, origin, history_count):
+    composer.evaluate("""input => {
+        input.addEventListener("keydown", event => {
+            if (event.key === "Enter" && event.isTrusted && event.isComposing) {
+                input.dataset.imeEnter = "trusted";
+            }
+        });
+    }""")
+    protocol = page.context.new_cdp_session(page)
+    try:
+        protocol.send("Input.imeSetComposition", {"text": " \u6728", "selectionStart": 2, "selectionEnd": 2})
+        for key_type in ("rawKeyDown", "keyUp"):
+            protocol.send("Input.dispatchKeyEvent", {"type": key_type, "key": "Enter", "code": "Enter",
+                                                     "windowsVirtualKeyCode": 13})
+        expect(composer).to_have_attribute("data-ime-enter", "trusted")
+        assert len(local_json(origin, "/api/state")["messages"]) == history_count
+        protocol.send("Input.insertText", {"text": " \u68ee"})
+    finally:
+        protocol.detach()
+
+
 def browser_checks(origin, output, headed):
     checks = {}
     with sync_playwright() as playwright:
@@ -189,16 +210,14 @@ def browser_checks(origin, output, headed):
         composer.press("Shift+Enter")
         composer.press_sequentially("From the garden.", delay=5)
         expect(composer).to_have_value("Do you remember the cedar leaf?\nFrom the garden.")
-        composer.evaluate("""input => {
-            input.dispatchEvent(new CompositionEvent('compositionstart', {bubbles: true}));
-            input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, isComposing: true}));
-            input.dispatchEvent(new CompositionEvent('compositionend', {bubbles: true}));
-        }""")
+        commit_ime_text(page, composer, origin, history_count)
+        composed_message = "Do you remember the cedar leaf?\nFrom the garden. \u68ee"
+        expect(composer).to_have_value(composed_message)
         assert len(local_json(origin, "/api/state")["messages"]) == history_count
         composer.press("Enter")
         expect(page.get_by_text("Delivered", exact=True)).to_be_visible()
         messages = local_json(origin, "/api/state")["messages"]
-        assert [row["body"] for row in messages if row["visit"]] == ["Do you remember the cedar leaf?\nFrom the garden."]
+        assert [row["body"] for row in messages if row["visit"]] == [composed_message]
         indicator = page.get_by_role("button", name="New messages", exact=False)
         expect(indicator).to_be_visible()
         assert transcript.evaluate("(element) => element.scrollTop") < 100
@@ -208,6 +227,7 @@ def browser_checks(origin, output, headed):
         page.screenshot(path=output / "conversation-expanded.png", full_page=True)
         page.get_by_role("button", name="Collapse conversation").click()
         checks["multiline_enter_once_ime_safe"] = True
+        checks["trusted_chromium_composition_and_single_durable_send"] = True
         page.get_by_role("button", name="Administrator").click()
         finish_step(page, origin, "reply")
         page.get_by_role("button", name="Visitor", exact=True).click()
