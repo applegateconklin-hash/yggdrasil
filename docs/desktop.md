@@ -30,3 +30,14 @@ Accepted keys are `port`, `ollama_port`, `world` and `start_ollama`. Standard-po
 | Existing simulation | The app window reopens on the verified backend. The launcher log records the reused process ID. |
 
 The default logs are `data\desktop\launcher.log`, `data\desktop\backend.log`, `data\desktop\ollama.log` if the launcher started Ollama, and `data\desktop\chrome.log`. Administrator events continue to be stored in the world database. Stopping the simulation leaves Ollama available for the next launch. An open Chrome window shows the stopped state until it closes or reloads.
+
+
+## V1 development branch
+
+V1 requires an existing schema-compatible database for the shortcut. If setting up a clean, deliberately new world, run the following once from the installation directory. A valid existing world is never replaced by initialization.
+
+```powershell
+python -m yggdrasil --initialize-world
+```
+
+On an existing Genesis world, follow the [preservation procedure](program/V1-FOUNDATIONS/PRESERVATION.md). The V1 backend refuses an unconverted schema. Set optional `world_id` alongside the staged database path to pin the verified world. The value is found in the private migration manifest. Keep both items in the local desktop configuration.

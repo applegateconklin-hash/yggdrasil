@@ -1,6 +1,6 @@
 # V1 progress register
 
-**Current phase — planning complete, awaiting Rigr’s plan approval and Goal activation.** No execution goal was active at inspection. No runtime or owner-world change. No V1 release verdict.
+**Current phase — implementation active on v1/foundations.** Rigr approved execution. Foreground desktop control is limited to 10 p.m.–3:50 a.m. Pacific time. The installed world remains on Genesis.
 
 ## Inspection record · 14 December 2026
 
@@ -15,9 +15,9 @@
 
 | Step | State | Next proof or dependency |
 | --- | --- | --- |
-| Planning | Ready for review | [Plan](PLAN.md), [scope](REQUIREMENTS.md), [authority](DECISIONS.md) |
-| M00 | Awaiting authorization | Private baseline, rehearsal, rollback and regression |
-| M01 | Pending M00 | W1 geometry and reachable destinations |
+| Planning | Approved | [Plan](PLAN.md), [scope](REQUIREMENTS.md), [authority](DECISIONS.md) |
+| M00 | Development rehearsal passed | [Evidence](../../../evidence/v1/M00/README.md). Repeat at final schema and rehearse production activation before release. |
+| M01 | Next in development | W1 geometry and reachable destinations |
 | M02 | Pending M01 | W2 original asset inventory and contact sheet |
 | M03 | Pending M02 | W2 population, recovery and activity during generation |
 | M04 | Pending M03 | C1 local perception, old memory and identity |

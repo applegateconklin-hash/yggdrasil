@@ -16,6 +16,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from uuid import UUID
 
+from .migrations import CURRENT_VERSION, valid_world_id
 from .inference import InferenceError, Ollama, has_local_weights
 from .server import DEFAULT_OLLAMA_PORT, DEFAULT_PORT, DEFAULT_WORLD, DESKTOP_PROTOCOL, PROJECT, world_key
 from .store import FileLease
@@ -40,6 +41,7 @@ class Settings:
     ollama_port: int = DEFAULT_OLLAMA_PORT
     world: Path = DEFAULT_WORLD
     start_ollama: bool = True
+    world_id: str | None = None
 
     @property
     def runtime(self):
@@ -61,8 +63,8 @@ def load_settings(path, *, optional=False):
             values = json.load(handle)
     except (OSError, ValueError) as exc:
         raise StartupError(f"Could not read the desktop configuration at {path}.\n{exc}") from exc
-    if not isinstance(values, dict) or values.keys() - {"port", "ollama_port", "world", "start_ollama"}:
-        raise StartupError("Desktop configuration accepts only port, ollama_port, world and start_ollama.")
+    if not isinstance(values, dict) or values.keys() - {"port", "ollama_port", "world", "start_ollama", "world_id"}:
+        raise StartupError("Desktop configuration accepts only port, ollama_port, world, world_id and start_ollama.")
     port = values.get("port", DEFAULT_PORT)
     ollama_port = values.get("ollama_port", DEFAULT_OLLAMA_PORT)
     if any(type(value) is not int or not 1 <= value <= 65535 for value in (port, ollama_port)):
@@ -73,7 +75,10 @@ def load_settings(path, *, optional=False):
     start = values.get("start_ollama", ollama_port == DEFAULT_OLLAMA_PORT)
     if not isinstance(world, str) or not world.strip() or "\0" in world or type(start) is not bool:
         raise StartupError("Desktop world must be a database path and start_ollama must be true or false.")
-    return Settings(port, ollama_port, (PROJECT / world).resolve(), start)
+    world_id = values.get("world_id")
+    if world_id is not None and not valid_world_id(world_id):
+        raise StartupError("world_id must contain 32 lowercase hexadecimal characters.")
+    return Settings(port, ollama_port, (PROJECT / world).resolve(), start, world_id)
 
 
 def executable(candidates):
@@ -236,6 +241,9 @@ def probe(settings):
         if (result.get("world") != world_key(settings.world) or result.get("ollama_port") != settings.ollama_port):
             raise StartupError(f"Port {settings.port} is serving another YGGDRASIL world or Ollama endpoint. "
                                "Use that world's Administrator → Stop simulation or choose a different desktop port.")
+        if (result.get("schema_version") != CURRENT_VERSION or not valid_world_id(result.get("world_id"))
+                or (settings.world_id is not None and result["world_id"] != settings.world_id)):
+            raise StartupError("The running backend reports an unexpected schema or world identity.")
         if (type(result.get("pid")) is int and result["pid"] > 0 and type(result.get("ready")) is bool
                 and (not result["ready"] or status == 200 and isinstance(result.get("model"), str))):
             return result
@@ -261,7 +269,9 @@ def start_backend(settings):
         raise StartupError("Python could not be found. Repair Python and run Install-Yggdrasil-Shortcut.cmd again.")
     log = settings.runtime / "backend.log"
     args = [python, "-m", "yggdrasil", "--port", settings.port, "--ollama-port",
-            settings.ollama_port, "--data", settings.world]
+            settings.ollama_port, "--data", settings.world, "--require-existing"]
+    if settings.world_id is not None:
+        args.extend(["--world-id", settings.world_id])
     process, offset = background_process(args, log)
     deadline = time.monotonic() + 18
     while time.monotonic() < deadline:
@@ -325,6 +335,9 @@ def launch(settings):
         return
     try:
         backend = existing_backend(settings)
+        if not settings.world.is_file():
+            raise StartupError("The selected world database is missing. Restore its verified deployment or "
+                               "initialize a new world explicitly using the documented setup.")
         provider, ollama_issue = ensure_ollama(settings)
         if backend:
             LOG.info("Reconnecting to the existing simulation (PID %d).", backend["pid"])

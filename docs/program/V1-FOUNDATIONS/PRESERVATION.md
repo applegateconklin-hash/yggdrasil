@@ -38,3 +38,16 @@
 5. On a failed preflight, keep using the intact old pair. After cutover, stop only within authority and take a verified rescue snapshot of the new state. If no new meaningful records exist, select the previous pair and confirm manifest, readiness and restart. If newer life events exist, preserve both worlds and obtain an explicit reconciliation decision before a rollback that would hide them. Never silently discard time or attempt an in-place downgrade.
 
 Before release, prove this whole procedure in two disposable deployments including a forced interruption and a changed post-switch world. Test a restore from backup into an empty staging directory as well as a pointer reversal. Record recovery duration, last durable event, any lost uncommitted work and checks. Keep the owner backup private and available beyond the upgrade.
+
+
+## Available staging commands
+
+Run in the development checkout. Use a new ignored private directory for each result. These operations leave the selected source unchanged.
+
+```powershell
+python -m tools.preserve baseline <validated-source-db> evidence/runs/private/baseline --resident Vesper
+python -m tools.preserve upgrade evidence/runs/private/baseline/world.sqlite3 evidence/runs/private/candidate
+python -m tools.preserve rollback evidence/runs/private/baseline/world.sqlite3 evidence/runs/private/recovered
+```
+
+Treat a directory without a completed manifest as an incomplete operation. Retain failed outputs locally for diagnosis. The commands stage verified databases. Actual release switching and post-switch reconciliation still require the maintenance procedure above.

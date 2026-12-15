@@ -16,6 +16,7 @@ from urllib.parse import parse_qs, urlsplit
 from .actions import Rejected
 from .inference import Ollama
 from .knowledge import LocalArchive
+from .migrations import CURRENT_VERSION, valid_world_id
 from .simulation import Simulation
 from .store import FileLease, Store
 
@@ -23,7 +24,7 @@ PROJECT = Path(__file__).resolve().parent.parent
 DEFAULT_PORT = 8765
 DEFAULT_OLLAMA_PORT = 11434
 DEFAULT_WORLD = PROJECT / "data" / "world.sqlite3"
-DESKTOP_PROTOCOL = 1
+DESKTOP_PROTOCOL = 2
 LOG = logging.getLogger("yggdrasil")
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -39,6 +40,21 @@ CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' 
 def world_key(path):
     canonical = os.path.normcase(str(Path(path).resolve()))
     return hashlib.sha256(os.fsencode(canonical)).hexdigest()
+
+
+
+def endpoint_lease_dir(project):
+    """Linked checkouts share the installation's legacy endpoint lease."""
+    marker = project / ".git"
+    if marker.is_file():
+        prefix, separator, value = marker.read_text(encoding="utf-8").strip().partition(": ")
+        if prefix == "gitdir" and separator:
+            worktree_git = (project / value).resolve()
+            common_path = (worktree_git / "commondir").read_text(encoding="utf-8").strip()
+            common_git = (worktree_git / common_path).resolve()
+            if common_git.name == ".git" and (common_git / "HEAD").is_file():
+                return common_git.parent / "data"
+    return project / "data"
 
 
 class LocalServer(ThreadingHTTPServer):
@@ -68,6 +84,7 @@ class LocalServer(ThreadingHTTPServer):
             "application": "YGGDRASIL", "desktop_protocol": DESKTOP_PROTOCOL, "ready": ready,
             "stopping": self.closing, "pid": os.getpid(), "ollama_port": self.ollama_port,
             "world": world_key(sim.store.path) if sim else None, "model": model,
+            "world_id": sim.store.world_id if sim else None, "schema_version": CURRENT_VERSION,
         }
 
 
@@ -193,25 +210,39 @@ def main():
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--ollama-port", type=int, default=DEFAULT_OLLAMA_PORT)
     parser.add_argument("--data", type=Path, default=DEFAULT_WORLD)
+    initialization = parser.add_mutually_exclusive_group()
+    initialization.add_argument("--require-existing", action="store_true")
+    initialization.add_argument("--initialize-world", action="store_true",
+                                help="Permit an empty default deployment to create a world.")
+    parser.add_argument("--world-id", help="Require an existing world with this stable deployment identity.")
     parser.add_argument("--open", action=argparse.BooleanOptionalAction, default=False,
                         help="Open the world in the default browser.")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     sim = None
-    lease = None
+    leases = []
     try:
         if not all(1 <= port <= 65535 for port in (args.port, args.ollama_port)):
             parser.error("Ports must be between 1 and 65535.")
+        if args.world_id is not None and not valid_world_id(args.world_id):
+            parser.error("World identity must be 32 lowercase hexadecimal characters.")
         if not all((PROJECT / "web" / file).is_file() for file, _ in ASSETS.values()):
             raise RuntimeError("Browser assets are missing. Repair the YGGDRASIL project files.")
         with LocalServer(args.port, None, args.ollama_port) as server:
-            lock_dir = PROJECT / "data"
-            lock_dir.mkdir(exist_ok=True)
+            lock_dir = endpoint_lease_dir(PROJECT)
+            account_dir = Path(os.environ["LOCALAPPDATA"]) / "YGGDRASIL" / "leases" if (
+                os.name == "nt" and os.environ.get("LOCALAPPDATA")
+            ) else Path.home() / ".local" / "state" / "yggdrasil" / "leases"
             try:
-                lease = FileLease(lock_dir / f"ollama-{args.ollama_port}.lock")
+                for directory in (account_dir, lock_dir):
+                    directory.mkdir(parents=True, exist_ok=True)
+                    leases.append(FileLease(directory / f"ollama-{args.ollama_port}.lock"))
             except OSError as exc:
                 raise RuntimeError("Another YGGDRASIL backend is using this Ollama endpoint.") from exc
-            store = Store(args.data)
+            create = not args.require_existing and (
+                args.initialize_world or args.data.resolve() != DEFAULT_WORLD.resolve()
+            )
+            store = Store(args.data, create=create, expected_world=args.world_id)
             try:
                 sim = Simulation(store, Ollama(args.ollama_port), LocalArchive())
             except BaseException:
@@ -233,6 +264,6 @@ def main():
                 sim.stop()
                 LOG.info("World saved. Backend stopped.")
         finally:
-            if lease:
+            for lease in reversed(leases):
                 lease.close()
     return 0

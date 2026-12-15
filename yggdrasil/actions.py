@@ -187,7 +187,7 @@ class Actions:
         return Outcome(event, summary)
 
     def act_awaken(self, db, state, target, title, body, folder, data):
-        state["identity"] = {"id": "inhabitant-1", "name": title, "description": body,
+        state["identity"] = {"id": self.store.resident_id, "name": title, "description": body,
                              **{key: [] for key in ("interest", "preference", "goal", "project", "relationship")}}
         finish(state, "awake", "Awake in The Hearth")
         return f"{title} chose a name and described themself.", ("self-description", body)

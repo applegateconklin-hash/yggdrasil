@@ -12,12 +12,13 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 1
+from .migrations import CURRENT_VERSION, initialize_lineage, record_step, verify
+
+SCHEMA_VERSION = CURRENT_VERSION
 DEFAULTS = {
     "model": "qwen3.8:27b", "interval": 11, "timeout": 120, "retries": 1,
     "context": 4096, "tokens": 640, "paused": False,
 }
-REQUIRED_TABLES = {"world", "events", "memories", "artifacts", "messages", "decisions"}
 COMMON_WORDS = set(("about after again and are before but can could did does from have here how "
                     "into its just may more not now one only out said see she some than that the their "
                     "them then there these they this those through told too use very was were what "
@@ -85,10 +86,11 @@ class FileLease:
 
 
 class Store:
-    def __init__(self, path):
+    def __init__(self, path, *, create=True, expected_world=None):
         self.path = Path(path)
+        if not create and not self.path.is_file():
+            raise RuntimeError("Configured world is missing. Restore its verified deployment or initialize a new world explicitly.")
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.backups = self.path.parent / "backups"
         self.lock = threading.RLock()
         try:
             self.lease = FileLease(self.path.with_suffix(self.path.suffix + ".lock"))
@@ -97,15 +99,24 @@ class Store:
         self.db = None
         try:
             existed = self.path.exists()
-            self.db = sqlite3.connect(self.path, check_same_thread=False)
+            if not existed and (not create or expected_world):
+                raise RuntimeError("Configured world is missing. Check the selected deployment.")
+            target = self.path.resolve().as_uri() + ("?mode=rw" if existed else "?mode=rwc")
+            self.db = sqlite3.connect(target, uri=True, check_same_thread=False)
             self.db.row_factory = sqlite3.Row
             if existed:
                 self.verify(self.db)
             else:
                 self.db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA)
                 self.save(self.db, seed())
-                self.db.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+                initialize_lineage(self.db)
+                record_step(self.db, 2)
                 self.db.commit()
+            self.world_id, self.resident_id = self.db.execute(
+                "SELECT world_id, resident_id FROM world_metadata WHERE id=1").fetchone()
+            if expected_world is not None and self.world_id != expected_world:
+                raise RuntimeError("Configured world identity does not match the database.")
+            self.backups = self.path.parent / "backups" / self.world_id
             self.db.execute("PRAGMA foreign_keys = ON")
             self.db.execute("PRAGMA journal_mode = WAL")
             self.db.execute("PRAGMA synchronous = FULL")
@@ -113,18 +124,7 @@ class Store:
             self.close()
             raise
 
-    @staticmethod
-    def verify(db):
-        version = db.execute("PRAGMA user_version").fetchone()[0]
-        if version != SCHEMA_VERSION:
-            raise RuntimeError(f"Unsupported world schema {version}. Expected {SCHEMA_VERSION}.")
-        tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        world = db.execute("SELECT state FROM world WHERE id=1").fetchone() if "world" in tables else None
-        if (not REQUIRED_TABLES <= tables or not world or not isinstance(json.loads(world[0]), dict)
-                or not seed().keys() <= json.loads(world[0]).keys()
-                or db.execute("PRAGMA quick_check").fetchone()[0] != "ok"
-                or db.execute("PRAGMA foreign_key_check").fetchone()):
-            raise RuntimeError("World snapshot failed integrity checks.")
+    verify = staticmethod(verify)
 
     @contextmanager
     def transaction(self):
@@ -191,7 +191,7 @@ class Store:
     def backup(self):
         identifier = "snapshot-" + datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S") + "-" + uuid.uuid4().hex[:8]
         with self.lock:
-            self.backups.mkdir(exist_ok=True)
+            self.backups.mkdir(parents=True, exist_ok=True)
             pending = self.backups / (identifier + ".pending")
             snapshot = sqlite3.connect(pending)
             try:
@@ -212,6 +212,9 @@ class Store:
             snapshot = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
             try:
                 self.verify(snapshot)
+                lineage = snapshot.execute("SELECT world_id FROM world_metadata WHERE id=1").fetchone()[0]
+                if lineage != self.world_id:
+                    raise ValueError("Snapshot belongs to a different world.")
                 snapshot.backup(self.db)
             finally:
                 snapshot.close()
