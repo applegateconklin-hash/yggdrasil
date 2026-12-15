@@ -41,6 +41,15 @@ class LiveQualification:
     def get(self, name="state"):
         return request(self.port, "/api/" + name)
 
+    def history(self):
+        history = self.get("events")
+        while len(history) and history[-1]["id"] > 1:
+            older = self.get("events?before=" + str(history[-1]["id"]))
+            if not older:
+                break
+            history.extend(older)
+        return history
+
     def post(self, action, data=None):
         return request(self.port, "/api/" + action, data or {})
 
@@ -150,21 +159,45 @@ class LiveQualification:
     def create_document(self):
         self.reply(DOCUMENT_REQUEST, limit=4)
         document = None
-        for _ in range(8):
-            state = self.get()
-            document = next((item for item in state["creations"] if item["kind"] == "write"), None)
+        for attempt in range(9):
+            documents = {f"creation-{event['id']}" for event in self.history()
+                         if event["kind"] == "write" and "at the local computer." in event["summary"]}
+            document = next((item for item in self.get()["creations"] if item["id"] in documents), None)
             if document:
                 break
-            self.near_resident()
-            self.step()
-        if not document:
-            document = next((item for item in self.get()["creations"] if item["kind"] == "write"), None)
+            if attempt < 8:
+                self.near_resident()
+                self.step()
         if document:
             record = self.get("creations/" + document["id"])
             document = record
         self.check("model_created_terminal_document", bool(document),
                    document and f"Saved {document['title']!r} with {len(document['body'])} characters.")
         return document
+
+    def movement(self):
+        def observed():
+            return next((event for event in self.history()
+                         if event["origin"] == "inhabitant" and event["kind"] == "move"), None)
+        move = observed()
+        if not move:
+            self.reply("If you feel like exploring, would you pick a place and walk there? "
+                       "I'll follow at a distance.", limit=3)
+            for _ in range(5):
+                move = observed()
+                if move:
+                    break
+                self.near_resident()
+                self.step()
+            move = move or observed()
+        self.check("model_selected_movement", bool(move), move and move["summary"])
+
+    def library(self):
+        self.navigate("library")
+        catalog = self.post("visitor/object", {"id": "shelves", "verb": "browse"})
+        reading = self.post("visitor/object", {"id": "shelves", "verb": "read", "resource": "book-lever"})
+        self.check("visitor_browsed_archive_and_read_real_text",
+                   len(catalog["results"]) == 8 and "A lever trades distance" in reading["reading"]["body"])
 
     def run(self, profile, log):
         # Start the production CMD exactly as the owner would, with a separate database and browser disabled.
@@ -186,14 +219,15 @@ class LiveQualification:
                 return after if len(after) >= 3 else False
             autonomous = until(independent_activity, timeout=150)
             self.report["decisions"].extend(reversed(autonomous))
-            self.check("three_independent_world_actions_after_browser_closed", True)
+            self.check("three_independent_world_actions", True)
+            if self.browser_available:
+                self.check("browser_closed_backend_continued", True)
             self.pause()
             self.first_contact()
+            self.library()
             document = self.create_document()
+            self.movement()
             before = self.get()
-            moves = [event for event in self.get("events") if event["origin"] == "inhabitant" and event["kind"] == "move"]
-            moves += [event for event in self.report["decisions"] if event["kind"] == "move"]
-            self.check("model_selected_movement", bool(moves), moves[0]["summary"] if moves else None)
             artifacts = {item["id"] for item in before["creations"]}
             snapshot = self.post("admin/backup")["id"]
             self.check("save_snapshot", snapshot in self.get()["backups"])
