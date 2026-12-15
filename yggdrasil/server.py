@@ -520,6 +520,8 @@ class WatchtowerHandler(LocalHandler):
         token = self.cookie(COOKIE)
         info = access.identify(token)
         result = {"transport": "private", "paired": info is not None}
+        if self.server.world_controls:
+            result["world_controls"] = True
         if info:
             result.update(mode=info[0], modes=sorted(set(info[2]) | {"observer"}),
                           archive="observer" in info[2], csrf=access.csrf(token))
@@ -560,10 +562,11 @@ class WatchtowerHandler(LocalHandler):
 
 
 class WatchtowerServer(LocalServer):
-    def __init__(self, port, simulation, access, *, flow=None):
+    def __init__(self, port, simulation, access, *, flow=None, world_controls=False):
         self.sim = simulation
         self.closing = False
         self.watchtower = access
+        self.world_controls = world_controls
         self.flow = flow or threading.RLock()
         self.manager = None
         ThreadingHTTPServer.__init__(self, ("127.0.0.1", port), WatchtowerHandler)
@@ -586,6 +589,7 @@ def main():
     parser.add_argument("--sky-config", type=Path, help="Private optional Shared Sky reference settings.")
     parser.add_argument("--watchtower-origin", help="Enable the restricted listener for this preapproved HTTPS origin.")
     parser.add_argument("--watchtower-port", type=int, default=8777, help="Private proxy target on 127.0.0.1.")
+    parser.add_argument("--watchtower-world-controls", action="store_true", help="Show the separately hosted controls link.")
     parser.add_argument("--open", action=argparse.BooleanOptionalAction, default=False,
                         help="Open the world in the default browser.")
     args = parser.parse_args()
@@ -653,7 +657,8 @@ def main():
             access = prepare_world(manager.selection())
             attach_world(sim, access)
             if access:
-                proxy = runtime.enter_context(WatchtowerServer(args.watchtower_port, sim, access, flow=server.flow))
+                proxy = runtime.enter_context(WatchtowerServer(args.watchtower_port, sim, access, flow=server.flow,
+                                                               world_controls=args.watchtower_world_controls))
                 worker = threading.Thread(target=proxy.serve_forever, name="yggdrasil-watchtower", daemon=True)
                 worker.start()
                 runtime.callback(worker.join, 3)

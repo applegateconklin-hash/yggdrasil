@@ -100,6 +100,7 @@ async function syncClient() {
   const next = await pairing.query();
   const previous = client;
   client = next;
+  $("world-controls").hidden = !next.world_controls || !next.paired;
   document.querySelectorAll("[data-mode]").forEach(control => {
     control.hidden = !next.modes?.includes(control.dataset.mode);
   });

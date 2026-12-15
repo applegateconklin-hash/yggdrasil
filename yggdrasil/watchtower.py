@@ -53,10 +53,14 @@ def digest(value):
 
 
 class DeviceAccess:
-    def __init__(self, path, world, origin, *, clock=time):
+    def __init__(self, path, world, origin, *, clock=time, pairing_modes=REMOTE_MODES,
+                 idle_seconds=IDLE_SECONDS, absolute_seconds=ABSOLUTE_SECONDS):
         self.path = path
         self.origin = safe_origin(origin)
         self.world = world
+        self.pairing_modes = pairing_modes
+        self.idle_seconds = idle_seconds
+        self.absolute_seconds = absolute_seconds
         self.clock = clock
         self.lock = Lock()
         self.csrf_secret = token_bytes(32)
@@ -84,7 +88,7 @@ class DeviceAccess:
 
     def challenge(self, modes):
         if (not isinstance(modes, list) or not modes or
-                any(not isinstance(mode, str) or mode not in REMOTE_MODES for mode in modes)):
+                any(not isinstance(mode, str) or mode not in self.pairing_modes for mode in modes)):
             raise PairingRejected("Select at least one supported device permission.")
         with self.lock:
             now = self.clock()
@@ -185,7 +189,7 @@ class DeviceAccess:
                          (hashed,)).fetchone()
         if row is None:
             return None
-        if now - row["issued"] >= ABSOLUTE_SECONDS or now - row["touched"] >= IDLE_SECONDS:
+        if now - row["issued"] >= self.absolute_seconds or now - row["touched"] >= self.idle_seconds:
             db.execute("DELETE FROM sessions WHERE digest=?", (hashed,))
             return None
         if now - row["touched"] >= 30:

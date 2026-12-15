@@ -48,6 +48,7 @@ class Settings:
     world_id: str | None = None
     watchtower_origin: str | None = None
     watchtower_port: int = 8777
+    watchtower_control_port: int | None = None
 
     @property
     def runtime(self):
@@ -69,7 +70,8 @@ def load_settings(path, *, optional=False):
             values = json.load(handle)
     except (OSError, ValueError) as exc:
         raise StartupError(f"Could not read the desktop configuration at {path}.\n{exc}") from exc
-    if not isinstance(values, dict) or values.keys() - {"port", "ollama_port", "world", "start_ollama", "world_id", "watchtower_origin", "watchtower_port"}:
+    if not isinstance(values, dict) or values.keys() - {"port", "ollama_port", "world", "start_ollama", "world_id",
+                                                       "watchtower_origin", "watchtower_port", "watchtower_control_port"}:
         raise StartupError("Desktop configuration includes an unsupported field. See docs/desktop.md.")
     port = values.get("port", DEFAULT_PORT)
     ollama_port = values.get("ollama_port", DEFAULT_OLLAMA_PORT)
@@ -95,7 +97,11 @@ def load_settings(path, *, optional=False):
             raise StartupError(str(exc)) from exc
         if type(remote_port) is not int or not 1 <= remote_port <= 65535 or remote_port in (port, ollama_port):
             raise StartupError("WATCHTOWER must use a separate loopback proxy port.")
-    return Settings(port, ollama_port, (PROJECT / world).resolve(), start, world_id, watchtower, remote_port)
+    control = values.get("watchtower_control_port")
+    if control is not None and (not watchtower or not world_id or type(control) is not int
+                                or not 1 <= control <= 65535 or control in (port, ollama_port, remote_port)):
+        raise StartupError("Phone world controls need a verified deployment, WATCHTOWER and a separate loopback port.")
+    return Settings(port, ollama_port, (PROJECT / world).resolve(), start, world_id, watchtower, remote_port, control)
 
 
 def executable(candidates):
@@ -302,6 +308,8 @@ def start_backend(settings):
         args.extend(["--world-id", settings.world_id])
     if settings.watchtower_origin is not None:
         args.extend(["--watchtower-origin", settings.watchtower_origin, "--watchtower-port", settings.watchtower_port])
+    if settings.watchtower_control_port is not None:
+        args.append("--watchtower-world-controls")
     process, offset = background_process(args, log)
     deadline = time.monotonic() + 18
     while time.monotonic() < deadline:
@@ -352,7 +360,7 @@ def open_chrome(chrome, settings):
         raise StartupError(f"Chrome could not open the app window (exit {code}). See {settings.runtime / 'chrome.log'}.")
 
 
-def launch(settings):
+def launch(settings, *, config_path=CONFIG_FILE):
     chrome = installed_chrome()
     if not chrome:
         raise StartupError("Google Chrome was not found. Install Chrome or use Launch-Yggdrasil.cmd "
@@ -380,6 +388,12 @@ def launch(settings):
             message(warning[0], warning[1] + "\n\nSelect OK to open the world.")
         else:
             LOG.info("Confirmed installed local model %s.", backend["model"])
+        if settings.watchtower_control_port is not None:
+            from .host_control import ensure_running
+            try:
+                ensure_running(settings, config_path)
+            except StartupError as exc:
+                LOG.warning("Phone world controls are unavailable: %s", exc)
         backend = existing_backend(settings)
         if not backend:
             raise StartupError("The verified simulation stopped before Chrome opened. Reopen the shortcut to start it again.")
@@ -410,7 +424,8 @@ def main(argv=None):
             level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s",
             handlers=[RotatingFileHandler(log_path, maxBytes=512 * 1024, backupCount=2, encoding="utf-8")],
         )
-        launch(load_settings(args.config or CONFIG_FILE, optional=args.config is None))
+        config = args.config or CONFIG_FILE
+        launch(load_settings(config, optional=args.config is None), config_path=config)
     except Exception as exc:
         if isinstance(exc, StartupError):
             LOG.error("%s", exc)

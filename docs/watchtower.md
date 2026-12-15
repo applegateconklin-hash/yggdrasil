@@ -2,6 +2,8 @@
 
 WATCHTOWER lets the owner use the same world from an approved phone. The Windows backend stays authoritative. Local Windows use continues through the existing shortcut. In Visitor mode, physical speech requires the visitor avatar to approach the inhabitant. Mailbox letters are persistent and can be sent without entering.
 
+[Optional phone world controls](watchtower-world-controls.md) use a separate grant and stay reachable when the simulation stops.
+
 ## Live conversation
 
 - Expand the transcript or resize its lower edge on desktop. On a narrow screen, **Expand conversation** opens it at full height. Use the visible **Send** control or Enter. Shift+Enter keeps a newline in the message.
