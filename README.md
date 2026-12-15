@@ -48,6 +48,8 @@ python -m venv .venv
 
 Run the smoke and live qualification sequentially. Both run on isolated SQLite worlds and use the existing Ollama endpoint. The deterministic browser check uses a mock provider. The live check reports which actions the model chose in its bounded scenarios. Output directories must be new. The [M10 integration evidence](evidence/v1/M10/README.md) records the V1 candidate. The native-window test uses the optional Pillow dependency and a disposable endpoint. Run `.venv\Scripts\python.exe -m tools.windows_shortcut_qualify evidence/runs/new-native-window` during an authorized desktop window.
 
+The unattended runner records sampled timings, activity, host and provider diagnostics, SQLite integrity, and an owned-process restart check. Both real-model runners accept `--ollama-port` to select a compatible local endpoint. Use the endpoint only when it is available for exclusive qualification.
+
 ## Release status
 
 The [acceptance register](docs/program/V1-FOUNDATIONS/ACCEPTANCE.md) defines qualification. Real-device tests, exclusive real-inference endurance, and production activation are tracked separately. [Future Foundry and embodiment design](docs/design/FOUNDRY-MOBILE-MATERIALS-AMENDMENT-003.md) remains a backlog.

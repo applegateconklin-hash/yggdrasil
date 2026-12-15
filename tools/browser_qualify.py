@@ -46,8 +46,9 @@ def browser_checks(origin, output, headed):
         page.goto(origin)
         expect(page.get_by_role("heading", name="Birch Crossing", exact=True)).to_be_visible()
         expect(page.locator("#connection")).to_have_text("Local world online")
-        checks["visible_world"] = page.locator("#map").evaluate(
-            "(canvas) => canvas.getContext('2d').getImageData(570,390,22,22).data.some(x => x !== 0)")
+        page.wait_for_function("""() => document.querySelector('#map').getContext('2d')
+            .getImageData(570,390,22,22).data.some(channel => channel !== 0)""")
+        checks["visible_world"] = True
         art = browser.new_page(viewport={"width": 1200, "height": 1050})
         art.on("pageerror", lambda error: errors.append(str(error)))
         art.goto(origin + "/artwork")

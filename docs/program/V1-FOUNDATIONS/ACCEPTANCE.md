@@ -1,6 +1,6 @@
 # Qualification plan
 
-**Status — V1 gates untested.** Historical [Genesis](../../../evidence/README.md) and [desktop](../../../evidence/desktop/README.md) results establish regressions to protect. The earlier half-hour run used an earlier runtime. The exact Genesis release ran for about three minutes. Neither satisfies the V1 endurance gate. Desktop history includes a substituted missing-Chrome check. Keep its evidence classification explicit.
+The [M10 evidence](../../../evidence/v1/M10/README.md) records which Windows, migration, browser and local fixture checks passed. Historical [Genesis](../../../evidence/README.md) and [desktop](../../../evidence/desktop/README.md) runs establish regressions to protect. The earlier live runs do not satisfy the current V1 endurance gate. Actual Android pairing and operation remain unverified while private connectivity is disabled.
 
 ## Test discipline
 
