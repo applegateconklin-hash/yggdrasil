@@ -228,6 +228,24 @@ class ReadingTests(unittest.TestCase):
         self.assertNotIn("ia_inspect:" + ID, self.provider.calls[-1]["choices"])
         self.assertNotIn("ia_fetch:" + ID, self.provider.calls[-1]["choices"])
 
+    def test_incomplete_cached_metadata_keeps_history_and_cognition_available(self):
+        with self.sim.store.transaction() as db:
+            state = self.sim.store.state(db)
+            event = self.sim.store.event(db, state, "inhabitant", "ia_note", "Stored note.")
+            db.execute("INSERT INTO ia_books(id,info,updated) VALUES (?,'{}',0)", (ID,))
+            db.execute("INSERT INTO ia_notes(event,book,page,title,body) VALUES (?,?,0,'Original','Keep this note.')",
+                       (event, ID))
+            db.execute("UPDATE ia_runtime SET active=?, last_results='[{}, null, 3]' WHERE id=1", (ID,))
+        self.step({"choice": "reflect", "title": "Still writing", "body": "The journal remains available."})
+        choices = self.provider.calls[-1]["choices"]
+        self.assertNotIn("ia_open:" + ID, choices)
+        self.assertIn("ia_close", choices)
+        report = self.sim.archive_research()
+        self.assertNotIn("current", report)
+        self.assertEqual(report["books"], [])
+        self.assertEqual(report["notes"][0]["body"], "Keep this note.")
+        self.assertTrue(self.sim.snapshot()["status"]["worker_alive"])
+
     def test_untrusted_output_cannot_send_private_text_or_reach_other_hosts(self):
         self.sim.admin("archive-access", {"enabled": True})
         self.step({"choice": "ia_search", "topic": "private conversation should never be sent"})

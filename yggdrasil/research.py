@@ -15,6 +15,7 @@ CACHE_SECONDS = 6 * 3600
 MAX_RETRIES = 2
 PAPER_ID = "internet-archive"
 OUTBOUND = {"ia_search", "ia_more", "ia_inspect", "ia_fetch"}
+SUMMARY_FIELDS = ("id", "title", "author", "subject", "published", "publisher", "description", "rights", "url", "provenance")
 
 
 def initialize(db):
@@ -65,6 +66,27 @@ def initialize(db):
 
 def book_record(db, key):
     return db.execute("SELECT * FROM ia_books WHERE id=?", (key,)).fetchone()
+
+
+def cached_summary(key, cached):
+    """Allow older or incomplete metadata to remain stored without offering it as a book."""
+    try:
+        url = source_url(key)
+        info = json.loads(cached)
+    except (TypeError, ValueError):
+        return None
+    if (not isinstance(info, dict) or any(not isinstance(info.get(field), str) for field in SUMMARY_FIELDS)
+            or info["id"] != key or not info["title"].strip() or info["url"] != url):
+        return None
+    return {field: info[field] for field in SUMMARY_FIELDS}
+
+
+def result_ids(cached):
+    try:
+        values = json.loads(cached)
+    except (TypeError, ValueError):
+        return []
+    return [value for value in values[:6] if isinstance(value, str)] if isinstance(values, list) else []
 
 
 def book_pages(db, key):
@@ -169,14 +191,16 @@ class Research:
             result["ia_search"] = "Search Internet Archive online. Put a public subject, title or author key from research.searches in the topic field."
             if config["more"]:
                 result["ia_more"] = "Ask for the next page of the same public search."
-        current_ids = json.loads(config["last_results"])
+        current_ids = result_ids(config["last_results"])
         available = {
             row["id"]: row for row in (
-                *(book_record(db, item) for item in current_ids[:6]), *discovered(db, 6)
+                *(book_record(db, item) for item in current_ids), *discovered(db, 6)
             ) if row
         }
         for item, row in available.items():
-            info = json.loads(row["info"])
+            info = cached_summary(item, row["info"])
+            if info is None:
+                continue
             label = info["title"][:65]
             if online:
                 status = row["rights_verified"]
@@ -193,6 +217,8 @@ class Research:
         item = config["active"]
         current = book_record(db, item) if item else None
         if current:
+            result["ia_close"] = "Close the book and preserve its reading position."
+        if current and cached_summary(item, current["info"]) is not None:
             total = book_pages(db, item)
             if current["page"] + 1 < total:
                 result["ia_next"] = "Read the next passage from your open Archive book."
@@ -204,7 +230,6 @@ class Research:
                 "ia_bookmark": "Bookmark the current passage.",
                 "ia_note": "Write a personal note about the current passage (title, body).",
                 "ia_recommend": "Recommend the source to the owner in the reading journal (title, body).",
-                "ia_close": "Close the book and preserve its reading position.",
             })
         return result
 
@@ -220,7 +245,7 @@ class Research:
         if kind in {"ia_open", "ia_inspect", "ia_fetch", "ia_list", "ia_shelf"}:
             identifier(key)
             row = book_record(db, key)
-            if not row:
+            if not row or cached_summary(key, row["info"]) is None:
                 raise ArchiveError("Select a result you have already discovered.")
         stamp = self.clock()
         details = {"choice": data["choice"], "source": PAPER_ID, "decision": decision, "metrics": metrics,
@@ -262,7 +287,9 @@ class Research:
             if passage is None:
                 raise ArchiveError("This readable passage is unavailable.")
             details.update(book=key, page=page + 1)
-            info = json.loads(row["info"])
+            info = cached_summary(key, row["info"])
+            if info is None:
+                raise ArchiveError("The cached book metadata is incomplete.")
             if kind == "ia_bookmark":
                 description = "Bookmarked a passage in " + info["title"] + "."
             elif kind in {"ia_note", "ia_recommend"}:
@@ -309,7 +336,8 @@ class Research:
         if not key:
             return None
         record = book_record(db, key)
-        return {"book": key, "page": record["page"] + 1, "url": source_url(key)} if record else None
+        info = cached_summary(key, record["info"]) if record else None
+        return {"book": key, "page": record["page"] + 1, "url": info["url"]} if info else None
 
     def projection(self, db, *, owner=False, at_terminal=True):
         config = selected(db)
@@ -318,31 +346,32 @@ class Research:
             return report
         report["pending"] = job_pending(db)
         current = book_record(db, config["active"]) if config["active"] else None
-        if current:
-            report["current"] = json.loads(current["info"]) | {
+        if current and (info := cached_summary(current["id"], current["info"])) is not None:
+            report["current"] = info | {
                 "page": current["page"] + 1, "pages": book_pages(db, current["id"]),
                 "passage": section(db, current["id"], current["page"]),
             }
         if owner:
             report["books"] = [
-                json.loads(row["info"]) | {"page": row["page"] + 1, "pages": book_pages(db, row["id"]),
+                info | {"page": row["page"] + 1, "pages": book_pages(db, row["id"]),
                                           "shelf": row["shelf"], "verified": row["rights_verified"] == 1,
                                           "unavailable": row["rights_verified"] == -1}
-                for row in discovered(db, 60)
+                for row in discovered(db, 60) if (info := cached_summary(row["id"], row["info"])) is not None
             ]
             report["notes"] = [{key: row[key] for key in row.keys() if key != "info"} | {
-                "source": json.loads(row["info"])["title"], "url": source_url(row["book"]), "page": row["page"] + 1,
+                "source": info["title"] if info else "Archive metadata unavailable",
+                "url": info["url"] if info else None, "page": row["page"] + 1,
             } for row in db.execute(
-                "SELECT n.*, b.info FROM ia_notes n JOIN ia_books b ON b.id=n.book ORDER BY event DESC LIMIT 40")]
+                "SELECT n.*, b.info FROM ia_notes n JOIN ia_books b ON b.id=n.book ORDER BY event DESC LIMIT 40")
+                for info in (cached_summary(row["book"], row["info"]),)]
             report["bookmarks"] = [dict(row) for row in db.execute("SELECT * FROM ia_bookmarks ORDER BY event DESC LIMIT 40")]
         else:
             if report["enabled"]:
                 report["searches"] = {key: f"{field}: {text}" for key, (field, text) in self.settings.searches().items()}
                 report["results"] = []
-                for item in json.loads(config["last_results"])[:4]:
+                for item in result_ids(config["last_results"])[:4]:
                     row = book_record(db, item)
-                    if row:
-                        info = json.loads(row["info"])
+                    if row and (info := cached_summary(item, row["info"])) is not None:
                         shown = {key: info[key] for key in ("id", "title", "author", "subject", "published", "publisher")}
                         shown.update(description=info["description"][:160], eligibility_verified=row["rights_verified"] == 1,
                                      unavailable=row["rights_verified"] == -1)
