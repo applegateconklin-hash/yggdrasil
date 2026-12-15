@@ -1,0 +1,188 @@
+{
+  "source_commit": "46710d4f40db226afd5616158a1264eaec16560a",
+  "runtime_trees": [
+    "1d82131b7d1aaa1496dad9103f3a5df8d0cb5d68",
+    "0ab14994c42509e27f0e2ece0925c98674ba1527"
+  ],
+  "model": "gpt-oss:20b",
+  "checks": {
+    "fresh_self_selected_name": true,
+    "resident_selected_and_finished_route": true,
+    "farewell_while_model_request_busy": true,
+    "avatar_removed_and_one_departure_under_retry": true,
+    "contact_turn_not_sent_to_departed_visit": true,
+    "departure_left_relationship_unchanged": true,
+    "resident_chose_optional_farewell": false,
+    "stable_resident": true,
+    "isolation_observations_passed": true,
+    "disposable_ollama_process_exited": true,
+    "database_integrity": true,
+    "clean_stop_persisted": true,
+    "real_archive_passage_opened": false
+  },
+  "decisions": [
+    {
+      "id": 4,
+      "kind": "awaken",
+      "lane": "awakening",
+      "model": "gpt-oss:20b",
+      "choice": "awaken"
+    },
+    {
+      "id": 6,
+      "kind": "reflect",
+      "lane": "pre-visit",
+      "model": "gpt-oss:20b",
+      "choice": "reflect"
+    },
+    {
+      "id": 13,
+      "kind": "reply",
+      "lane": "directed travel",
+      "model": "gpt-oss:20b",
+      "choice": "reply"
+    },
+    {
+      "id": 15,
+      "kind": "move",
+      "lane": "directed travel",
+      "model": "gpt-oss:20b",
+      "choice": "move"
+    },
+    {
+      "id": 26,
+      "kind": "reflect",
+      "lane": "post-departure",
+      "model": "gpt-oss:20b",
+      "choice": "reflect"
+    },
+    {
+      "id": 28,
+      "kind": "reflect",
+      "lane": "post-departure",
+      "model": "gpt-oss:20b",
+      "choice": "reflect"
+    },
+    {
+      "id": 36,
+      "kind": "reply",
+      "lane": "directed archive",
+      "model": "gpt-oss:20b",
+      "choice": "reply"
+    },
+    {
+      "id": 38,
+      "kind": "ia_search",
+      "lane": "directed archive",
+      "model": "gpt-oss:20b",
+      "choice": "ia_search",
+      "Archive_job_message": "Archive returned 11 results with public rights declarations."
+    },
+    {
+      "id": 42,
+      "kind": "ia_search",
+      "lane": "directed archive",
+      "model": "gpt-oss:20b",
+      "choice": "ia_search",
+      "Archive_job_message": "Archive returned 11 results with public rights declarations."
+    },
+    {
+      "id": 45,
+      "kind": "ia_search",
+      "lane": "directed archive",
+      "model": "gpt-oss:20b",
+      "choice": "ia_search",
+      "Archive_job_message": "Archive returned 11 results with public rights declarations."
+    },
+    {
+      "id": 48,
+      "kind": "ia_search",
+      "lane": "directed archive",
+      "model": "gpt-oss:20b",
+      "choice": "ia_search",
+      "Archive_job_message": "Archive returned 11 results with public rights declarations."
+    },
+    {
+      "id": 51,
+      "kind": "ia_search",
+      "lane": "directed archive",
+      "model": "gpt-oss:20b",
+      "choice": "ia_search",
+      "Archive_job_message": "Archive returned 11 results with public rights declarations."
+    }
+  ],
+  "ollama_version": "0.40.22",
+  "route": {
+    "from": "home",
+    "to": "library",
+    "model_event": 15,
+    "arrival_event": 18,
+    "sampled_states": 33,
+    "path_waypoints": 7,
+    "distinct_moving_ticks": 32
+  },
+  "farewell": {
+    "departure_event": 24
+  },
+  "archive_wall_clock_limit_reached": true,
+  "elapsed_seconds": 675.203,
+  "jobs": [
+    {
+      "event": 38,
+      "action": "ia_search",
+      "argument": "astronomy",
+      "status": "complete",
+      "attempts": 1,
+      "model": "gpt-oss:20b"
+    },
+    {
+      "event": 42,
+      "action": "ia_search",
+      "argument": "astronomy",
+      "status": "complete",
+      "attempts": 1,
+      "model": "gpt-oss:20b"
+    },
+    {
+      "event": 45,
+      "action": "ia_search",
+      "argument": "astronomy",
+      "status": "complete",
+      "attempts": 1,
+      "model": "gpt-oss:20b"
+    },
+    {
+      "event": 48,
+      "action": "ia_search",
+      "argument": "astronomy",
+      "status": "complete",
+      "attempts": 1,
+      "model": "gpt-oss:20b"
+    },
+    {
+      "event": 51,
+      "action": "ia_search",
+      "argument": "astronomy",
+      "status": "complete",
+      "attempts": 1,
+      "model": "gpt-oss:20b"
+    }
+  ],
+  "passages": [],
+  "isolation": {
+    "samples": 45,
+    "samples_with_loaded_model": 44,
+    "observed_model_vram_bytes": [
+      0
+    ],
+    "genesis_ready_on_original_process_in_every_sample": true,
+    "minimum_available_host_memory_gib": 82.5
+  },
+  "archive_provenance": {
+    "origin": "https://archive.org",
+    "search_key": "astronomy",
+    "first_search_started_with_empty_catalog": true,
+    "subsequent_jobs_replayed_the_same_cached_query": true
+  },
+  "test_scope": "Fresh disposable world, real local inference, directed travel and search"
+}

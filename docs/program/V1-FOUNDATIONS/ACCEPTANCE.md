@@ -1,6 +1,6 @@
 # Qualification plan
 
-The [M10 evidence](../../../evidence/v1/M10/README.md) records which Windows, migration, browser and local fixture checks passed. [Native Windows startup diagnostics](../../../evidence/v1/M10/startup-diagnostics.md) records the F1 failure and warning checks. [Chromium composition and paired Foundry recovery](../../../evidence/v1/M10/browser-pacing-and-recovery.md#chromium-composition-and-paired-foundry-restart) add evidence for Q2, P3 and K3. The current [1,800-second V1 endurance run](../../../evidence/v1/M10/cpu-endurance.md) used the installed Qwen model on a separate CPU-only provider. Actual Android pairing and operation remain unverified while private connectivity is disabled.
+The [M10 evidence](../../../evidence/v1/M10/README.md) records which Windows, migration, browser and local fixture checks passed. [Native Windows startup diagnostics](../../../evidence/v1/M10/startup-diagnostics.md) records the F1 failure and warning checks. [Chromium composition, foreground notice and paired Foundry recovery](../../../evidence/v1/M10/browser-pacing-and-recovery.md#chromium-composition-and-paired-foundry-restart) add evidence for Q1, Q2, P3 and K3. The current [1,800-second V1 endurance run](../../../evidence/v1/M10/cpu-endurance.md) used the installed Qwen model on a separate CPU-only provider. Actual Android pairing and operation remain unverified while private connectivity is disabled.
 
 ## Test discipline
 

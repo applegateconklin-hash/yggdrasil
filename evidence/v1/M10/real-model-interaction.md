@@ -13,7 +13,7 @@ The Windows tests used local Ollama 0.40.22 with `qwen3.8:27b` and the installed
 | Explicit farewell | The visitor left with a note at event 62 and the avatar was removed. This exercised the departure control after live model interaction. No later resident response was sampled. |
 | Safe stop and isolation | Both backends persisted clean stop events. The continuity copy passed SQLite integrity and foreign-key checks. All 106 isolation samples confirmed that installed Genesis was ready on its original process. Every loaded qualification model reported zero VRAM. |
 
-The first driver ended with an incomplete result. Qwen explicitly chose to stay in the Hearth, and the disposable backend was stopped after that outcome. The alternate model also stayed in the Hearth in the continuation. Real-model resident movement remains unobserved in these trials. The separate browser and automated suites verified movement execution.
+The first driver ended with an incomplete result. Qwen explicitly chose to stay in the Hearth, and the disposable backend was stopped after that outcome. The alternate model also stayed in the Hearth in that continuation. The later fresh-world run below recorded a successful model-selected route.
 
 The two directed stages used a 15% CPU cap, a 32 GiB memory limit and four inference threads on an isolated loopback provider. Vesper’s installed world and provider stayed on their original processes. The published report uses event types, test summaries and a document digest. Raw run data remains in the ignored evidence directory.
 
@@ -23,6 +23,14 @@ A separate copy of the endurance world started with an empty Archive catalog. Ad
 
 A read-only snapshot of the disposable test world verified what the resident could see at the Hearth. The normal observation included the `ia_search` choice, its `topic` instruction and 27 public searches, including one for the named title. The action also appeared in the validated output schema.
 
-This run leaves real-model Archive retrieval unverified on the V1 candidate. The unchanged Archive connector and reader independently retrieved verified public text in the earlier live HTTPS run with deterministic cognition. A separate [real Qwen directed Archive test](../INTERNET-ARCHIVE-001/README.md) passed on the installed Genesis-compatible release. Spontaneous Archive selection remains unobserved.
+This initial run left real-model Archive retrieval unverified on the V1 candidate. The unchanged Archive connector and reader independently retrieved verified public text in the earlier live HTTPS run with deterministic cognition. A separate [real Qwen directed Archive test](../INTERNET-ARCHIVE-001/README.md) passed on the installed Genesis-compatible release. Spontaneous Archive selection remains unobserved.
 
 The disposable backend stopped cleanly and SQLite passed integrity and foreign-key checks. All 27 isolation samples found Genesis ready on its original process. Each of the 26 samples with loaded qualification weights reported zero model VRAM.
+
+## Fresh-world travel, departure and online search
+
+GPT-OSS named a fresh disposable resident Liora and chose to reflect before any visitor arrived. A visitor then invited the resident to walk to the Archive. The model selected the move at event 15. The backend recorded arrival at event 18 after 32 distinct moving ticks in 33 samples along a seven-waypoint route. Installed Chrome followed the resident to the actual Archive location. [Events and measurements](real-model-travel.json), [resident at the Archive](real-model-resident-at-library.png).
+
+At the Archive, the visitor asked a question, waited for live inference to begin, then left with a note. Repeating the farewell returned the original departure event, and the visitor avatar cleared while inference was still busy. The departed question received no stale reply. The relationship record stayed the same, and the resident continued with two real reflections. It did not choose the optional farewell reply in those two decisions.
+
+With online discovery enabled and the offline catalog hidden on this fixture, a return visit invited the resident to choose an actual search. GPT-OSS chose astronomy and the Archive returned 11 records with public rights declarations. Four later searches replayed the same cached result. This 675.203-second trial reached its wall-clock limit before the model chose an eligibility check or opened a passage. All 45 isolation samples found installed Genesis ready on its original process. Loaded qualification weights reported zero model VRAM. The disposable world stopped cleanly with SQLite integrity and foreign keys verified.
