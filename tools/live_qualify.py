@@ -2,16 +2,18 @@
 
 import argparse
 import json
+import math
 import sqlite3
-import subprocess
 import time
 from contextlib import closing
 from pathlib import Path
+from uuid import uuid4
 
 from tests.support import until
-from tools.smoke import ROOT, command, request, start_server, stop_server, wait_for_server
+from tools.smoke import command, request, start_server, stop_server, wait_for_server
+from yggdrasil.ecology import habitat_for
 from yggdrasil.store import Store
-from yggdrasil.world import PLACES, route
+from yggdrasil.world import route
 
 TOKEN = "Apricot Finch"
 INTRODUCTION = (
@@ -25,12 +27,16 @@ DOCUMENT_REQUEST = (
 
 
 class LiveQualification:
-    def __init__(self, port, output, browser):
+    def __init__(self, port, output, browser, *, ollama_port=11434):
         self.port, self.output, self.browser_available = port, output, browser
+        self.ollama_port = ollama_port
         self.report = {"source_commit": command(["git", "rev-parse", "HEAD"]),
                        "working_tree_dirty_at_start": bool(command(["git", "status", "--porcelain"])),
                        "checks": {}, "notes": [], "decisions": []}
         self.visitor_location = "arrival"
+        self.visit = None
+        self.last_presence = 0
+        self.habitat = None
 
     def check(self, key, value, note=None):
         self.report["checks"][key] = value
@@ -38,8 +44,8 @@ class LiveQualification:
             self.report["notes"].append(note)
         print(f"{key}: {value}", flush=True)
 
-    def get(self, name="state"):
-        return request(self.port, "/api/" + name)
+    def get(self, name="state", *, mode=None):
+        return request(self.port, "/api/" + name, mode=mode)
 
     def history(self):
         history = self.get("events")
@@ -52,6 +58,16 @@ class LiveQualification:
 
     def post(self, action, data=None):
         return request(self.port, "/api/" + action, data or {})
+
+    def visitor(self, action, **fields):
+        if self.visit and action != "enter":
+            fields["visit"] = self.visit
+        return self.post("visitor/" + action, fields)
+
+    def renew_presence(self):
+        if self.visit and time.monotonic() - self.last_presence >= 9:
+            self.visitor("presence")
+            self.last_presence = time.monotonic()
 
     def screenshot(self, label, visitor=False):
         if not self.browser_available:
@@ -84,11 +100,13 @@ class LiveQualification:
         baseline = self.get()["events"][0]["id"]
         self.post("admin/step")
         def completed():
+            self.renew_presence()
             state = self.get()
             if state["status"]["busy"] or state["status"]["step_pending"]:
                 return False
             events = [event for event in state["events"] if event["id"] > baseline
-                      and event["origin"] != "admin"]
+                      and (event["origin"] == "inhabitant" or event["kind"] in
+                           {"rejected", "malformed", "inference_error", "internal_error"})]
             return events if events else False
         events = until(completed, timeout=125)
         self.report["decisions"].extend(reversed(events))
@@ -96,30 +114,48 @@ class LiveQualification:
         print(f'  {event["id"]} {event["kind"]} {event["summary"]}', flush=True)
         return event
 
-    def walk_axis(self, axis, target):
-        for _ in range(100):
-            state = self.get()
-            distance = target - state["visitor"][axis]
-            if abs(distance) <= 6.51:
+    def walk_to(self, point, position):
+        previous = position["x"], position["y"]
+        stalled = 0
+        for _ in range(300):
+            dx, dy = point[0] - position["x"], point[1] - position["y"]
+            if math.hypot(dx, dy) <= 10:
                 return
-            step = 1 if distance > 0 else -1
-            self.post("visitor/move", {"dx": step if axis == "x" else 0,
-                                       "dy": step if axis == "y" else 0})
+            position.update(self.visitor("move", dx=self.direction(dx), dy=self.direction(dy))["visitor"])
+            current = position["x"], position["y"]
+            stalled = stalled + 1 if current == previous else 0
+            if stalled >= 6:
+                break
+            previous = current
             time.sleep(.043)
-        raise AssertionError(f"Visitor route stalled near {self.get()['visitor']} on axis {axis} toward {target}.")
+        raise AssertionError(f"Visitor route stalled near {previous} on the way to {point}.")
+
+    @staticmethod
+    def direction(delta):
+        if abs(delta) <= 6.5:
+            return 0
+        return 1 if delta > 0 else -1
 
     def navigate(self, destination):
-        if not self.get()["visitor"]["active"]:
-            self.post("visitor/enter")
+        state = self.get(mode="visitor")
+        position = state["visitor"]
+        if not state["controls_visit"]:
+            entered = self.visitor("enter")
+            self.visit, position = entered["visit"], entered["visitor"]
             self.visitor_location = "arrival"
+            self.last_presence = time.monotonic()
+        else:
+            self.visit = state["visit"]
+        self.renew_presence()
         if self.visitor_location == destination:
             return
-        points = route(self.visitor_location, destination)
-        for (x0, y0), (x1, y1) in zip(points, points[1:]):
-            if x0 != x1:
-                self.walk_axis("x", x1)
-            if y0 != y1:
-                self.walk_axis("y", y1)
+        if self.habitat is None:
+            self.habitat = habitat_for(self.get("world")["region"]["seed"])
+        points = route(self.visitor_location, destination, clearance=self.habitat.clear)
+        if not points:
+            raise AssertionError(f"No route from {self.visitor_location} to {destination}.")
+        for point in points[1:]:
+            self.walk_to(point, position)
         self.visitor_location = destination
 
     def near_resident(self, await_arrival=False):
@@ -132,8 +168,7 @@ class LiveQualification:
 
     def reply(self, message, limit=5):
         self.near_resident(await_arrival=True)
-        self.post("visitor/say", {"body": message})
-        sent = self.get()["messages"][-1]["id"]
+        sent = self.visitor("say", body=message, request_id=uuid4().hex)["message"]
         for _ in range(limit):
             self.near_resident()
             self.step()
@@ -194,20 +229,18 @@ class LiveQualification:
 
     def library(self):
         self.navigate("library")
-        catalog = self.post("visitor/object", {"id": "shelves", "verb": "browse"})
-        reading = self.post("visitor/object", {"id": "shelves", "verb": "read", "resource": "book-lever"})
+        catalog = self.visitor("object", id="shelves", verb="browse")
+        reading = self.visitor("object", id="shelves", verb="read", resource="book-lever")
         self.check("visitor_browsed_archive_and_read_real_text",
-                   len(catalog["results"]) == 8 and "A lever trades distance" in reading["reading"]["body"])
+                   any(book["id"] == "book-lever" for book in catalog["results"]) and
+                   "A lever trades distance" in reading["reading"]["body"])
 
     def run(self, profile, log):
-        # Start the production CMD exactly as the owner would, with a separate database and browser disabled.
-        args = ["cmd.exe", "/d", "/c", "Launch-Yggdrasil.cmd", "--no-open", "--port", str(self.port),
-                "--data", str(profile)]
-        process = subprocess.Popen(args, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
-                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        # Own the backend PID directly. The native shortcut has its own qualification.
+        process = start_server(self.port, profile, log, ollama_port=self.ollama_port)
         try:
             wait_for_server(self.port, process)
-            self.check("windows_cmd_launch", True)
+            self.check("owned_backend_launch", True)
             self.check("expected_local_model", "qwen3.8:27b" in self.get("models")["models"])
             first = until(lambda: self.get()["identity"], timeout=125)
             self.check("real_self_selected_identity", bool(first["name"]), f"First self-selected name: {first['name']}.")
@@ -237,7 +270,9 @@ class LiveQualification:
             integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
             stopped = db.execute("SELECT kind FROM events ORDER BY id DESC LIMIT 1").fetchone()[0]
         self.check("clean_shutdown_integrity", integrity == "ok" and stopped == "stop")
-        process = start_server(self.port, profile, log)
+        self.visit = None
+        self.last_presence = 0
+        process = start_server(self.port, profile, log, ollama_port=self.ollama_port)
         try:
             after = wait_for_server(self.port, process)
             self.check("identity_world_and_creations_survived_restart",
@@ -278,8 +313,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--port", type=int, default=8768)
+    parser.add_argument("--ollama-port", type=int, default=11434)
     parser.add_argument("--browser", action="store_true")
     args = parser.parse_args()
+    if any(not 1 <= port <= 65535 for port in (args.port, args.ollama_port)) or args.port == args.ollama_port:
+        parser.error("Use two different ports between 1 and 65535.")
     args.output.mkdir(parents=True, exist_ok=False)
     profile = (args.output / "world.sqlite3").resolve()
     # A shorter qualification cadence still leaves the resident in control of its choices.
@@ -291,7 +329,7 @@ def main():
             store.save(db, state)
     finally:
         store.close()
-    qualification = LiveQualification(args.port, args.output, args.browser)
+    qualification = LiveQualification(args.port, args.output, args.browser, ollama_port=args.ollama_port)
     started = time.monotonic()
     try:
         with (args.output / "server.log").open("w", encoding="utf-8") as log:

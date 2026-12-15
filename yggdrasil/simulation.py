@@ -643,7 +643,7 @@ class Simulation:
         visitor = state["visitor"]
         if not obj or visitor_place(visitor["x"], visitor["y"]) != obj["place"]:
             raise Rejected("Go to the object's location first.")
-        if verb not in ("inspect", "browse", "search", "read", "open") or (verb != "inspect" and verb not in obj["actions"]):
+        if verb not in ("inspect", "browse", "search", "read", "open", "stock") or (verb != "inspect" and verb not in obj["actions"]):
             raise Rejected("This object does not support the requested visitor interaction.")
         result = {"object": obj}
         if verb == "browse":

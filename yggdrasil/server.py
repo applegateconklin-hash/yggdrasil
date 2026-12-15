@@ -173,7 +173,17 @@ class LocalHandler(BaseHTTPRequestHandler):
 
     def dispatch(self, post):
         with self.server.flow:
-            self.dispatch_current(post)
+            model_provider = self.dispatch_current(post)
+        if model_provider is not None:
+            # Model inventory is scoped to the endpoint, not the selected
+            # world. Slow Ollama diagnostics must not hold up control traffic.
+            try:
+                self.response(200, model_provider.status())
+            except (BrokenPipeError, ConnectionResetError, TimeoutError):
+                pass
+            except (OSError, RuntimeError):
+                LOG.exception("Model inventory request failed")
+                self.response(500, {"error": "Local model inventory is unavailable."})
 
     def dispatch_current(self, post):
         try:
@@ -199,7 +209,7 @@ class LocalHandler(BaseHTTPRequestHandler):
             if post:
                 self.handle_post(path.path)
             else:
-                self.handle_get(path.path, parse_qs(path.query, max_num_fields=12))
+                return self.handle_get(path.path, parse_qs(path.query, max_num_fields=12))
         except RequestDenied as exc:
             self.response(exc.status, {"error": str(exc)})
         except (Rejected, ValueError) as exc:
@@ -295,7 +305,7 @@ class LocalHandler(BaseHTTPRequestHandler):
             if mode != "admin":
                 self.response(403, {"error": "Administrator mode is required."})
                 return
-            self.response(200, sim.provider.status())
+            return sim.provider
         elif path.startswith("/api/archive/"):
             if not self.can_view_archive(mode):
                 self.response(403, {"error": "Personal Archive access requires an owner observation session."})

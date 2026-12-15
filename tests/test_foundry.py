@@ -113,3 +113,20 @@ class FoundryTests(unittest.TestCase):
             reply = self.sim.store.db.execute("SELECT reply_to,body FROM mail WHERE id=?",
                                                (delivery["note_mail"],)).fetchone()
         self.assertEqual(tuple(reply), (pending["id"], delivery["note"]))
+
+    def test_visitor_can_check_stock_only_at_the_foundry(self):
+        self.sim.foundry_delivery(self.payload(note="Private delivery note"))
+        self.sim.visitor("enter", {})
+        with self.assertRaisesRegex(Rejected, "Go to"):
+            self.sim.visitor("object", {"id": "foundry_storage", "verb": "stock"})
+        with self.sim.store.transaction() as db:
+            state = self.sim.store.state(db)
+            state["visitor"].update(x=902, y=580)
+            self.sim.store.save(db, state)
+        result = self.sim.visitor("object", {"id": "foundry_storage", "verb": "stock"})
+        self.assertEqual(next(row["quantity"] for row in result["stock"] if row["material"] == "fasteners"), 250)
+        self.assertNotIn("deliveries", result)
+        self.assertNotIn("requests", result)
+        self.assertNotIn("Private delivery note", str(result))
+        with self.assertRaisesRegex(Rejected, "does not support"):
+            self.sim.visitor("object", {"id": "workbench", "verb": "stock"})
