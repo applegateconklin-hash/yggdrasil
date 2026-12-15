@@ -6,7 +6,7 @@ import uuid
 from datetime import datetime, timezone
 
 
-CURRENT_VERSION = 3
+CURRENT_VERSION = 4
 LEGACY_TABLES = ("world", "events", "memories", "artifacts", "messages", "decisions")
 LEGACY_FIELDS = {"tick", "config", "identity", "place", "activity", "visitor", "relationship", "recent_readings"}
 
@@ -58,6 +58,9 @@ def verify(db, *, expected=CURRENT_VERSION, full=False):
         region = db.execute("SELECT id, seed, generator FROM region").fetchall()
         if len(region) != 1 or region[0][0] != "midgard" or region[0][2] != 1:
             raise RuntimeError("World snapshot has an incompatible region.")
+    if actual >= 4:
+        if "ecology" not in tables or not db.execute("SELECT 1 FROM ecology WHERE id=1").fetchone():
+            raise RuntimeError("World snapshot is missing its ecology state.")
     require_integrity(db, full=full)
     return state
 
@@ -101,7 +104,21 @@ def initialize_region(db):
                        [(state["identity"]["id"], name) for name in sorted(locations)])
 
 
-STEPS = {2: initialize_lineage, 3: initialize_region}
+def initialize_ecology(db):
+    from .ecology import DEFAULT_POPULATIONS, habitat_for, initial_wildlife
+    seed = db.execute("SELECT seed FROM region WHERE id='midgard'").fetchone()[0]
+    tick = json.loads(db.execute("SELECT state FROM world WHERE id=1").fetchone()[0])["tick"]
+    animals = initial_wildlife(habitat_for(seed))
+    for animal in animals:
+        animal["next"] += tick
+    db.execute("CREATE TABLE ecology (id INTEGER PRIMARY KEY CHECK(id=1), "
+               "state TEXT NOT NULL CHECK(json_valid(state)))")
+    db.execute("INSERT INTO ecology VALUES (1, ?)", (json.dumps({
+        "populations": DEFAULT_POPULATIONS, "animals": animals, "transitions": 0
+    }, separators=(",", ":")),))
+
+
+STEPS = {2: initialize_lineage, 3: initialize_region, 4: initialize_ecology}
 
 
 def upgrade(db):

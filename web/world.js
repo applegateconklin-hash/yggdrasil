@@ -290,7 +290,7 @@ function terrainPainter(region) {
         }
       }
       for (const [kind, x, y, variant] of details) drawAsset(ctx, kind, x, y, {variant, scale: .44});
-      chunks.set(key, sheet);
+      chunks.set(key, {sheet, instances: chunk.instances ?? []});
     } catch {
       setTimeout(() => pending.delete(key), 2000);
       return;
@@ -298,7 +298,25 @@ function terrainPainter(region) {
     pending.delete(key);
   }
 
-  return (ctx, bounds) => {
+  function scenery(ctx, bounds, zoom) {
+    const [x0, y0, x1, y1] = bounds;
+    const items = [];
+    for (let cy = Math.max(0, Math.floor((y0 - top - 90) / span));
+      cy <= Math.min(size - 1, Math.floor((y1 - top + 90) / span)); cy++) {
+      for (let cx = Math.max(0, Math.floor((x0 - left - 90) / span));
+        cx <= Math.min(size - 1, Math.floor((x1 - left + 90) / span)); cx++) {
+        const chunk = chunks.get(cy * size + cx);
+        if (chunk) items.push(...chunk.instances.filter(item =>
+          item.x + 56 >= x0 && item.x - 56 <= x1 && item.y + 40 >= y0 && item.y - 82 <= y1 &&
+          (zoom >= .66 || item.radius || ["reeds", "wildflower", "shrub", "sapling"].includes(item.asset))
+        ));
+      }
+    }
+    items.sort((a, b) => a.y - b.y);
+    for (const item of items) paintCachedAsset(ctx, item.asset, item.x, item.y, item.variant, item.scale);
+  }
+
+  function ground(ctx, bounds) {
     const [x0, y0, x1, y1] = bounds;
     ctx.fillStyle = "#465b40";
     ctx.fillRect(left, top, span * size, span * size);
@@ -308,7 +326,7 @@ function terrainPainter(region) {
         cx <= Math.min(size - 1, Math.floor((x1 - left) / span)); cx++) {
         const key = cy * size + cx;
         const chunk = chunks.get(key);
-        if (chunk) ctx.drawImage(chunk, left + cx * span, top + cy * span);
+        if (chunk) ctx.drawImage(chunk.sheet, left + cx * span, top + cy * span);
         else if (!pending.has(key) && pending.size < 10) load(cx, cy, key);
       }
     }
@@ -323,9 +341,39 @@ function terrainPainter(region) {
     }
     for (const item of region.obstacles) {
       if (item.x + 45 < x0 || item.x - 45 > x1 || item.y + 45 < y0 || item.y - 45 > y1) continue;
-      drawAsset(ctx, item.kind, item.x, item.y, {variant: Math.abs(item.x) % 3, scale: item.radius / 23});
+      paintCachedAsset(ctx, item.kind, item.x, item.y, Math.abs(item.x) % 3, item.radius / 23);
     }
-  };
+  }
+  return {ground, scenery};
+}
+
+const images = new Map();
+function paintCachedAsset(ctx, id, x, y, variant, scale) {
+  const key = id + ":" + variant;
+  let sprite = images.get(key);
+  if (!sprite) {
+    sprite = document.createElement("canvas");
+    sprite.width = 112; sprite.height = 112;
+    drawAsset(sprite.getContext("2d"), id, 56, 88, {variant});
+    images.set(key, sprite);
+  }
+  ctx.drawImage(sprite, x - 56 * scale, y - 88 * scale, 112 * scale, 112 * scale);
+}
+
+function wildlife(ctx, animals, tick, paused, bounds) {
+  const [left, top, right, bottom] = bounds;
+  for (const animal of animals) {
+    let {x, y, state} = animal;
+    const motion = animal.motion;
+    if (motion && !paused) {
+      const p = Math.max(0, Math.min(1, (tick - motion.start) / (motion.end - motion.start)));
+      x = motion.from[0] + (motion.to[0] - motion.from[0]) * p;
+      y = motion.from[1] + (motion.to[1] - motion.from[1]) * p;
+      if (p >= 1) state = "rest";
+    }
+    if (x + 32 < left || x - 32 > right || y + 32 < top || y - 32 > bottom) continue;
+    drawAsset(ctx, animal.species, x, y, {state, variant: animal.variant, facing: animal.facing, time: tick});
+  }
 }
 
 export function worldRenderer(canvas, world, select, unfollow) {
@@ -423,8 +471,10 @@ export function worldRenderer(canvas, world, select, unfollow) {
     ctx.fillStyle = "#26342b";
     ctx.fillRect(0, 0, WIDTH, HEIGHT);
     ctx.setTransform(z, 0, 0, z, transform[1], transform[2]);
-    paintTerrain(ctx, bounds);
+    paintTerrain.ground(ctx, bounds);
     ctx.drawImage(scenic, 0, 0);
+    paintTerrain.scenery(ctx, bounds, z);
+    if (state?.wildlife) wildlife(ctx, state.wildlife, tick, status.paused, bounds);
     for (const [key, item] of Object.entries(world.objects)) {
       const [x, y] = item.xy, chosen = selected === key;
       ellipse(ctx, x, y, 11, 11, chosen ? "#615133" : "#25362bdc",

@@ -160,7 +160,7 @@ function paintPanel() {
     creations: () => [creations, olderCreations, moreCreations],
     talk: () => [messages, visitor.active, findVisitorPlace(visitor), close, identity?.name, status.paused],
     object: () => [selection, objectResult, findVisitorPlace(visitor)],
-    admin: () => [config, status.paused, status.busy, status.step_pending, status.error, backups, inventory],
+    admin: () => [config, status.paused, status.busy, status.step_pending, status.error, backups, inventory, simulation.ecology?.populations],
   }[tab]();
   const next = JSON.stringify([mode, tab, relevant]);
   if (signature === next) return;
@@ -388,6 +388,38 @@ function showAdmin() {
   const children = [title("Simulation"), controls, statusLine,
     button("Refresh model list", loadModels, "subtle"), title("Local inference"),
     append(form, append(node("label", "Ollama model"), model), grid, apply)];
+  const environment = simulation.ecology;
+  if (environment) {
+    const wildlifeForm = node("form", undefined, "fields");
+    wildlifeForm.id = "wildlife-configuration";
+    const bounds = {squirrel: 12, songbird: 24, mouse: 8, butterfly: 16, frog: 6};
+    const populationFields = Object.entries(environment.populations).map(([species, count]) => {
+      const control = field(species[0].toUpperCase() + species.slice(1), species, count);
+      control.lastChild.min = 0;
+      control.lastChild.max = bounds[species];
+      return control;
+    });
+    const save = node("button", "Save populations"); save.type = "submit";
+    wildlifeForm.append(append(node("div", undefined, "grid-fields"), ...populationFields), save);
+    const previous = $("wildlife-configuration");
+    if (previous?.dataset.modified) {
+      for (const [species, value] of new FormData(previous)) wildlifeForm.elements[species].value = value;
+      wildlifeForm.dataset.modified = "yes";
+    }
+    wildlifeForm.addEventListener("input", () => { wildlifeForm.dataset.modified = "yes"; });
+    wildlifeForm.addEventListener("submit", event => {
+      event.preventDefault();
+      const counts = Object.fromEntries([...new FormData(wildlifeForm)].map(([key, value]) => [key, Number(value)]));
+      delete wildlifeForm.dataset.modified;
+      run(async () => { await post("admin/ecology", counts); toast("Populations saved."); }, save);
+    });
+    children.push(title("Ecology"), muted(environment.worker_alive ? "Environmental simulation online" : "Environmental simulation offline"),
+      button(config.quiet ? "Restore normal activity" : "Use quiet mode", async () => {
+        const quiet = !config.quiet;
+        await post("admin/configure", {quiet});
+        toast(quiet ? "Quiet mode enabled." : "Normal activity restored.");
+      }), wildlifeForm);
+  }
   if (backups.length) {
     const selector = node("select");
     for (const id of backups) {

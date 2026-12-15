@@ -19,7 +19,7 @@ from .knowledge import LocalArchive
 from .migrations import CURRENT_VERSION, valid_world_id
 from .simulation import Simulation
 from .store import FileLease, Store
-from .terrain import CHUNK, SIZE, terrain_chunk
+from .terrain import CHUNK, SIZE
 
 PROJECT = Path(__file__).resolve().parent.parent
 DEFAULT_PORT = 8765
@@ -173,7 +173,7 @@ class LocalHandler(BaseHTTPRequestHandler):
             if not (0 <= cx < SIZE // CHUNK and 0 <= cy < SIZE // CHUNK):
                 self.response(404, {"error": "Region chunk unavailable."})
                 return
-            self.response(200, {"x": cx, "y": cy, "terrain": terrain_chunk(cx, cy)})
+            self.response(200, sim.chunk_data(cx, cy))
         elif path == "/api/state":
             self.response(200, sim.snapshot())
         elif path == "/api/models":

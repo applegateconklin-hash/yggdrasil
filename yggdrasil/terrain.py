@@ -85,8 +85,9 @@ def open_tile(tile):
 
 
 @lru_cache(maxsize=128)
-def grid_path(start, goal):
-    if not open_tile(start) or not open_tile(goal):
+def grid_path(start, goal, clearance=clear_segment):
+    if (not open_tile(start) or not open_tile(goal)
+            or not clearance(center(*start), center(*start)) or not clearance(center(*goal), center(*goal))):
         return ()
     frontier = [(dist(start, goal), 0, start)]
     costs = {start: 0}
@@ -108,7 +109,7 @@ def grid_path(start, goal):
                 continue
             if dx and dy and not (open_tile((x + dx, y)) and open_tile((x, y + dy))):
                 continue
-            if not clear_segment(center(*current), center(*neighbor)):
+            if not clearance(center(*current), center(*neighbor)):
                 continue
             costs[neighbor] = new_cost
             previous[neighbor] = current
@@ -116,19 +117,19 @@ def grid_path(start, goal):
     return ()
 
 
-def navigate(a, b):
-    if clear_segment(a, b):
+def navigate(a, b, clearance=clear_segment):
+    if clearance(a, b):
         return [list(a), list(b)]
-    route = grid_path(tile_at(*a), tile_at(*b))
+    route = grid_path(tile_at(*a), tile_at(*b), clearance)
     if not route:
         return []
     points = [tuple(a), *(center(*p) for p in route), tuple(b)]
-    if not clear_segment(points[0], points[1]) or not clear_segment(points[-2], points[-1]):
+    if not clearance(points[0], points[1]) or not clearance(points[-2], points[-1]):
         return []
     # Collapse consecutive visible waypoints without cutting corners.
     simplified = [points[0]]
     for index in range(1, len(points) - 1):
-        if not clear_segment(simplified[-1], points[index + 1]):
+        if not clearance(simplified[-1], points[index + 1]):
             simplified.append(points[index])
     return [list(p) for p in (*simplified, points[-1])]
 

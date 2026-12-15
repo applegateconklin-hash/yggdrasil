@@ -44,4 +44,13 @@ The region spans 160 × 160 cells. Each cell is 20 world units. Tile coordinates
 
 The server supplies a region manifest and chunk terrain at `/api/terrain/{x}/{y}`, where each chunk coordinate ranges from 0 through 9. Each row encodes 16 terrain classes using indices into the manifest's terrain list. Stable environmental obstacles and paths use the same world units. The backend owns passability, segment validation, route selection and arrival. Drag, use the wheel or pinch to move the map camera. **Village** returns the camera without moving either actor.
 
-An inhabitant can choose known destinations and walk toward areas connected to its current landmark. Arrival records when the resident discovered a new place. The M01 geometry is explicit, with a per-world seed for surface variation and later ecology. Artwork families, habitat populations and perception refinements follow in M02–M04.
+An inhabitant can choose known destinations and walk toward areas connected to its current landmark. Arrival records when the resident discovered a new place. The world seed drives the persistent habitat. Protected travel corridors and the central village use the authored layout.
+
+
+## Ecology
+
+The region seed deterministically places 1,287 environmental instances across tree cover, shrubs, meadow flowers, woodland floor, fallen wood, stone and riverside vegetation. Generated objects keep stable IDs and physical footprints where applicable. The generator protects building approaches, named travel corridors, the bridge and the Moss Clearing parcel. Flora appear in region chunk responses. Ground texture remains decorative.
+
+The default wildlife population is 8 squirrels, 16 songbirds, 6 mice, 12 butterflies and 4 frogs. **Administrator → Ecology** sets population counts and enables quiet mode. The ecology worker runs every 0.5 seconds or every 2 seconds in quiet mode. Simulated motion, behavior, home habitat, squirrel cache counters, population controls and each animal's seeded decision counter are saved with the world. Pausing freezes progress. The worker runs independently of the browser and cognition.
+
+Quiet mode keeps at least 60 seconds between successful autonomous decisions, disables retries and requests shorter model residency. Explicit single-step remains available. M07 will connect weather and civil time to the environment. M04 will make nearby plants and animals part of resident perception.

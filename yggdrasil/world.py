@@ -97,12 +97,13 @@ OBJECTS = {
 }
 
 
-def route(start, finish):
+def route(start, finish, clearance=None):
     if start == finish:
         return [[PLACES[start]["x"], PLACES[start]["y"]]]
     if start not in VILLAGE or finish not in VILLAGE:
         a, b = PLACES[start], PLACES[finish]
-        return navigate((a["x"], a["y"]), (b["x"], b["y"]))
+        points = (a["x"], a["y"]), (b["x"], b["y"])
+        return navigate(*points, clearance=clearance) if clearance else navigate(*points)
     for end, hub, bends in PATHS:
         if (start, finish) in ((end, hub), (hub, end)):
             points = [[PLACES[end]["x"], PLACES[end]["y"]], *bends,

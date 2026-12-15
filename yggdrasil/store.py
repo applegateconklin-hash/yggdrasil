@@ -121,7 +121,7 @@ class Store:
             self.db.execute("PRAGMA foreign_keys = ON")
             self.db.execute("PRAGMA journal_mode = WAL")
             self.db.execute("PRAGMA synchronous = FULL")
-        except (OSError, ValueError, RuntimeError, sqlite3.DatabaseError):
+        except BaseException:
             self.close()
             raise
 

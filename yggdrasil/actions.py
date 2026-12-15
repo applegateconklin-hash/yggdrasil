@@ -111,9 +111,10 @@ class Outcome:
 
 
 class Actions:
-    def __init__(self, store, archive):
+    def __init__(self, store, archive, habitat=None):
         self.store = store
         self.archive = archive
+        self.habitat = habitat
 
     def execute(self, db, state, data, decision, metrics):
         duplicate = db.execute("SELECT event_id FROM decisions WHERE id=?", (decision,)).fetchone()
@@ -192,7 +193,7 @@ class Actions:
 
     def act_move(self, db, state, target, title, body, folder, data):
         start = state["place"]
-        points = route(start, target)
+        points = route(start, target, self.habitat.clear if self.habitat else None)
         if not points:
             raise Rejected("No walkable route reaches that place.")
         distance = sum(math.dist(a, b) for a, b in zip(points, points[1:]))

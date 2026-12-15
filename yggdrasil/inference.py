@@ -130,7 +130,7 @@ class Ollama:
         result = self.request("/api/chat", {
             "model": model, "messages": [{"role": "system", "content": system},
                                           {"role": "user", "content": observation}],
-            "stream": False, "think": think, "format": schema, "keep_alive": "2m",
+            "stream": False, "think": think, "format": schema, "keep_alive": "15s" if config.get("quiet") else "2m",
             "options": {"num_ctx": config["context"], "num_predict": config["tokens"], "temperature": 0.65},
         }, timeout=config["timeout"], inference=True)
         if not isinstance(result, dict) or not result.get("done"):

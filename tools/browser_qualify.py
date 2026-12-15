@@ -127,6 +127,7 @@ def browser_checks(origin, output, headed):
         page.get_by_role("button", name="Administrator").click()
         page.get_by_role("button", name="Save snapshot").click()
         expect(page.get_by_role("status")).to_contain_text("Saved snapshot-")
+        baseline = local_json(origin, "/api/state")
         page.get_by_role("button", name="Resume").click()
         expect(page.get_by_role("button", name="Pause", exact=True)).to_be_enabled()
         event = local_json(origin, "/api/state")["events"][0]["id"]
@@ -134,6 +135,12 @@ def browser_checks(origin, output, headed):
         browser.close()
         until(lambda: new_event(origin, event, "inspect"), timeout=9)
         checks["browser_closed_backend_continued"] = True
+        previous = {animal["id"]: (animal["x"], animal["y"]) for animal in baseline["wildlife"]}
+        def wildlife_progress():
+            state = local_json(origin, "/api/state")
+            return (state["ecology"]["transitions"] > baseline["ecology"]["transitions"]
+                    and any((a["x"], a["y"]) != previous[a["id"]] for a in state["wildlife"]))
+        checks["wildlife_advanced_without_viewers"] = bool(until(wildlife_progress, timeout=9))
         local_json(origin, "/api/admin/pause", {})
         mobile = playwright.chromium.launch(channel="chrome", headless=not headed)
         compact = mobile.new_page(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True)

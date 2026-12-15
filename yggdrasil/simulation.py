@@ -7,9 +7,10 @@ import time
 import uuid
 
 from .actions import Actions, Rejected, close_to_resident, finish, offer, schema, text
+from .ecology import Ecology, LIMITS, habitat_for, initial_wildlife
 from .inference import InferenceError, MalformedOutput, permitted_model
-from .terrain import clear_segment, region_manifest
-from .world import OBJECTS, PLACES, PATHS, visitor_place
+from .terrain import region_manifest, terrain_chunk
+from .world import OBJECTS, PLACES, PATHS, resident_position, visitor_place
 
 SYSTEM = """You are the sole resident of a small persistent world. You can choose how to spend your time.
 Return exactly one offered choice as JSON, with only the fields in the specified output form.
@@ -37,8 +38,6 @@ class Simulation:
     def __init__(self, store, provider, archive, *, clock=time.monotonic):
         self.store, self.provider, self.archive = store, provider, archive
         self.actions = Actions(store, archive)
-        with store.lock:
-            self.region_seed = store.db.execute("SELECT seed FROM region WHERE id='midgard'").fetchone()[0]
         self.clock = clock
         self.condition = threading.Condition()
         self.epoch = 0
@@ -52,8 +51,11 @@ class Simulation:
         self.walk_time = 0
         self.checkpoint = self.clock()
         self.failures = 0
+        self.ecology_checkpoint = self.clock()
+        self.ecology_update = self.clock()
         with store.transaction() as db:
             state = store.state(db)
+            self.load_ecology(db)
             state["visitor"]["active"] = False
             self.anchor_tick = state["tick"]
             self.anchor_time = self.clock()
@@ -62,6 +64,59 @@ class Simulation:
             store.save(db, state)
         self.worker = threading.Thread(target=self.scheduler, name="yggdrasil-cognition")
         self.worker.start()
+        self.environment = threading.Thread(target=self.environment_loop, name="yggdrasil-ecology")
+        self.environment.start()
+
+    def load_ecology(self, db):
+        self.region_seed = db.execute("SELECT seed FROM region WHERE id='midgard'").fetchone()[0]
+        data = json.loads(db.execute("SELECT state FROM ecology WHERE id=1").fetchone()[0])
+        self.habitat = habitat_for(self.region_seed)
+        self.actions.habitat = self.habitat
+        self.ecology = Ecology(self.habitat, data["animals"])
+        self.ecology.transitions = data["transitions"]
+        self.populations = data["populations"]
+
+    def save_ecology(self, db):
+        data = {"populations": self.populations, "animals": self.ecology.animals,
+                "transitions": self.ecology.transitions}
+        db.execute("UPDATE ecology SET state=? WHERE id=1", (json.dumps(data, separators=(",", ":")),))
+
+    def environment_loop(self):
+        while True:
+            with self.condition:
+                if self.stopping:
+                    return
+                now = self.clock()
+                if not self.paused and now >= self.ecology_update:
+                    with self.store.lock:
+                        state = self.world(self.store.db)
+                    actors = [resident_position(state)] if state["identity"] else []
+                    visitor = state["visitor"]
+                    if visitor["active"]:
+                        actors.append((visitor["x"], visitor["y"]))
+                    self.ecology.tick(state["tick"], actors)
+                    self.ecology_update = now + (2 if state["config"].get("quiet") else .5)
+                    if now - self.ecology_checkpoint >= 5:
+                        with self.store.transaction() as db:
+                            self.save_ecology(db)
+                            self.store.save(db, state)
+                        self.ecology_checkpoint = now
+                        self.checkpoint = now
+                delay = 1 if self.paused else max(0.02, self.ecology_update - self.clock())
+                self.condition.wait(timeout=delay)
+
+    def configure_ecology(self, data, now):
+        if not data or data.keys() - LIMITS.keys() or any(
+            type(value) is not int or not 0 <= value <= LIMITS[key] for key, value in data.items()
+        ):
+            raise Rejected("Use a whole population count within the species limits.")
+        populations = self.populations | data
+        earlier = {animal["id"]: animal for animal in self.ecology.animals}
+        animals = initial_wildlife(self.habitat, populations)
+        for animal in animals:
+            animal["next"] += now
+        self.ecology.animals = [earlier.get(animal["id"], animal) for animal in animals]
+        self.populations = populations
 
     def tick(self):
         return round(self.anchor_tick + (0 if self.paused else self.clock() - self.anchor_time), 3)
@@ -173,7 +228,8 @@ class Simulation:
 
     def run_decision(self, config, choices, observation, epoch):
         decision = uuid.uuid4().hex
-        for attempt in range(config["retries"] + 1):
+        retries = 0 if config.get("quiet") else config["retries"]
+        for attempt in range(retries + 1):
             failure = None
             try:
                 proposal, metrics = self.provider.complete(
@@ -197,7 +253,7 @@ class Simulation:
                 if failure is None:
                     self.failures = 0
                     self.phase, self.error = "ready", None
-                    self.next_due = self.clock() + config["interval"]
+                    self.next_due = self.clock() + max(config["interval"], 60 if config.get("quiet") else 0)
                     return
                 kind, detail = failure
                 with self.store.transaction() as db:
@@ -207,7 +263,7 @@ class Simulation:
                     self.store.save(db, state)
                 self.phase = "unavailable" if kind == "inference_error" else "error"
                 self.error = detail
-                if kind == "inference_error" or attempt >= config["retries"]:
+                if kind == "inference_error" or attempt >= retries:
                     self.failures += 1
                     self.next_due = self.clock() + min(180, max(config["interval"], 15) * self.failures)
                     return
@@ -234,11 +290,20 @@ class Simulation:
                 "SELECT id,speaker,body,pending,reply_to FROM messages ORDER BY id DESC LIMIT 32")][::-1]
             state["creations"] = self.store.artifacts(db)
             state["backups"] = self.store.backup_ids()
+            state["wildlife"] = json.loads(json.dumps(self.ecology.animals))
+            state["ecology"] = {"populations": self.populations.copy(), "transitions": self.ecology.transitions,
+                                "worker_alive": self.environment.is_alive(),
+                                "recent_updates": len(self.ecology.update_ms),
+                                "peak_update_ms": round(max(self.ecology.update_ms, default=0), 3)}
             return state
 
     def static_world(self):
         return {"places": PLACES, "paths": PATHS, "objects": OBJECTS,
                 "catalog": self.archive.browse(), "region": region_manifest(self.region_seed)}
+
+    def chunk_data(self, cx, cy):
+        plants = self.habitat.chunks.get((cx, cy), ())
+        return {"x": cx, "y": cy, "terrain": terrain_chunk(cx, cy), "instances": plants}
 
     def visitor(self, action, data):
         with self.condition, self.store.transaction() as db:
@@ -289,7 +354,7 @@ class Simulation:
         old_place = visitor_place(visitor["x"], visitor["y"])
         scale = 13 / math.hypot(dx, dy)
         x, y = round(visitor["x"] + dx * scale, 1), round(visitor["y"] + dy * scale, 1)
-        if clear_segment((visitor["x"], visitor["y"]), (x, y)):
+        if self.habitat.clear((visitor["x"], visitor["y"]), (x, y)):
             visitor.update(x=x, y=y)
         place = visitor_place(visitor["x"], visitor["y"])
         if place and place != old_place:
@@ -338,7 +403,7 @@ class Simulation:
                 safety = self.store.backup()
                 self.store.restore(identifier)
                 with self.store.lock:
-                    self.region_seed = self.store.db.execute("SELECT seed FROM region WHERE id='midgard'").fetchone()[0]
+                    self.load_ecology(self.store.db)
                 result = {"id": identifier, "before_restore": safety}
                 self.epoch += 1
                 self.phase, self.error = "ready", None
@@ -351,6 +416,9 @@ class Simulation:
                     self.step_pending = False
                     self.epoch += 1
                     self.next_due = self.clock()
+                    self.ecology_update = self.clock()
+                    if self.paused:
+                        self.save_ecology(db)
                 elif command == "step":
                     if not self.paused or self.busy or self.step_pending:
                         raise Rejected("Single-step requires a paused simulation with no pending decision.")
@@ -362,6 +430,12 @@ class Simulation:
                     self.phase, self.error = "ready", None
                     self.failures = 0
                     self.next_due = self.clock()
+                elif command == "ecology":
+                    self.configure_ecology(data, state["tick"])
+                    self.save_ecology(db)
+                    result["populations"] = self.populations.copy()
+                elif command == "backup":
+                    self.save_ecology(db)
                 elif command == "restore":
                     state = self.store.state(db)
                     self.reanchor(state["tick"])
@@ -379,11 +453,13 @@ class Simulation:
 
     @staticmethod
     def configuration(current, data):
-        if data.keys() - {"model", *RANGES} or not data:
+        if data.keys() - {"model", "quiet", *RANGES} or not data:
             raise Rejected("Unknown configuration fields.")
         for key, (minimum, maximum) in RANGES.items():
             if key in data and (type(data[key]) is not int or not minimum <= data[key] <= maximum):
                 raise Rejected(f"{key} must be between {minimum} and {maximum}.")
+        if "quiet" in data and type(data["quiet"]) is not bool:
+            raise Rejected("Quiet mode must be true or false.")
         if "model" in data and not permitted_model(data["model"]):
             raise Rejected("Choose a locally installed model name with an explicit tag.")
         return current | data
@@ -396,8 +472,10 @@ class Simulation:
             self.condition.notify_all()
         self.provider.cancel()
         self.worker.join(timeout=8)
+        self.environment.join(timeout=5)
         with self.condition, self.store.transaction() as db:
             state = self.world(db)
+            self.save_ecology(db)
             self.store.event(db, state, "system", "stop", "Simulation stopped and persisted its state.")
             self.store.save(db, state)
         self.store.close()
