@@ -11,7 +11,7 @@ from urllib.error import HTTPError
 from urllib.request import urlopen
 
 from yggdrasil.actions import Rejected
-from yggdrasil.inference import InferenceError, MalformedOutput, Ollama, decode
+from yggdrasil.inference import InferenceError, MalformedOutput, Ollama, decode, has_local_weights
 from yggdrasil.knowledge import LocalArchive
 from yggdrasil.server import LocalServer
 from yggdrasil.simulation import Simulation
@@ -204,6 +204,14 @@ class WorldTests(unittest.TestCase):
             self.assertFalse(state["reachable"])
             with self.assertRaises(InferenceError):
                 client.complete("system", "observation", {}, {"model": "qwen3.8:27b"})
+
+    def test_ollama_requires_local_weight_manifest_before_generation(self):
+        local = {"model_info": {"architecture": "qwen"},
+                 "modelfile": "FROM C:/ollama/models/blobs/sha256-" + "1" * 64}
+        self.assertTrue(has_local_weights(local))
+        self.assertFalse(has_local_weights(local | {"remote_model": "remote:model"}))
+        self.assertFalse(has_local_weights(local | {"modelfile": "FROM external:model"}))
+        self.assertFalse(has_local_weights(local | {"modelfile": local["modelfile"] + "\nREMOTE_HOST external"}))
 
     def test_out_of_world_coordinates_and_host_capabilities_are_rejected(self):
         self.decide()

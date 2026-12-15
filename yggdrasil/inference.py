@@ -8,6 +8,7 @@ import time
 from typing import Protocol
 
 MODEL_NAME = re.compile(r"(?:[\w][\w.-]{0,63}/)?[\w][\w.-]{0,120}:[\w.-]{1,48}", re.ASCII)
+LOCAL_WEIGHTS = re.compile(r"^FROM\s+.*[/\\]blobs[/\\]sha256-[0-9a-f]{64}\b", re.IGNORECASE)
 
 
 class InferenceError(RuntimeError):
@@ -21,6 +22,18 @@ class MalformedOutput(ValueError):
 def permitted_model(name):
     return bool(isinstance(name, str) and MODEL_NAME.fullmatch(name) and ".." not in name
                 and "cloud" not in name.casefold())
+
+
+def has_local_weights(metadata):
+    if (not isinstance(metadata, dict) or not metadata.get("model_info")
+            or metadata.get("remote_model") or metadata.get("remote_host")):
+        return False
+    manifest = metadata.get("modelfile")
+    if not isinstance(manifest, str):
+        return False
+    lines = [line.strip() for line in manifest.splitlines()]
+    return (any(LOCAL_WEIGHTS.match(line) for line in lines)
+            and not any(line.upper().startswith(("REMOTE ", "REMOTE_MODEL ", "REMOTE_HOST ")) for line in lines))
 
 
 def decode(raw):
@@ -110,12 +123,9 @@ class Ollama:
         # Ollama can list a locally tagged proxy for a remote model. Check its manifest
         # directly before sending any world or conversation data.
         metadata = self.request("/api/show", {"model": model})
-        if (not isinstance(metadata, dict) or not metadata.get("model_info")
-                or metadata.get("remote_model") or metadata.get("remote_host")
-                or any(line.strip().upper().startswith(("REMOTE ", "REMOTE_MODEL ", "REMOTE_HOST "))
-                       for line in metadata.get("modelfile", "").splitlines())):
+        if not has_local_weights(metadata):
             raise InferenceError("Selected model does not expose a local weight manifest.")
-        options = metadata.get("thinking", {}).get("values", [])
+        options = (metadata.get("thinking") or {}).get("values", [])
         think = "low" if "low" in options and False not in options else False
         result = self.request("/api/chat", {
             "model": model, "messages": [{"role": "system", "content": system},
