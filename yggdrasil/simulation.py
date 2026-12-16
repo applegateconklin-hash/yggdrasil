@@ -6,7 +6,7 @@ import threading
 import time
 import uuid
 
-from . import companion, foundry, mail, making
+from . import companion, foundry, habituation, mail, making
 from .internet_archive import ArchiveError
 from .research import OUTBOUND, Research
 from .knowledge import pages
@@ -280,6 +280,19 @@ class Simulation:
             research = self.research.projection(db, include_passage=current == "internet-archive")
             if research["enabled"] or "current" in research:
                 observation["research"] = research
+        if identity and state["config"].get(habituation.ENABLED):
+            visited = {row[0] for row in db.execute("SELECT place FROM discovered_places WHERE actor=?", (actor,))}
+            read = {row[0] for row in db.execute("SELECT resource FROM reading_progress WHERE actor=?", (actor,))}
+            read.update(state["recent_readings"])
+            subjects = {}
+            for choice in choices:
+                kind, _, resource = choice.partition(":")
+                if kind == "read" and (subject := self.archive.subject(resource)):
+                    subjects[resource] = habituation.subject_name(subject)
+            frame = habituation.scene_stamp(scene["direct"], sky, observation["inventory"],
+                                            observation["nearby_made_objects"])
+            observation["habituation"] = habituation.projection(state, actor, choices, frame, visited,
+                                                               read, subjects, plans)
         return self.encode_observation(observation, state["config"])
 
     @staticmethod
@@ -313,6 +326,11 @@ class Simulation:
             encoded = encode()
         if len(encoded.encode()) > budget:
             observation["choices"] = {key: label[:70] for key, label in observation["choices"].items()}
+            encoded = encode()
+        if len(encoded.encode()) > budget and "habituation" in observation:
+            signals = observation["habituation"]
+            signals["possible_discoveries"] = dict(list(signals["possible_discoveries"].items())[:1])
+            signals["repeated_voluntary_engagement"] = signals["repeated_voluntary_engagement"][:1]
             encoded = encode()
         if len(encoded.encode()) > budget:
             for memory in observation["recalled_memory"]:
@@ -395,13 +413,18 @@ class Simulation:
 
     def choose_action(self, config, choices, observation, epoch, conversation_revision, decision, record):
         retries = 0 if config.get("quiet") else config["retries"]
+        system = SYSTEM
+        if config.get(habituation.ENABLED) and "awaken" not in choices:
+            system += (" Habituation data describes past repetition and current opportunities. The three values "
+                       "cover recent, medium and longer intervals. They are observations, with no rewards or "
+                       "required choices. Continue a pursuit, revisit a favorite, rest or try something else as you choose.")
         for attempt in range(retries + 1):
             failure = None
             metrics = {}
             started = time.perf_counter()
             try:
                 proposal, metrics = self.provider.complete(
-                    SYSTEM + (" The prior response was unusable. Choose one listed action using its exact form."
+                    system + (" The prior response was unusable. Choose one listed action using its exact form."
                               if attempt else ""), observation, schema(choices), config)
             except InferenceError as exc:
                 failure = ("inference_error", str(exc))
@@ -995,13 +1018,15 @@ class Simulation:
 
     @staticmethod
     def configuration(current, data):
-        if data.keys() - {"model", "quiet", *RANGES} or not data:
+        if data.keys() - {"model", "quiet", habituation.ENABLED, *RANGES} or not data:
             raise Rejected("Unknown configuration fields.")
         for key, (minimum, maximum) in RANGES.items():
             if key in data and (type(data[key]) is not int or not minimum <= data[key] <= maximum):
                 raise Rejected(f"{key} must be between {minimum} and {maximum}.")
         if "quiet" in data and type(data["quiet"]) is not bool:
             raise Rejected("Quiet mode must be true or false.")
+        if habituation.ENABLED in data and type(data[habituation.ENABLED]) is not bool:
+            raise Rejected("Habituation signals must be true or false.")
         if "model" in data and not permitted_model(data["model"]):
             raise Rejected("Choose a locally installed model name with an explicit tag.")
         return current | data

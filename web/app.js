@@ -791,7 +791,9 @@ function showAdmin() {
   });
   const children = [title("Simulation"), controls, statusLine,
     button("Refresh model list", loadModels, "subtle"), title("Local inference"),
-    append(form, append(node("label", "Ollama model"), model), grid, apply)];
+    append(form, append(node("label", "Ollama model"), model), grid, apply),
+    button(config.habituation ? "Disable habituation signals" : "Enable habituation signals",
+      () => post("admin/configure", {habituation: !config.habituation}))];
   const environment = simulation.ecology;
   if (environment) {
     const wildlifeForm = node("form", undefined, "fields");

@@ -1,14 +1,15 @@
 """Allowlisted action offers and authoritative action execution."""
 
 import hashlib
+import json
 import math
 from dataclasses import dataclass
 
-from . import companion, foundry, mail, making, mimir
+from . import companion, foundry, habituation, mail, making, mimir
 from .internet_archive import ArchiveError
 from .knowledge import CATALOG_PAGE, pages
 from .memory import known_evidence
-from .perception import visible_habitat, visible_visitor, visible_wildlife
+from .perception import describe, visible_habitat, visible_visitor, visible_wildlife
 from .world import OBJECTS, PLACES, available_places, resident_position, route
 
 
@@ -261,11 +262,18 @@ class Actions:
         optional = OPTIONAL.get(kind, set())
         if not required <= data.keys() or data.keys() - {"choice"} - required - optional:
             raise Rejected("Unexpected or missing action fields.")
+        track = state["config"].get(habituation.ENABLED) and state["identity"] is not None
+        place = state["place"]
+        scene = self.habituation_scene(db, state) if track else None
         if kind.startswith("ia_"):
             try:
                 event, summary = self.research.act(db, self.store, state, kind, target, data, decision, metrics)
             except ArchiveError as exc:
                 raise Rejected(str(exc)) from exc
+            if track:
+                details = json.loads(db.execute("SELECT details FROM events WHERE id=?", (event,)).fetchone()[0])
+                self.record_habituation(state, scene, place, event, choice, details)
+                self.store.save(db, state)
             return Outcome(event, summary)
         if "shared" in data and type(data["shared"]) is not bool:
             raise Rejected("Shared must be a boolean.")
@@ -286,6 +294,13 @@ class Actions:
         event_details = {"choice": choice, "decision": decision, "model": state["config"]["model"],
                          "metrics": metrics}
         reading_link = (state["activity"].get("resource"), state["activity"].get("page"))
+        changed_writing = False
+        if track and kind in habituation.WRITING and body:
+            originals = db.execute("SELECT body FROM artifacts WHERE kind IN ('write','draft','book','story','note') "
+                                   "OR id=? ORDER BY updated_event DESC LIMIT 4", (target,))
+            changed_writing = habituation.new_writing(body, (row[0] for row in originals))
+        purposeful_wait = track and kind == "idle" and db.execute(
+            "SELECT 1 FROM ia_jobs WHERE status IN ('queued','running') LIMIT 1").fetchone() is not None
         intent = None
         if self.research and kind in {"reflect", "remember"}:
             source = self.research.current_source(db, state)
@@ -451,8 +466,28 @@ class Actions:
             else:
                 entries = [item for item in identity[category] if item["title"].casefold() != name.casefold()]
                 identity[category] = [entry, *entries[:15]]
+        if track:
+            self.record_habituation(state, scene, place, event, choice, event_details,
+                                     journal=body if kind == "reflect" else "", changed_writing=changed_writing,
+                                     purposeful_wait=purposeful_wait)
         self.store.save(db, state)
         return Outcome(event, summary)
+
+    def habituation_scene(self, db, state):
+        direct = describe(state, self.habitat, self.wildlife())["direct"]
+        sky = self.sky.view(state) if self.sky else {}
+        stock = foundry.visible_inventory(db, self.store.resident_id, state["place"])
+        return habituation.scene_stamp(direct, sky, stock, making.nearby_items(db, state))
+
+    def record_habituation(self, state, scene, place, event, choice, details, **outcome):
+        kind, _, resource = choice.partition(":")
+        subject = self.archive.subject(resource) if kind in mimir.LOCAL_READS else None
+        if subject:
+            subject = habituation.subject_name(subject)
+        if kind in habituation.ARCHIVE_READS:
+            subject = "Internet Archive reading"
+        habituation.record(state, self.store.resident_id, tick=state["tick"], event=event, choice=choice,
+                           details=details, place=place, scene=scene, subject=subject, **outcome)
 
     def prepare_intention(self, db, target, data, title, body, offered):
         actor = self.store.resident_id

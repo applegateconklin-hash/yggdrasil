@@ -110,3 +110,13 @@ class LocalArchive:
                 if row:
                     return dict(row)
         return None
+
+    def subject(self, resource_id):
+        if resource_id in BUILTIN:
+            return BUILTIN[resource_id].subject
+        if self.store:
+            with self.store.lock:
+                row = self.store.db.execute("SELECT subject FROM library_works WHERE id=?", (resource_id,)).fetchone()
+            if row:
+                return row[0]
+        return None
