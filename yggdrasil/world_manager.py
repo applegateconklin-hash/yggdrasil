@@ -20,6 +20,9 @@ FIELD_SETS = {
     "switch": {"target"},
 }
 
+FRESH_LIBRARY_SETTINGS = ("local_imports_only", "hidden_library_subjects", "archive_only", "model",
+                          "context", "tokens", "timeout", "interval", "retries", "quiet", "reply_grace")
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS saved_worlds (
@@ -272,8 +275,10 @@ class WorldManager:
         root.mkdir(exist_ok=True)
         holding = root / ("new-" + uuid.uuid4().hex)
         holding.mkdir()
-        with closing(Store(holding / "world.sqlite3", terrain_seed=seed)) as candidate, candidate.lock:
+        with closing(Store(holding / "world.sqlite3", terrain_seed=seed)) as candidate:
             item = SavedWorld(candidate.world_id, name, True, utc(), forked_from=current.id if fresh else None)
+            if fresh:
+                self.seed_imported_library(candidate)
             state = verify(candidate.db, full=True)
             if state["identity"] is not None:
                 raise RuntimeError("A new world must begin without an inherited identity.")
@@ -281,6 +286,26 @@ class WorldManager:
         holding.rename(target.parent)
         self.verify_world(item)
         return item
+
+    def seed_imported_library(self, candidate):
+        source = self.active.store
+        with source.lock:
+            config = source.state(source.db)["config"]
+            if config.get("local_imports_only") is not True:
+                return
+            books = source.db.execute(
+                "SELECT id,title,subject,body,provenance,license FROM library_works ORDER BY rowid").fetchall()
+            enabled = source.db.execute("SELECT enabled FROM ia_runtime WHERE id=1").fetchone()[0]
+        with candidate.transaction() as db:
+            fresh = candidate.state(db)
+            fresh["config"].update({key: config[key] for key in FRESH_LIBRARY_SETTINGS if key in config})
+            event = candidate.event(db, fresh, "admin", "library_import",
+                                    "Prepared the selected imported library for the new world.",
+                                    imported_books=len(books))
+            db.executemany("INSERT INTO library_works VALUES (?,?,?,?,?,?,?)",
+                           [(*row, event) for row in books])
+            db.execute("UPDATE ia_runtime SET enabled=? WHERE id=1", (enabled,))
+            candidate.save(db, fresh)
 
     def checkpoint(self, store, name):
         requested = label(name)

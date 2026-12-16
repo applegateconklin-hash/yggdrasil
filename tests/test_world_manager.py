@@ -64,6 +64,32 @@ class ManagedWorldsTests(unittest.TestCase):
             return {table: [tuple(row) for row in sim.store.db.execute(f"SELECT * FROM {table} ORDER BY 1")]
                     for table in ("artifacts", "memories", "decisions", "messages")}
 
+    def test_fresh_awakening_carries_imported_library_and_inference_settings(self):
+        work = self.active.steward("library", {"title": "An Imported Reader", "subject": "Literature",
+            "body": "The owner provided this fixture.", "provenance": "Synthetic fixture", "license": "Original"})["id"]
+        original = self.active.store
+        self.step({"choice": "search", "body": "An Imported Reader"})
+        self.step({"choice": f"read:{work}"})
+        self.step({"choice": f"bookmark:{work}"})
+        with original.transaction() as db:
+            state = original.state(db)
+            state["config"].update(local_imports_only=True, context=8192, tokens=1600, archive_only=False)
+            original.save(db, state)
+        baseline = self.historical()
+        self.execute("fresh", name="New imported library world", terrain="reuse", confirm=True)
+        self.assertNotEqual(self.active.store.world_id, self.base_id)
+        with self.active.store.lock:
+            state = self.active.store.state(self.active.store.db)
+            self.assertEqual((state["config"]["context"], state["config"]["tokens"]), (8192, 1600))
+            self.assertIsNone(state["identity"])
+            self.assertFalse(state["recent_readings"])
+            self.assertEqual(self.active.store.db.execute("SELECT count(*) FROM reading_progress").fetchone()[0], 0)
+        self.assertEqual([book["id"] for book in self.active.archive.browse()], [work])
+        self.assertIsNone(self.active.archive.read("book-moth"))
+        with closing(Store(self.base, create=False, expected_world=self.base_id)) as preserved:
+            for table, rows in baseline.items():
+                self.assertEqual([tuple(row) for row in preserved.db.execute(f"SELECT * FROM {table} ORDER BY 1")], rows)
+
     def test_restart_checkpoints_and_lineage_rejection(self):
         original = self.active
         saved_history = self.historical()
