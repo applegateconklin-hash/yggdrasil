@@ -96,6 +96,11 @@ def discovery_order(catalog, read_ids):
     return order
 
 
+def visible_subject(subject, hidden):
+    labels = subject.split(" · ", 2)[:2]
+    return hidden.isdisjoint(label.strip().casefold() for label in labels)
+
+
 class LocalArchive:
     def __init__(self, store=None):
         self.store = store
@@ -103,23 +108,33 @@ class LocalArchive:
     def bind(self, store):
         self.store = store
 
+    def hidden_subjects(self):
+        if not self.store:
+            return set()
+        with self.store.lock:
+            return {row[0].strip().casefold() for row in self.store.db.execute(
+                "SELECT entry.value FROM world, json_each(world.state, '$.config.hidden_library_subjects') AS entry "
+                "WHERE world.id=1 AND entry.type='text'")}
+
     def records(self):
+        hidden = self.hidden_subjects()
         material = list(BUILTIN.values())
         if self.store:
             with self.store.lock:
                 material.extend(Reading(**dict(row)) for row in self.store.db.execute(
                     "SELECT id,title,subject,body,provenance,license FROM library_works ORDER BY rowid DESC LIMIT ?",
                     (STORED_WORK_LIMIT,)))
-        return material
+        return [item for item in material if visible_subject(item.subject, hidden)]
 
     def browse(self):
+        hidden = self.hidden_subjects()
         catalog = [reading.summary() for reading in BUILTIN.values()]
         if self.store:
             with self.store.lock:
                 catalog.extend(dict(row) for row in self.store.db.execute(
                     "SELECT id,title,subject FROM library_works ORDER BY rowid DESC LIMIT ?",
                     (STORED_WORK_LIMIT,)))
-        return catalog
+        return [item for item in catalog if visible_subject(item["subject"], hidden)]
 
     def search(self, query):
         words = set(re.findall(r"\w+", query.casefold()))
@@ -133,12 +148,15 @@ class LocalArchive:
         return [item.summary() for _, item in hits[:CATALOG_PAGE]]
 
     def read(self, resource_id):
+        work = None
         if resource_id in BUILTIN:
-            return asdict(BUILTIN[resource_id])
-        if self.store:
+            work = asdict(BUILTIN[resource_id])
+        elif self.store:
             with self.store.lock:
                 row = self.store.db.execute("SELECT id,title,subject,body,provenance,license FROM library_works WHERE id=?",
                                             (resource_id,)).fetchone()
                 if row:
-                    return dict(row)
+                    work = dict(row)
+        if work and visible_subject(work["subject"], self.hidden_subjects()):
+            return work
         return None

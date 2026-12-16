@@ -77,7 +77,8 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None)
         catalog = opened_catalog(state, archive)
         last_page = max(0, (len(catalog) - 1) // CATALOG_PAGE * CATALOG_PAGE)
         bounds = min(last_page, state.get("catalog_offset", 0))
-        offered = state["activity"].get("results", [])[:CATALOG_PAGE]
+        ids = {book["id"] for book in catalog}
+        offered = [book for book in state["activity"].get("results", [])[:CATALOG_PAGE] if book["id"] in ids]
         recent = set(state["recent_readings"])
         books = {book["id"]: book for book in (*offered, *catalog[bounds:bounds + CATALOG_PAGE],
                                                 *(book for book in catalog if book["id"] in recent))}
@@ -90,7 +91,7 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None)
                 choices[f"open_bookmark:{saved['resource']}"] = f"Return to the bookmarked page of {work['title']}."
         if bounds + CATALOG_PAGE < len(catalog):
             choices["catalog_next"] = "Browse the next library page."
-        if (active := state["activity"].get("resource")) and "page" in state["activity"]:
+        if (active := state["activity"].get("resource")) in ids and "page" in state["activity"]:
             if state["activity"]["page"] + 1 < state["activity"]["pages"]:
                 choices[f"next_page:{active}"] = "Turn the current work to the next section."
             if state["activity"]["page"] > 0:

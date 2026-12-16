@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from tests.support import MockProvider, until
-from yggdrasil.actions import Rejected, finish
+from yggdrasil.actions import Rejected, finish, offer
 from yggdrasil.archive import browse
 from yggdrasil.knowledge import CATALOG_PAGE, LocalArchive
 from yggdrasil import making
@@ -137,6 +137,35 @@ class MakingTests(unittest.TestCase):
                              [book["id"] for book in reopened])
             self.assertEqual(tuple(reopened_store.db.execute(
                 "SELECT page,bookmark FROM reading_progress WHERE resource=?", (key,)).fetchone()), (1, 1))
+
+    def test_hidden_library_subject_preserves_books_and_bookmarks(self):
+        item = self.sim.steward("library", {"title": "A local ethics primer",
+            "subject": "Humanities · Philosophy · Local contributor", "body": "Ethics test entry.",
+            "provenance": "Owner test fixture", "license": "Original fixture text"})["id"]
+        self.step({"choice": "search", "body": "A local ethics primer"})
+        self.step({"choice": f"read:{item}"})
+        self.step({"choice": f"bookmark:{item}"})
+        store = self.sim.store
+        with store.transaction() as db:
+            state = store.state(db)
+            state["config"]["hidden_library_subjects"] = ["Philosophy"]
+            store.save(db, state)
+            offered = offer(state, db, store, self.sim.archive, research=self.sim.research)
+            for choice in ("read", "next_page", "bookmark", "open_bookmark", "reading_note"):
+                self.assertNotIn(f"{choice}:{item}", offered)
+            self.assertIsNotNone(db.execute("SELECT id FROM library_works WHERE id=?", (item,)).fetchone())
+            self.assertEqual(db.execute("SELECT bookmark FROM reading_progress WHERE resource=?", (item,)).fetchone()[0],
+                             0)
+        self.assertIsNone(self.sim.archive.read(item))
+        self.assertIsNone(self.sim.archive.read("book-questions"))
+        self.assertFalse(any(book["id"] == item for book in self.sim.archive.search("ethics primer")))
+        self.assertFalse(any("philosophy" in book["subject"].casefold() for book in self.sim.archive.browse()))
+        self.assertIsNotNone(LocalArchive().read("book-questions"))
+        with store.transaction() as db:
+            state = store.state(db)
+            del state["config"]["hidden_library_subjects"]
+            store.save(db, state)
+        self.assertEqual(self.step({"choice": f"open_bookmark:{item}"})["activity"]["resource"], item)
 
     def test_crafting_place_plant_gift_proposal_and_restart(self):
         gift = self.steward("gift", kind="wood", units=3)
