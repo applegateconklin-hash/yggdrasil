@@ -15,8 +15,8 @@ from .store import FileLease, Store, utc
 
 
 FIELD_SETS = {
-    "checkpoint": {"name"}, "rename": {"name"}, "create": {"name", "terrain", "seed"},
-    "restart": set(), "restore": {"confirm", "checkpoint"}, "fresh": {"confirm", "name", "terrain", "seed"},
+    "checkpoint": {"name"}, "rename": {"name"}, "create": {"name", "terrain", "seed", "welcome_trail"},
+    "restart": set(), "restore": {"confirm", "checkpoint"}, "fresh": {"confirm", "name", "terrain", "seed", "welcome_trail"},
     "switch": {"target"},
 }
 
@@ -254,6 +254,9 @@ class WorldManager:
 
     def spawn(self, data, current, *, fresh=False):
         name = label(data.get("name"))
+        trail = data.get("welcome_trail", False)
+        if type(trail) is not bool:
+            raise Rejected("Choose whether to include the welcome trail.")
         with closing(readonly(self.path)) as db:
             if db.execute("SELECT 1 FROM saved_worlds WHERE label_key=?", (name.casefold(),)).fetchone():
                 raise Rejected("A world with that name already exists.")
@@ -279,6 +282,11 @@ class WorldManager:
             item = SavedWorld(candidate.world_id, name, True, utc(), forked_from=current.id if fresh else None)
             if fresh:
                 self.seed_imported_library(candidate)
+            if trail:
+                with candidate.transaction() as db:
+                    state = candidate.state(db)
+                    state["config"]["welcome_trail"] = True
+                    candidate.save(db, state)
             state = verify(candidate.db, full=True)
             if state["identity"] is not None:
                 raise RuntimeError("A new world must begin without an inherited identity.")

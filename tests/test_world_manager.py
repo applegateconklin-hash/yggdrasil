@@ -9,13 +9,15 @@ from urllib.error import HTTPError
 
 from tests.support import MockProvider, until
 from tools.local_api import local_request
-from yggdrasil.actions import Rejected
+from yggdrasil.actions import Rejected, offer
+from yggdrasil import making
 from yggdrasil.knowledge import LocalArchive
 from yggdrasil.server import LocalServer
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
 from yggdrasil.watchtower import DeviceAccess
 from yggdrasil.world_manager import WorldManager, checked_path, selected_world
+from yggdrasil.welcome_trail import NOTES
 
 
 class ManagedWorldsTests(unittest.TestCase):
@@ -63,6 +65,77 @@ class ManagedWorldsTests(unittest.TestCase):
         with sim.store.lock:
             return {table: [tuple(row) for row in sim.store.db.execute(f"SELECT * FROM {table} ORDER BY 1")]
                     for table in ("artifacts", "memories", "decisions", "messages")}
+
+    def test_optional_owner_welcome_trail_is_local_readable_and_persistent(self):
+        before = self.historical()
+        with self.active.store.lock:
+            self.assertEqual(self.active.store.db.execute("SELECT count(*) FROM world_items").fetchone()[0], 0)
+        with self.assertRaises(Rejected):
+            self.execute("create", name="Invalid trail", welcome_trail="yes")
+        created = self.execute("create", name="New world with notes", welcome_trail=True)["created"]
+        with closing(Store(checked_path(self.base, self.manager.find(created)), create=False)) as saved:
+            self.assertIsNone(saved.state(saved.db)["identity"])
+            self.assertEqual(saved.state(saved.db)["config"]["welcome_trail"], True)
+            self.assertEqual(saved.db.execute("SELECT count(*) FROM world_items").fetchone()[0], 0)
+        self.assertEqual(before, self.historical())
+        self.execute("switch", target=created)
+        self.active.admin("pause", {})
+        until(lambda: not self.active.snapshot()["status"]["busy"])
+        self.step({"choice": "awaken", "title": "New resident", "body": "I am beginning here."})
+        self.assertEqual({item["id"] for item in self.active.snapshot()["world_items"]
+                          if item["kind"] == "note"}, {"welcome-trail-home"})
+        with self.active.store.lock:
+            db = self.active.store.db
+            store = self.active.store
+            self.assertEqual([(row["id"], row["text"]) for row in db.execute(
+                "SELECT id,text FROM world_items ORDER BY rowid")],
+                [(f"welcome-trail-{place}", body) for place, _, body in NOTES])
+            state = store.state(db)
+            state["visitor"].update(x=895, y=228, active=True)
+            self.assertEqual({item["id"] for item in making.visible_items(db, state, "visitor")
+                              if item["kind"] == "note"}, {"welcome-trail-library"})
+            for place, _, _ in NOTES:
+                state["place"] = place
+                choices = offer(state, db, store, self.active.archive, self.active.habitat,
+                                self.active.presence, self.active.research)
+                visible = {key for key in choices if key.startswith("read_note:welcome-trail-")}
+                self.assertEqual(visible, {f"read_note:welcome-trail-{place}"})
+        self.step({"choice": "read_note:welcome-trail-home"})
+        self.assertEqual(self.active.store.db.execute(
+            "SELECT count(*) FROM events WHERE kind='read_note'").fetchone()[0], 1)
+        self.execute("restart")
+        with self.active.store.lock:
+            self.assertEqual(self.active.store.db.execute(
+                "SELECT count(*) FROM world_items WHERE id LIKE 'welcome-trail-%'").fetchone()[0], len(NOTES))
+            self.assertEqual(self.active.store.db.execute(
+                "SELECT count(*) FROM events WHERE kind='read_note'").fetchone()[0], 1)
+        with closing(Store(self.base, create=False, expected_world=self.base_id)) as original:
+            self.assertEqual([tuple(row) for row in original.db.execute("SELECT * FROM world_items")], [])
+            for table, rows in before.items():
+                self.assertEqual([tuple(row) for row in original.db.execute(f"SELECT * FROM {table} ORDER BY 1")], rows)
+
+    def test_fresh_without_opt_in_has_no_trail(self):
+        self.execute("fresh", name="No welcome notes", terrain="reuse", confirm=True)
+        with self.active.store.lock:
+            self.assertNotIn("welcome_trail", self.active.store.state(self.active.store.db)["config"])
+            self.assertEqual(self.active.store.db.execute("SELECT count(*) FROM world_items").fetchone()[0], 0)
+
+    def test_fresh_with_trail_keeps_original_world_and_awaits_awakening(self):
+        before = self.historical()
+        self.execute("fresh", name="A new trail world", terrain="reuse", confirm=True, welcome_trail=True)
+        self.assertNotEqual(self.active.store.world_id, self.base_id)
+        with self.active.store.lock:
+            self.assertIsNone(self.active.store.state(self.active.store.db)["identity"])
+            self.assertEqual(self.active.store.db.execute("SELECT count(*) FROM world_items").fetchone()[0], 0)
+        self.active.admin("pause", {})
+        until(lambda: not self.active.snapshot()["status"]["busy"])
+        self.step({"choice": "awaken", "title": "Trail resident", "body": "I begin at the Hearth."})
+        with self.active.store.lock:
+            self.assertEqual(self.active.store.db.execute(
+                "SELECT count(*) FROM world_items WHERE id LIKE 'welcome-trail-%'").fetchone()[0], len(NOTES))
+        with closing(Store(self.base, create=False, expected_world=self.base_id)) as original:
+            for table, rows in before.items():
+                self.assertEqual([tuple(row) for row in original.db.execute(f"SELECT * FROM {table} ORDER BY 1")], rows)
 
     def test_fresh_awakening_carries_imported_library_and_inference_settings(self):
         work = self.active.steward("library", {"title": "An Imported Reader", "subject": "Literature",

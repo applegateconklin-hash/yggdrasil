@@ -3,7 +3,7 @@
 import math
 from dataclasses import dataclass
 
-from . import companion, foundry, mail, making
+from . import companion, foundry, mail, making, welcome_trail
 from .internet_archive import ArchiveError
 from .knowledge import CATALOG_PAGE, discovery_order, pages
 from .memory import known_evidence
@@ -310,6 +310,8 @@ class Actions:
             db.execute("INSERT INTO profile_history VALUES (?, ?, 'self', ?, ?, NULL)",
                        (event, self.store.resident_id, name, body))
             db.execute("INSERT INTO discovered_places VALUES (?, ?, ?)", (self.store.resident_id, state["place"], event))
+            if state["config"].get("welcome_trail") is True:
+                welcome_trail.install(db, self.store, state)
         elif kind in {"write", "craft", "reflect", "draft", "reading_note"}:
             shared = int(data.get("shared", False)) if kind not in {"reflect", "draft"} else 0
             form = {"reading_note": "note", "write": data.get("genre", "write")}.get(kind, kind)

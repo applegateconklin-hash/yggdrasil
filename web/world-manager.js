@@ -129,13 +129,15 @@ export function createWorldManager(api, {report, reload}) {
     const seedField = field("Terrain seed", seed);
     seedField.hidden = true;
     terrain.addEventListener("change", () => { seedField.hidden = terrain.value !== "custom"; });
+    const welcomeTrail = input("checkbox");
     const parameters = () => {
-      const result = {name: worldName.value, terrain: terrain.value};
+      const result = {name: worldName.value, terrain: terrain.value, welcome_trail: welcomeTrail.checked};
       if (terrain.value === "custom" && seed.value !== "") result.seed = Number(seed.value);
       return result;
     };
     const options = node("div", undefined, "fields");
     options.append(node("h3", "Create or start fresh"), field("World name", worldName), field("Terrain", terrain), seedField,
+      field("Include owner welcome notes in this new world", welcomeTrail),
       action("Create another world", event => update(event.currentTarget, "create", parameters())),
       action("Start fresh and archive current world", event => {
         if (confirm("Archive " + selected.name + " and select a new world with its own awakening?")) {

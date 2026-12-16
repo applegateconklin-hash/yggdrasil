@@ -446,7 +446,7 @@ class Simulation:
             if mode == "admin":
                 state["sky_reference_configured"] = self.sky.settings is not None
                 state["sky_manual"] = state["config"].get("sky_manual", {})
-            state["world_items"] = making.items(db)
+            state["world_items"] = making.visible_items(db, state, mode)
             state["companion"] = companion.public(self.pet)
             state["garden_cat"] = list(companion.OPPORTUNITY) if self.pet is None else None
             state["wildlife"] = json.loads(json.dumps(self.ecology.animals))

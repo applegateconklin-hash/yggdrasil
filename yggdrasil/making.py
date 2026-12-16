@@ -96,6 +96,19 @@ def items(db):
         "SELECT id,kind,asset,x,y,radius,title,growth FROM world_items WHERE x IS NOT NULL ORDER BY y LIMIT ?", (MAX_PIECES,))]
 
 
+def visible_items(db, state, mode):
+    """Keep owner notes out of remote-room render snapshots."""
+    if mode == "visitor":
+        viewer = state["visitor"]
+        x, y = viewer["x"], viewer["y"]
+    else:
+        x, y = resident_position(state)
+    room = visitor_place(x, y)
+    return [item for item in items(db) if item["kind"] != "note" or (
+        (item["x"] - x) ** 2 + (item["y"] - y) ** 2 <= 16900 and
+        (room not in {"home", "workshop", "library"} or visitor_place(item["x"], item["y"]) == room))]
+
+
 def owned_items(db, actor):
     return [dict(row) for row in db.execute(
         "SELECT id,kind,title,x,y FROM world_items WHERE actor=? ORDER BY updated_event DESC LIMIT 32", (actor,))]
@@ -180,12 +193,14 @@ def close_sites(habitat, state, db):
 
 def nearby_items(conn, state):
     x, y = resident_position(state)
-    if visitor_place(x, y) in {"home", "workshop", "library"}:
-        return []
-    return conn.execute("""SELECT id,kind,asset,title,growth FROM world_items
+    room = visitor_place(x, y)
+    indoor = room in {"home", "workshop", "library"}
+    predicate = "AND kind='note'" if indoor else ""
+    rows = conn.execute("""SELECT id,kind,asset,title,growth,x,y FROM world_items
                            WHERE x BETWEEN ? AND ? AND y BETWEEN ? AND ?
-                           AND ((x-?)*(x-?)+(y-?)*(y-?)) <= 16900
-                           ORDER BY updated_event DESC LIMIT 6""", (x-130, x+130, y-130, y+130, x, x, y, y)).fetchall()
+                           AND ((x-?)*(x-?)+(y-?)*(y-?)) <= 16900 """ + predicate +
+                        " ORDER BY updated_event DESC LIMIT 6", (x-130, x+130, y-130, y+130, x, x, y, y)).fetchall()
+    return [row for row in rows if not indoor or visitor_place(row["x"], row["y"]) == room]
 
 
 def suggested_spots(db, habitat, state, pet=None):
