@@ -1,5 +1,6 @@
 """Knowledge providers return bounded resource records and cannot execute actions."""
 
+import json
 import re
 from dataclasses import asdict, dataclass
 from random import shuffle
@@ -108,17 +109,19 @@ class LocalArchive:
     def bind(self, store):
         self.store = store
 
-    def hidden_subjects(self):
+    def catalog_policy(self):
         if not self.store:
-            return set()
+            return True, set()
         with self.store.lock:
-            return {row[0].strip().casefold() for row in self.store.db.execute(
-                "SELECT entry.value FROM world, json_each(world.state, '$.config.hidden_library_subjects') AS entry "
-                "WHERE world.id=1 AND entry.type='text'")}
+            row = self.store.db.execute("SELECT json_extract(state, '$.config') FROM world WHERE id=1").fetchone()
+        config = json.loads(row[0])
+        labels = config.get("hidden_library_subjects", [])
+        hidden = {item.strip().casefold() for item in labels if isinstance(item, str)} if isinstance(labels, list) else set()
+        return config.get("local_imports_only") is not True, hidden
 
     def records(self):
-        hidden = self.hidden_subjects()
-        material = list(BUILTIN.values())
+        include_builtins, hidden = self.catalog_policy()
+        material = list(BUILTIN.values()) if include_builtins else []
         if self.store:
             with self.store.lock:
                 material.extend(Reading(**dict(row)) for row in self.store.db.execute(
@@ -127,8 +130,8 @@ class LocalArchive:
         return [item for item in material if visible_subject(item.subject, hidden)]
 
     def browse(self):
-        hidden = self.hidden_subjects()
-        catalog = [reading.summary() for reading in BUILTIN.values()]
+        include_builtins, hidden = self.catalog_policy()
+        catalog = [reading.summary() for reading in BUILTIN.values()] if include_builtins else []
         if self.store:
             with self.store.lock:
                 catalog.extend(dict(row) for row in self.store.db.execute(
@@ -148,15 +151,17 @@ class LocalArchive:
         return [item.summary() for _, item in hits[:CATALOG_PAGE]]
 
     def read(self, resource_id):
+        include_builtins, hidden = self.catalog_policy()
         work = None
         if resource_id in BUILTIN:
-            work = asdict(BUILTIN[resource_id])
+            if include_builtins:
+                work = asdict(BUILTIN[resource_id])
         elif self.store:
             with self.store.lock:
                 row = self.store.db.execute("SELECT id,title,subject,body,provenance,license FROM library_works WHERE id=?",
                                             (resource_id,)).fetchone()
                 if row:
                     work = dict(row)
-        if work and visible_subject(work["subject"], self.hidden_subjects()):
+        if work and visible_subject(work["subject"], hidden):
             return work
         return None

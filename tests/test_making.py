@@ -167,6 +167,24 @@ class MakingTests(unittest.TestCase):
             store.save(db, state)
         self.assertEqual(self.step({"choice": f"open_bookmark:{item}"})["activity"]["resource"], item)
 
+    def test_import_only_catalog_keeps_import_with_an_original_subject(self):
+        imported = self.sim.steward("library", {"title": "A new literature reader",
+            "subject": "Humanities · Literature · Local contributor", "body": "Readable literature test.",
+            "provenance": "Owner test fixture", "license": "Original fixture text"})["id"]
+        self.step({"choice": "search", "body": "The Lamplighter's Visitor"})
+        self.step({"choice": "read:book-moth"})
+        self.step({"choice": "bookmark:book-moth"})
+        store = self.sim.store
+        with store.transaction() as db:
+            state = store.state(db)
+            state["config"]["local_imports_only"] = True
+            store.save(db, state)
+            self.assertIsNotNone(db.execute("SELECT bookmark FROM reading_progress WHERE resource='book-moth'").fetchone())
+        self.assertEqual([book["id"] for book in self.sim.archive.browse()], [imported])
+        self.assertEqual([book["id"] for book in self.sim.archive.search("literature")], [imported])
+        self.assertIsNone(self.sim.archive.read("book-moth"))
+        self.assertIsNotNone(self.sim.archive.read(imported))
+
     def test_crafting_place_plant_gift_proposal_and_restart(self):
         gift = self.steward("gift", kind="wood", units=3)
         seeds = self.steward("gift", -441, 995, kind="tree_seeds", units=1)
