@@ -10,10 +10,31 @@ import json
 
 from tools.mimir_gpu import GPUWindow, exact_options
 from tools.mimir_qualify import setup_fixture, trial, wire_response
+from tools.qualify_cpu_ollama import reported_compute_devices, reports_library
 from tools.release_switch_qualify import ModelFixture
 
 
 class QualificationToolsTests(TestCase):
+    def test_ollama_cuda_report_can_follow_http_readiness_and_use_uppercase(self):
+        with TemporaryDirectory() as temp:
+            log = Path(temp) / "ollama.log"
+            log.write_text('msg="Listening on 127.0.0.1:51945"\n', encoding="utf8")
+
+            def report_later():
+                from time import sleep
+                sleep(.1)
+                with log.open("a", encoding="utf8") as output:
+                    output.write('msg="inference compute" library=CUDA name=CUDA0\n')
+
+            thread = Thread(target=report_later)
+            thread.start()
+            try:
+                devices = reported_compute_devices(log, process=type("Running", (), {"poll": lambda self: None})(), timeout=2)
+            finally:
+                thread.join()
+            self.assertTrue(reports_library(devices, "cuda"))
+            self.assertFalse(reports_library(devices, "cpu"))
+
     def test_wire_preserves_exact_action_text_without_reasoning(self):
         schema = {"anyOf": [{"required": ["choice"], "properties": {"choice": {"enum": ["idle"]}}}]}
         content = '{ "choice": "idle" }'

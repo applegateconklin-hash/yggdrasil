@@ -121,6 +121,24 @@ def cpu_ollama(job, root, listen_port):
     return isolated_ollama(job, root, listen_port, cpu_only=True)
 
 
+def reported_compute_devices(log_path, process, *, timeout=18):
+    """Wait for Ollama's device report, which follows HTTP listener readiness."""
+    deadline = time.monotonic() + timeout
+    while True:
+        lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+        devices = [line for line in lines if 'msg="inference compute"' in line]
+        if devices or time.monotonic() >= deadline:
+            return devices
+        if process.poll() is not None:
+            raise RuntimeError("Isolated Ollama exited before reporting compute devices.")
+        time.sleep(.25)
+
+
+def reports_library(devices, library):
+    return any(re.search(rf"\blibrary={re.escape(library)}\b", line, re.IGNORECASE)
+               for line in devices)
+
+
 @contextmanager
 def isolated_ollama(job, root, listen_port, *, cpu_only, model=MODEL):
     binary = installed_ollama()
@@ -154,11 +172,10 @@ def isolated_ollama(job, root, listen_port, *, cpu_only, model=MODEL):
             raise RuntimeError("The isolated Ollama endpoint did not become ready.")
         if not own_listener(process, listen_port):
             raise RuntimeError("The responding loopback endpoint is not the owned Ollama process.")
-        lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
-        devices = [line for line in lines if 'msg="inference compute"' in line]
-        if cpu_only and (not devices or any(not re.search(r"\blibrary=cpu\b", line) for line in devices)):
+        devices = reported_compute_devices(log_path, process)
+        if cpu_only and (not devices or any(not reports_library([line], "cpu") for line in devices)):
             raise RuntimeError("Isolated Ollama did not confirm CPU-only devices.")
-        if not cpu_only and not any(re.search(r"\blibrary=cuda\b", line) for line in devices):
+        if not cpu_only and not reports_library(devices, "cuda"):
             raise RuntimeError("Isolated Ollama did not report the approved NVIDIA CUDA device.")
         if model not in client.status(refresh=True)["models"] or not has_local_weights(
                 client.request("/api/show", {"model": model})):
