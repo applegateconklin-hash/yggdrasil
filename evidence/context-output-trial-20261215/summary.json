@@ -1,0 +1,146 @@
+{
+  "A-4096-640": {
+    "accepted_decisions": 142,
+    "action_counts": {
+      "awaken": 1,
+      "idle": 31,
+      "reflect": 54,
+      "read": 11,
+      "next_page": 23,
+      "rest": 3,
+      "browse": 2,
+      "move": 3,
+      "adopt": 1,
+      "meet_companion": 8,
+      "inspect": 5
+    },
+    "unique_choices": 19,
+    "longest_same_kind_run": 11,
+    "journal_count": 54,
+    "near_duplicate_journal_themes": 15,
+    "movement_actions": 3,
+    "arrival_places": [
+      "crossroads",
+      "garden",
+      "library"
+    ],
+    "unique_books_read": 4,
+    "subjects_read": 4,
+    "reading_actions": 34,
+    "page_advances": 23,
+    "new_passages_tagged": 0,
+    "practical_actions": {},
+    "profile_categories_updated": {
+      "self": 1
+    },
+    "intentions_by_final_status": {},
+    "habituation_engagement_topics": 0,
+    "errors": {},
+    "inference_requests": 142,
+    "inference_failures": 0,
+    "prompt_tokens": {
+      "min": 774,
+      "median": 2399.5,
+      "max": 3209,
+      "total": 330305
+    },
+    "output_tokens": {
+      "min": 6,
+      "median": 25.0,
+      "max": 406,
+      "total": 8942
+    },
+    "latency_seconds": {
+      "median": 1.52,
+      "mean": 2.11,
+      "max": 9.14
+    },
+    "gpu_memory_mib": {
+      "min": 19018,
+      "max": 21586
+    },
+    "observation_bytes": {
+      "min": 1220,
+      "max": 9702
+    },
+    "options_sent": [
+      [
+        4096,
+        640
+      ]
+    ]
+  },
+  "B-8192-1600": {
+    "accepted_decisions": 201,
+    "action_counts": {
+      "awaken": 1,
+      "inspect": 8,
+      "browse": 13,
+      "read": 34,
+      "next_page": 49,
+      "reflect": 60,
+      "move": 18,
+      "idle": 10,
+      "adopt": 1,
+      "meet_companion": 3,
+      "profile": 1,
+      "observe": 3
+    },
+    "unique_choices": 49,
+    "longest_same_kind_run": 13,
+    "journal_count": 60,
+    "near_duplicate_journal_themes": 6,
+    "movement_actions": 18,
+    "arrival_places": [
+      "crossroads",
+      "garden",
+      "library",
+      "north-wood"
+    ],
+    "unique_books_read": 21,
+    "subjects_read": 21,
+    "reading_actions": 83,
+    "page_advances": 49,
+    "new_passages_tagged": 0,
+    "practical_actions": {},
+    "profile_categories_updated": {
+      "self": 2
+    },
+    "intentions_by_final_status": {},
+    "habituation_engagement_topics": 0,
+    "errors": {},
+    "inference_requests": 201,
+    "inference_failures": 0,
+    "prompt_tokens": {
+      "min": 774,
+      "median": 3081,
+      "max": 3896,
+      "total": 574447
+    },
+    "output_tokens": {
+      "min": 6,
+      "median": 21,
+      "max": 189,
+      "total": 10165
+    },
+    "latency_seconds": {
+      "median": 1.78,
+      "mean": 2.12,
+      "max": 9.19
+    },
+    "gpu_memory_mib": {
+      "min": 3774,
+      "max": 21981
+    },
+    "observation_bytes": {
+      "min": 1220,
+      "max": 11852
+    },
+    "options_sent": [
+      [
+        8192,
+        1600
+      ]
+    ]
+  }
+}
