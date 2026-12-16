@@ -1,0 +1,144 @@
+{
+  "habituation-off": {
+    "accepted_decisions": 120,
+    "action_counts": {
+      "awaken": 1,
+      "inspect": 5,
+      "reflect": 53,
+      "read": 24,
+      "idle": 35,
+      "browse": 2
+    },
+    "unique_choices": 12,
+    "longest_same_kind_run": 8,
+    "journal_count": 53,
+    "near_duplicate_journal_themes": 1,
+    "movement_actions": 0,
+    "arrival_places": [],
+    "unique_books_read": 6,
+    "subjects_read": 6,
+    "reading_actions": 24,
+    "page_advances": 0,
+    "new_passages_tagged": 6,
+    "practical_actions": {},
+    "profile_categories_updated": {
+      "self": 1
+    },
+    "intentions_by_final_status": {},
+    "habituation_engagement_topics": 0,
+    "errors": {},
+    "inference_requests": 120,
+    "inference_failures": 0,
+    "prompt_tokens": {
+      "min": 719,
+      "median": 2371.0,
+      "max": 2616,
+      "total": 281347
+    },
+    "output_tokens": {
+      "min": 6,
+      "median": 16.0,
+      "max": 230,
+      "total": 8913
+    },
+    "latency_seconds": {
+      "median": 1.49,
+      "mean": 2.34,
+      "max": 5.83
+    },
+    "gpu_memory_mib": {
+      "min": 21270,
+      "max": 22019
+    },
+    "observation_bytes": {
+      "min": 1080,
+      "max": 8683
+    },
+    "options_sent": [
+      [
+        8192,
+        1600
+      ]
+    ]
+  },
+  "habituation-on": {
+    "accepted_decisions": 175,
+    "action_counts": {
+      "awaken": 1,
+      "inspect": 18,
+      "read": 27,
+      "reflect": 68,
+      "move": 10,
+      "browse": 6,
+      "adopt": 1,
+      "meet_companion": 2,
+      "idle": 14,
+      "craft": 5,
+      "open": 4,
+      "observe": 18,
+      "observe_wildlife": 1
+    },
+    "unique_choices": 50,
+    "longest_same_kind_run": 4,
+    "journal_count": 68,
+    "near_duplicate_journal_themes": 4,
+    "movement_actions": 10,
+    "arrival_places": [
+      "arrival",
+      "crossroads",
+      "garden",
+      "library",
+      "west-clearing",
+      "west-wood",
+      "wildflowers",
+      "workshop"
+    ],
+    "unique_books_read": 8,
+    "subjects_read": 8,
+    "reading_actions": 27,
+    "page_advances": 0,
+    "new_passages_tagged": 8,
+    "practical_actions": {
+      "craft": 5
+    },
+    "profile_categories_updated": {
+      "self": 1
+    },
+    "intentions_by_final_status": {},
+    "habituation_engagement_topics": 9,
+    "errors": {},
+    "inference_requests": 175,
+    "inference_failures": 0,
+    "prompt_tokens": {
+      "min": 719,
+      "median": 2238,
+      "max": 2636,
+      "total": 387793
+    },
+    "output_tokens": {
+      "min": 6,
+      "median": 16,
+      "max": 187,
+      "total": 10087
+    },
+    "latency_seconds": {
+      "median": 1.64,
+      "mean": 2.31,
+      "max": 5.09
+    },
+    "gpu_memory_mib": {
+      "min": 21527,
+      "max": 22392
+    },
+    "observation_bytes": {
+      "min": 1080,
+      "max": 8309
+    },
+    "options_sent": [
+      [
+        8192,
+        1600
+      ]
+    ]
+  }
+}
