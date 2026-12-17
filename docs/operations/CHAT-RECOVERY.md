@@ -1,0 +1,5 @@
+# Coordinator conversation recovery
+
+Use only when the verified YGGDRASIL RIGR conversation explicitly reports a context limit. Preserve the exact pending message, stable event ID, actual send/draft state, destination, source/assignment/evidence and time. In the verified YGGDRASIL ChatGPT project, create one successor conversation through the supported isolated private browser. Identify as YGGDRASIL Codex, not Matthew. Send the original once if it was only a draft; if prior delivery is uncertain, say so and request reconciliation. Do not duplicate engineering execution.
+
+Give the successor the last independently verified repository branch/head and current handoff pointer, a non-sensitive nonce, prior destination and pending decision. Ask it to recover authority from Git, echo the nonce and reconcile old replies. Read and acknowledge the full response. Until the successor is verified and recorded in the handoff, do only independent already-authorized work. This procedure is not a sign-in or permission bypass and does not authorize a new assignment or desktop access.

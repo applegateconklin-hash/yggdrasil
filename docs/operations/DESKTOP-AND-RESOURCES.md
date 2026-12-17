@@ -1,0 +1,5 @@
+# Desktop and shared resources
+
+Read [SHARED-GPU.md](SHARED-GPU.md) for the owner's current-hour GPU authority. Check Brokkr Engineering Operations and relevant primary calendars, then verify actual competing process/resource release before any potentially interfering GPU, CPU or disk-intensive work. Reserve only the eligible current GPU block, recheck at launch, monitor contention and shorten/release unused time. No adjacent prebooking or automatic extension. Keep silent CPU work available when GPU is unavailable.
+
+Physical desktop use is separate from GPU compute and from isolated private-browser RIGR contact. MODRYX and VYDRION's shared desktop rotation grants no YGGDRASIL input slot. Visible YGGDRASIL testing needs its own task authority, nonoverlapping reservation, actual owner availability and confirmed exclusive control. Do not touch printer or slicer jobs or another project's processes. Stop the affected work on contention or a permission refusal; preserve evidence and report to RIGR.
