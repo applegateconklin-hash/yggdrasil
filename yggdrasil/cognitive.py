@@ -81,6 +81,11 @@ def initialize_exposures(db):
     rebuild_exposures(db)
 
 
+def initialize_step_prerequisites(db):
+    db.execute("ALTER TABLE intention_steps ADD COLUMN prerequisite_step INTEGER "
+               "REFERENCES intention_steps(id)")
+
+
 def record_exposure(db, event_id, actor, tick, kind, details):
     choice = details.get("choice", kind)
     if not isinstance(choice, str) or len(choice) > 100:
@@ -243,7 +248,9 @@ def steps(db, actor):
     return [dict(row) | {"basis": "resident-authored step and cited event; status is resident-authored"}
             for row in db.execute(
         "SELECT s.id,s.intention,s.description,s.expected_choice,s.status,s.updated_event,"
-        "s.evidence_event FROM intention_steps s JOIN intentions i ON i.id=s.intention "
+        "s.evidence_event,s.prerequisite_step,p.status AS prerequisite_status "
+        "FROM intention_steps s JOIN intentions i ON i.id=s.intention "
+        "LEFT JOIN intention_steps p ON p.id=s.prerequisite_step "
         "WHERE s.actor=? AND i.status IN ('active','paused') ORDER BY s.updated_event DESC LIMIT 5",
         (actor,)).fetchall()]
 

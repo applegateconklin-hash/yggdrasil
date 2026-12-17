@@ -102,9 +102,12 @@ class CognitiveWorkspaceTests(unittest.TestCase):
                 row = sim.store.db.execute("SELECT status,evidence_event FROM intention_steps").fetchone()
                 self.assertEqual(tuple(row), ("completed", inspection["id"]))
             self.drive(sim, provider, f"intent_step_add:{intent['id']}",
-                       body="Inspect the desk again", link="inspect:desk")
+                       body="Inspect the desk again", link="inspect:desk",
+                       prerequisite=step["id"])
             with sim.store.lock:
                 linked = sim.store.db.execute("SELECT max(id) FROM intention_steps").fetchone()[0]
+                projected = cognitive.steps(sim.store.db, sim.store.resident_id)
+                self.assertEqual(projected[0]["prerequisite_status"], "completed")
                 count = sim.store.db.execute("SELECT count(*) FROM events").fetchone()[0]
             with self.assertRaises(Rejected), sim.store.transaction() as db:
                 sim.actions.execute(db, sim.world(db),
@@ -162,13 +165,14 @@ class CognitiveWorkspaceTests(unittest.TestCase):
                          "reading_progress", "profile_history", "intentions")
                 before = {name: db.execute(f"SELECT * FROM {name}").fetchall() for name in names}
                 db.execute("DROP TABLE cognitive_exposures")
+                db.execute("ALTER TABLE intention_steps DROP COLUMN prerequisite_step")
                 db.execute("DROP TABLE intention_steps")
                 db.execute("DROP TABLE cognitive_memory_index")
-                db.execute("DELETE FROM schema_migrations WHERE version IN (13,14)")
+                db.execute("DELETE FROM schema_migrations WHERE version IN (13,14,15)")
                 db.execute("PRAGMA user_version=12")
                 db.commit()
                 self.assertEqual(migrations.upgrade(db), 12)
-                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 14)
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 15)
                 self.assertEqual({name: db.execute(f"SELECT * FROM {name}").fetchall()
                                   for name in names}, before)
                 self.assertGreater(db.execute("SELECT count(*) FROM cognitive_memory_index").fetchone()[0], 0)

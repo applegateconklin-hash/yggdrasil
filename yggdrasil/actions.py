@@ -207,6 +207,7 @@ FIELDS = {
     "building": {"enum": list(making.BUILDING_KINDS)}, "x": {"type": "number"}, "y": {"type": "number"},
     "status": {"enum": list(mimir.INTENTION_STATUSES)}, "link": {"type": "string"},
     "step_status": {"enum": ["open", "completed", "abandoned"]},
+    "prerequisite": {"type": "integer"},
 }
 REQUIRED = {
     "ia_search": {"topic"}, "ia_note": {"title", "body"}, "ia_recommend": {"title", "body"},
@@ -224,7 +225,7 @@ OPTIONAL = {"adopt": {"title"}, "write": {"folder", "shared", "genre"}, "draft":
             "speak": {"await_reply"}, "reply": {"await_reply"},
             "mail_send": {"attachment"}, "mail_reply": {"attachment"}, "intent_start": {"link"},
             "intent_update": {"title", "body", "link"}}
-OPTIONAL["intent_step_add"] = {"link"}
+OPTIONAL["intent_step_add"] = {"link", "prerequisite"}
 OPTIONAL["intent_step_update"] = {"evidence", "body"}
 
 
@@ -317,7 +318,12 @@ class Actions:
                 link = text(data, "link", 100, False)
                 if link and link not in offered:
                     raise Rejected("A linked step must cite a currently offered action.")
-                step = ("add", int(target), body, link, "open", None)
+                prerequisite = data.get("prerequisite")
+                if prerequisite is not None and (type(prerequisite) is not int or
+                    not db.execute("SELECT 1 FROM intention_steps WHERE id=? AND intention=? AND actor=?",
+                                   (prerequisite, int(target), self.store.resident_id)).fetchone()):
+                    raise Rejected("A prerequisite must be an existing step of this intention.")
+                step = ("add", int(target), body, link, "open", None, prerequisite)
             else:
                 existing = db.execute(
                     "SELECT s.intention,s.description,s.expected_choice FROM intention_steps s "
@@ -341,9 +347,9 @@ class Actions:
                     if not proof or proof[0] != "inhabitant" or proof[1] != existing["expected_choice"]:
                         raise Rejected("This linked step needs the matching completed action as evidence.")
                 step = ("update", int(target), body or existing["description"],
-                        existing["expected_choice"], status, citation)
+                        existing["expected_choice"], status, citation, None)
             finish(state, "reflecting", "Updating a personal project step", 5)
-            event_details.update(step_status=step[4], evidence=step[5],
+            event_details.update(step_status=step[4], evidence=step[5], prerequisite_step=step[6],
                                  intention=step[1] if step[0] == "add" else None)
             result = ("Recorded a self-selected project step." if kind == "intent_step_add"
                       else "Updated a self-selected project step."), None
@@ -403,12 +409,13 @@ class Actions:
                 db.execute("INSERT INTO intentions VALUES (?,?,?,?,?,?,?)", (event, actor, *intent, event))
             state["intentions_offset"] = 0
         if step:
-            operation, target_id, description, expected, status, citation = step
+            operation, target_id, description, expected, status, citation, prerequisite = step
             if operation == "add":
                 db.execute("INSERT INTO intention_steps "
-                           "(intention,actor,description,expected_choice,status,created_event,updated_event) "
-                           "VALUES (?,?,?,?,?,?,?)",
-                           (target_id, self.store.resident_id, description, expected, status, event, event))
+                           "(intention,actor,description,expected_choice,status,created_event,updated_event,"
+                           "prerequisite_step) VALUES (?,?,?,?,?,?,?,?)",
+                           (target_id, self.store.resident_id, description, expected, status, event, event,
+                            prerequisite))
             else:
                 db.execute("UPDATE intention_steps SET description=?,status=?,updated_event=?,evidence_event=? "
                            "WHERE id=? AND actor=?",

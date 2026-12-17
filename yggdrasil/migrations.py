@@ -7,10 +7,10 @@ from datetime import datetime, timezone
 
 from .foundry import initialize as initialize_foundry
 from .mimir import initialize as initialize_mimir
-from .cognitive import initialize as initialize_cognitive, initialize_exposures
+from .cognitive import initialize as initialize_cognitive, initialize_exposures, initialize_step_prerequisites
 from .research import TABLES as RESEARCH_TABLES, initialize as initialize_research
 
-CURRENT_VERSION = 14
+CURRENT_VERSION = 15
 LEGACY_TABLES = ("world", "events", "memories", "artifacts", "messages", "decisions")
 LEGACY_FIELDS = {"tick", "config", "identity", "place", "activity", "visitor", "relationship", "recent_readings"}
 
@@ -88,6 +88,9 @@ def verify(db, *, expected=CURRENT_VERSION, full=False):
         raise RuntimeError("World snapshot is missing cognitive workspace records.")
     if actual >= 14 and "cognitive_exposures" not in tables:
         raise RuntimeError("World snapshot is missing cognitive exposure records.")
+    if actual >= 15 and "prerequisite_step" not in {
+            row[1] for row in db.execute("PRAGMA table_info(intention_steps)")}:
+        raise RuntimeError("World snapshot is missing project prerequisite links.")
     require_integrity(db, full=full)
     return state
 
@@ -208,7 +211,7 @@ def initialize_creation(db):
 STEPS = {2: initialize_lineage, 3: initialize_region, 4: initialize_ecology, 5: initialize_memory,
          6: initialize_conversation, 7: initialize_mail, 8: initialize_creation, 9: initialize_companion,
          10: initialize_research, 11: initialize_foundry, 12: initialize_mimir,
-         13: initialize_cognitive, 14: initialize_exposures}
+         13: initialize_cognitive, 14: initialize_exposures, 15: initialize_step_prerequisites}
 
 
 def upgrade(db):
