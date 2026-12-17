@@ -1,0 +1,6 @@
+# Evening execution log — December 17, 2026 Pacific
+
+Source-bound 031/032 dispatch: aa5e9d868ad6b80ac4f35363d0428c3f6118c297, docs/operations/dispatch/YGG-20261217-EVENING-200-OFF-ON-031-032.md. Exact 031 parent: 8fe907805df9f56e2e5ac3c33b6648c865f19420. No real model or GPU until strict 031 acceptance and separate conditional 032 release.
+
+- 031 START (~15:35 PST, executor reported); prior startup/browser reset and absent historical test path independently reconciled at coordinator commit cfce45817784249066effcc918e5bd0f88a75001. No GPU/owner world change reported.
+- 031 focused red gate (executor report, timestamp not supplied): 13/16 PASS, trace-delay subclass historical committed(event_id) signature omits new decision_id; two assertions refer to earlier PARTIAL/late-message semantics. Retain actual failed log, distinguish fixture mismatch from implementation defects. RIGR authorizes one narrowly corrected fixture rerun: preserve independent late/unobserved durable BLOCKED assertions and exact event/decision IDs; valid observed pre-cutoff commit with trace delay must recover only original receipt, never manufacture timing proof. Do not weaken deadlines, counts, restoration or negative checks. No GPU, model, owner-world change reported; only isolated controlled opt-in guard reported. 031 remains ACTIVE, strict acceptance pending; 032 remains BLOCKED.
