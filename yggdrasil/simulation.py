@@ -392,22 +392,40 @@ class Simulation:
                 if self.held:
                     self.condition.wait(timeout=.8)
                     continue
-                with self.store.transaction() as db:
-                    state = self.world(db)
-                    remaining = state["activity"]["until"] - state["tick"]
-                    waiting = self.next_due - self.clock()
-                    manual = self.step_pending
-                    ready = manual or (not self.paused and max(remaining, waiting) <= 0)
-                    if manual and remaining > 0:
-                        self.reanchor(state["activity"]["until"])
-                        state["tick"] = self.tick()
-                    self.finish_movement(db, state)
-                    if ready:
-                        self.step_pending = False
-                        prepared = self.prepare_decision(db, state)
-                    elif self.clock() - self.checkpoint >= 5 and not self.paused:
+                previous_perception, previous_seen = self.previous_perception, self.presence.seen
+                try:
+                    with self.store.transaction() as db:
+                        state = self.world(db)
+                        remaining = state["activity"]["until"] - state["tick"]
+                        waiting = self.next_due - self.clock()
+                        manual = self.step_pending
+                        ready = manual or (not self.paused and max(remaining, waiting) <= 0)
+                        if manual and remaining > 0:
+                            self.reanchor(state["activity"]["until"])
+                            state["tick"] = self.tick()
+                        self.finish_movement(db, state)
+                        if ready:
+                            self.step_pending = False
+                            prepared = self.prepare_decision(db, state)
+                        elif self.clock() - self.checkpoint >= 5 and not self.paused:
+                            self.store.save(db, state)
+                            self.checkpoint = self.clock()
+                except ObservationBudgetExceeded as exc:
+                    # Preparation is transactional. Restore the two
+                    # in-memory observations it may have advanced before
+                    # the byte guard rejected the frame.
+                    self.previous_perception, self.presence.seen = previous_perception, previous_seen
+                    self.busy = False
+                    self.phase, self.error = "error", str(exc)
+                    self.failures += 1
+                    with self.store.transaction() as db:
+                        state = self.world(db)
+                        self.store.event(db, state, "system", "observation_overflow", self.error)
                         self.store.save(db, state)
-                        self.checkpoint = self.clock()
+                    self.next_due = self.clock() + min(
+                        180, max(60, state["config"]["interval"]) * self.failures)
+                    self.condition.notify_all()
+                    continue
                 if not ready:
                     self.condition.wait(timeout=0.8 if self.paused else min(0.8, max(0.05, remaining, waiting)))
                     continue
@@ -490,12 +508,17 @@ class Simulation:
         """Run one ordinary model-selected cycle after the controlled clock reaches its due time."""
         if not self.controlled or self.paused or self.busy:
             raise RuntimeError("The controlled resident must be running and idle.")
-        with self.condition, self.store.transaction() as db:
-            state = self.world(db)
-            if state["activity"]["until"] > state["tick"] or self.next_due > self.clock():
-                raise RuntimeError("Advance the controlled clock to the next decision boundary first.")
-            self.finish_movement(db, state)
-            prepared = self.prepare_decision(db, state)
+        previous_perception, previous_seen = self.previous_perception, self.presence.seen
+        try:
+            with self.condition, self.store.transaction() as db:
+                state = self.world(db)
+                if state["activity"]["until"] > state["tick"] or self.next_due > self.clock():
+                    raise RuntimeError("Advance the controlled clock to the next decision boundary first.")
+                self.finish_movement(db, state)
+                prepared = self.prepare_decision(db, state)
+        except ObservationBudgetExceeded:
+            self.previous_perception, self.presence.seen = previous_perception, previous_seen
+            raise
         try:
             self.run_decision(*prepared)
         finally:

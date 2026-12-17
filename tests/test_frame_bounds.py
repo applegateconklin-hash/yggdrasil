@@ -6,7 +6,10 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
+from tests.support import MockProvider, until
+from tools.mimir_accelerated import VirtualClock
 from yggdrasil import cognitive
+from yggdrasil.knowledge import LocalArchive
 from yggdrasil.simulation import ObservationBudgetExceeded, Simulation
 from yggdrasil.store import Store
 
@@ -37,6 +40,113 @@ def observation(choices):
 
 
 class FrameBoundTests(unittest.TestCase):
+    @staticmethod
+    def oversized_scene(simulation, captured=None):
+        original = simulation.observation
+
+        def injected(db, state, choices, *, remember_scene=False):
+            visible = json.loads(original(db, state, choices, remember_scene=remember_scene))
+            if captured is not None:
+                captured["choices"] = set(choices)
+                captured["messages"] = list(visible["messages"])
+            visible["fixture_authoritative_context"] = "🌲" * 4000
+            return Simulation.encode_observation(visible, state["config"])
+
+        return original, injected
+
+    def test_ordinary_scheduler_survives_preparation_overflow_and_recovers(self):
+        with TemporaryDirectory() as root:
+            store = Store(Path(root) / "ordinary.sqlite3", terrain_seed=0)
+            with store.transaction() as db:
+                state = store.state(db)
+                state["config"].update(paused=True, retries=0, interval=2)
+                store.save(db, state)
+            provider = MockProvider([{"choice": "awaken", "title": "Alder",
+                                      "body": "I am beginning here."}])
+            sim = Simulation(store, provider, LocalArchive())
+            try:
+                sim.admin("step", {})
+                until(lambda: sim.snapshot()["identity"] and
+                      sim.snapshot()["identity"]["name"] == "Alder")
+                visit = sim.visitor("enter", {})["visit"]
+                with store.transaction() as db:
+                    state = store.state(db)
+                    state["visitor"].update(x=255, y=240)
+                    store.save(db, state)
+                message = sim.visitor("say", {"visit": visit, "body": "Have you seen the lantern?"})["message"]
+                with store.lock:
+                    before = store.db.execute(
+                        "SELECT count(*) FROM events WHERE origin='inhabitant'").fetchone()[0]
+                    before_tick = store.state(store.db)["tick"]
+                perception = sim.previous_perception
+                captured = {}
+                original, injected = self.oversized_scene(sim, captured)
+                sim.observation = injected
+                sim.admin("step", {})
+                until(lambda: sim.snapshot()["status"]["phase"] == "error")
+                status = sim.snapshot()["status"]
+                self.assertTrue(status["worker_alive"])
+                self.assertFalse(status["busy"])
+                self.assertIn("UTF-8 bytes", status["error"])
+                self.assertIn("legal offers", status["error"])
+                self.assertIs(sim.previous_perception, perception)
+                self.assertEqual(len(provider.calls), 1)
+                self.assertIn(f"reply:{message}", captured["choices"])
+                self.assertTrue(any(item["id"] == message and item["pending"] for item in
+                                    captured["messages"]))
+                with store.lock:
+                    self.assertEqual(store.state(store.db)["tick"], before_tick)
+                    self.assertEqual(store.db.execute(
+                        "SELECT count(*) FROM events WHERE origin='inhabitant'").fetchone()[0], before)
+                    self.assertEqual(store.db.execute(
+                        "SELECT count(*) FROM events WHERE kind='observation_overflow'").fetchone()[0], 1)
+                    self.assertEqual(store.db.execute(
+                        "SELECT pending FROM messages WHERE id=?", (message,)).fetchone()[0], 1)
+                self.assertGreaterEqual(sim.next_due - sim.clock(), 59)
+                sim.observation = original
+                provider.outputs.append({"choice": f"reply:{message}", "body": "I saw it by the river."})
+                sim.admin("step", {})
+                until(lambda: len(provider.calls) == 2 and
+                      sim.snapshot()["status"]["phase"] == "ready")
+                self.assertTrue(sim.snapshot()["status"]["worker_alive"])
+                self.assertIsNone(sim.snapshot()["status"]["error"])
+                with store.lock:
+                    self.assertEqual(store.db.execute(
+                        "SELECT count(*) FROM events WHERE origin='inhabitant'").fetchone()[0], before + 1)
+                    self.assertEqual(store.db.execute(
+                        "SELECT pending FROM messages WHERE id=?", (message,)).fetchone()[0], 0)
+            finally:
+                sim.stop()
+
+    def test_controlled_overflow_counts_no_decision_and_can_retry(self):
+        with TemporaryDirectory() as root:
+            store = Store(Path(root) / "controlled.sqlite3", terrain_seed=0)
+            with store.transaction() as db:
+                state = store.state(db)
+                state["config"].update(paused=False, retries=0, interval=2)
+                store.save(db, state)
+            provider = MockProvider([{"choice": "awaken", "title": "Alder",
+                                      "body": "I am beginning here."}])
+            sim = Simulation(store, provider, LocalArchive(), clock=VirtualClock(), controlled=True)
+            try:
+                original, injected = self.oversized_scene(sim)
+                sim.observation = injected
+                sim.advance_to_ready()
+                with self.assertRaises(ObservationBudgetExceeded):
+                    sim.controlled_decision()
+                self.assertEqual(provider.calls, [])
+                self.assertFalse(sim.busy)
+                self.assertIsNone(sim.previous_perception)
+                with store.lock:
+                    self.assertEqual(store.db.execute(
+                        "SELECT count(*) FROM events WHERE origin='inhabitant'").fetchone()[0], 0)
+                sim.observation = original
+                sim.controlled_decision()
+                self.assertEqual(len(provider.calls), 1)
+                self.assertEqual(sim.snapshot()["identity"]["name"], "Alder")
+            finally:
+                sim.stop()
+
     def test_all_and_individual_switches_respect_exact_cognitive_bytes(self):
         with TemporaryDirectory() as root:
             with closing(Store(Path(root) / "frame.sqlite3")) as store:
