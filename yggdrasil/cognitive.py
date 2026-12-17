@@ -129,26 +129,45 @@ def episodes(db, actor, topic, tick, cue=""):
                             " AND i.category!='journal' ORDER BY i.memory_id DESC LIMIT ?",
                             (actor, RECENT_NONJOURNAL)).fetchall()
     candidates = {row["memory_id"]: row for row in (*recent, *nonjournal)}
+    indexed_hits = defaultdict(set)
+    lookup_terms = sorted(primary | secondary)
+    # Recent candidates can be older than the per-term top 40. Recover their
+    # indexed tail terms with one bounded query before scoring them.
+    recent_ids = tuple(candidates)
+    if lookup_terms and recent_ids:
+        term_slots = ",".join("?" for _ in lookup_terms)
+        id_slots = ",".join("?" for _ in recent_ids)
+        for term, memory_id in db.execute(
+                f"SELECT term,memory_id FROM memory_terms WHERE term IN ({term_slots}) "
+                f"AND memory_id IN ({id_slots})", (*lookup_terms, *recent_ids)):
+            indexed_hits[memory_id].add(term)
     # Existing memory_terms is an indexed, rebuildable lookup. A per-term
     # limit prevents newer generic memories from hiding older exact matches.
-    for term in sorted(primary | secondary):
+    for term in lookup_terms:
         matched = db.execute(
             select + "JOIN memory_terms t ON t.memory_id=i.memory_id "
             "WHERE t.term=? AND " + visible + " ORDER BY t.memory_id DESC LIMIT 40",
             (term, actor)).fetchall()
-        candidates.update((row["memory_id"], row) for row in matched)
+        for row in matched:
+            candidates[row["memory_id"]] = row
+            indexed_hits[row["memory_id"]].add(term)
     scored = []
     for row in candidates.values():
-        words = set(json.loads(row["terms"]))
+        # The legacy lookup indexes up to 192 terms, while this compact
+        # projection stores 96. Preserve a matched tail term when ranking.
+        words = set(json.loads(row["terms"])) | indexed_hits[row["memory_id"]]
         cue_overlap = len(primary & words)
         topic_overlap = len(secondary & words)
         if row["category"] == "journal" and not (cue_overlap or topic_overlap):
             continue
         age = max(0, tick - row["tick"])
-        score = cue_overlap * 8 + topic_overlap * 4 + 1 / (1 + age / 86400)
-        scored.append((score, row))
+        # Direct conversational matches lead contextual place/plan matches;
+        # within each group, relevance and recency still determine order.
+        rank = (cue_overlap, topic_overlap, 1 / (1 + age / 86400))
+        scored.append((rank, row))
     counts, signatures, chosen = Counter(), defaultdict(list), []
-    for _, row in sorted(scored, key=lambda value: (-value[0], -value[1]["source_event"])):
+    for _, row in sorted(scored, key=lambda value: (tuple(-part for part in value[0]),
+                                                   -value[1]["source_event"])):
         category = row["category"]
         if counts[category] >= (1 if category == "journal" else 2):
             continue

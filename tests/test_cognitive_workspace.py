@@ -205,6 +205,85 @@ class CognitiveWorkspaceTests(unittest.TestCase):
                     self.assertEqual(cognitive.project(db, state, {"idle": "Wait"}, "Hearth",
                                                        "nacre lantern"), frame)
 
+    def test_direct_conversation_cue_precedes_many_context_terms(self):
+        with TemporaryDirectory() as root:
+            with closing(Store(Path(root) / "cue.sqlite3")) as store:
+                actor = store.resident_id
+                with store.transaction() as db:
+                    state = store.state(db)
+                    state["identity"] = {"id": actor, "name": "Alder"}
+                    state["config"]["cognitive"] = {"memory": True}
+                    direct = store.event(db, state, "world", "observe", "Saw a nacre shell.", witness=actor)
+                    store.remember(db, direct, "experience", "A nacre shell was beside the path.")
+                    context = store.event(db, state, "world", "observe", "Saw a trail.", witness=actor)
+                    store.remember(db, context, "experience",
+                                   "Birch Crossing Foundry Garden Woodland Archive trail signs.")
+                    frame = cognitive.project(db, state, {"idle": "Wait"},
+                                              "Birch Crossing Foundry Garden Woodland Archive", "nacre")
+                    self.assertEqual(frame["episodic_memory"][0]["source_event"], direct)
+                    self.assertEqual(frame["episodic_memory"][1]["source_event"], context)
+
+    def test_legacy_index_tail_cue_and_high_cardinality_keep_visibility_and_ties(self):
+        with TemporaryDirectory() as root:
+            with closing(Store(Path(root) / "tail.sqlite3")) as store:
+                actor = store.resident_id
+                with store.transaction() as db:
+                    db.execute("INSERT INTO actors VALUES ('fixture-other', 'fixture', NULL)")
+                    state = store.state(db)
+                    state["identity"] = {"id": actor, "name": "Alder"}
+                    state["config"]["cognitive"] = {"memory": True}
+                    content = " ".join(f"word{n:03d}" for n in range(120)) + " rareanchor"
+                    tail = store.event(db, state, "world", "observe", "Saw an old note.", witness=actor)
+                    store.remember(db, tail, "experience", content)
+                    memory_id = db.execute("SELECT id FROM memories WHERE event_id=?", (tail,)).fetchone()[0]
+                    indexed = db.execute("SELECT terms FROM cognitive_memory_index WHERE memory_id=?",
+                                         (memory_id,)).fetchone()[0]
+                    self.assertNotIn("rareanchor", json.loads(indexed))
+                    self.assertIsNotNone(db.execute(
+                        "SELECT 1 FROM memory_terms WHERE memory_id=? AND term='rareanchor'",
+                        (memory_id,)).fetchone())
+                    hidden = store.event(db, state, "world", "observe", "Other resident's note.",
+                                         witness="fixture-other")
+                    store.remember(db, hidden, "experience", "rareanchor in private note.",
+                                   actor="fixture-other")
+                    for n in range(310):
+                        state["tick"] += 1
+                        event = store.event(db, state, "world", "observe", "Ordinary scene.", witness=actor)
+                        store.remember(db, event, "experience", f"Ordinary scene number {n}.")
+                    tied_a = store.event(db, state, "world", "observe", "Found a clue.", witness=actor)
+                    store.remember(db, tied_a, "experience", "Nacre clue by the desk.")
+                    tied_b = store.event(db, state, "world", "observe", "Found another clue.", witness=actor)
+                    store.remember(db, tied_b, "experience", "Nacre clue by the window.")
+                    frame = cognitive.project(db, state, {"idle": "Wait"}, "Hearth", "rareanchor")
+                    found = [row["source_event"] for row in frame["episodic_memory"]]
+                    self.assertIn(tail, found)
+                    self.assertNotIn(hidden, found)
+                    tied = cognitive.project(db, state, {"idle": "Wait"}, "Hearth", "nacre")
+                    self.assertEqual([row["source_event"] for row in tied["episodic_memory"][:2]],
+                                     [tied_b, tied_a])
+
+    def test_recent_tail_cue_survives_per_term_candidate_cap(self):
+        with TemporaryDirectory() as root:
+            with closing(Store(Path(root) / "many.sqlite3")) as store:
+                actor = store.resident_id
+                with store.transaction() as db:
+                    state = store.state(db)
+                    state["identity"] = {"id": actor, "name": "Alder"}
+                    state["config"]["cognitive"] = {"memory": True}
+                    target = store.event(db, state, "world", "observe", "Noted an uncommon pattern.",
+                                         witness=actor)
+                    store.remember(db, target, "experience",
+                                   " ".join(f"word{n:03d}" for n in range(120))
+                                   + " rareanchor secondanchor")
+                    for n in range(50):
+                        state["tick"] += 1
+                        event = store.event(db, state, "world", "observe", "A repeated marker.",
+                                            witness=actor)
+                        store.remember(db, event, "experience", f"rareanchor marker number {n}.")
+                    frame = cognitive.project(db, state, {"idle": "Wait"}, "Hearth",
+                                              "rareanchor secondanchor")
+                    self.assertEqual(frame["episodic_memory"][0]["source_event"], target)
+
     def test_journal_dedup_and_pending_visitor_cue_are_model_visible(self):
         with TemporaryDirectory() as root:
             sim, provider = self.make(Path(root) / "world.sqlite3")
