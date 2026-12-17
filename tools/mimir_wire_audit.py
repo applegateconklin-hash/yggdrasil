@@ -22,12 +22,13 @@ from yggdrasil.simulation import SYSTEM, Simulation
 from yggdrasil.store import Store
 
 
-FORMAT = "yggdrasil-synthetic-wire-audit-v1"
+FORMAT = "yggdrasil-synthetic-wire-audit-v2"
 MAX_MANIFEST = 32_768
 MAX_FIXTURE = 512 * 1024 * 1024
 MAX_WIRE = 4 * 1024 * 1024
 MAX_ROWS = 100
 MAX_ROOT_FILES = 32
+MAX_ROOT_BYTES = 1024 * 1024 * 1024
 
 
 class WireAuditError(ValueError):
@@ -94,12 +95,17 @@ def sealed_file(root, relative, expected, limit):
 
 def inventory(root):
     entries = {}
+    total = 0
     for path in sorted(root.rglob("*")):
         if path.is_symlink():
             raise WireAuditError("Sealed input symlinks are refused.")
         key = path.relative_to(root).as_posix()
         if path.is_file():
-            entries[key] = (path.stat().st_size, file_hash(path))
+            size = path.stat().st_size
+            total += size
+            if total > MAX_ROOT_BYTES:
+                raise WireAuditError("Sealed directory exceeds its byte budget.")
+            entries[key] = (size, file_hash(path))
         elif path.is_dir():
             entries[key] = None
         else:
@@ -126,10 +132,12 @@ def fixture_offers(path):
                              controlled=True, held=True)
             try:
                 with store.transaction() as db:
-                    config, choices, _, _, _, _ = sim.prepare_decision(db, sim.world(db))
+                    config, _, observation, _, _, _ = sim.prepare_decision(db, sim.world(db))
             finally:
                 sim.stop()
-    return identity, config, choices
+    # The observation encoder may shorten labels to meet its byte cap. Compare
+    # exactly what the model sees, not the untrimmed internal offer dictionary.
+    return identity, config, parse_json(observation)["choices"]
 
 
 def rows(path):
@@ -174,10 +182,10 @@ def check_request(payload, profile, first, expected_choices):
         raise WireAuditError("Model-visible legal choices are missing.")
     if payload["format"] != schema(choices):
         raise WireAuditError("Action schema differs from offered legal choices.")
-    if first and set(choices) != set(expected_choices):
-        raise WireAuditError("First legal offer differs from the sealed fixture.")
-    if first and sha(encoded(sorted(choices))) != profile["first_choices_sha256"]:
-        raise WireAuditError("First legal offer fingerprint drifted.")
+    if first and choices != expected_choices:
+        raise WireAuditError("First legal offer description or identity differs from the sealed fixture.")
+    if first and sha(encoded(choices)) != profile["first_choice_map_sha256"]:
+        raise WireAuditError("First legal offer map fingerprint drifted.")
     if first and sha(encoded(payload["format"])) != profile["first_schema_sha256"]:
         raise WireAuditError("First action schema fingerprint drifted.")
 
@@ -201,15 +209,27 @@ def audit(manifest_path):
     source = sealed_file(root, fixture.get("database"), fixture.get("sha256"), MAX_FIXTURE)
     identity, config, initial_choices = fixture_offers(source)
     profile = manifest["profile"]
-    required = {"model", "think", "options", "system_sha256", "first_choices_sha256",
+    required = {"model", "think", "options", "system_sha256", "first_choice_map_sha256",
                 "first_schema_sha256",
                 "identity", "stream", "keep_alive"}
     if (set(profile) != required or not isinstance(profile["options"], dict) or
             not {"num_ctx", "num_predict", "temperature"} <= set(profile["options"]) or
             not isinstance(profile["identity"], dict) or set(profile["identity"]) != {"name", "description"} or
             any(not isinstance(profile[key], str) or not re.fullmatch("[0-9a-f]{64}", profile[key])
-                for key in ("system_sha256", "first_choices_sha256", "first_schema_sha256"))):
+                for key in ("system_sha256", "first_choice_map_sha256", "first_schema_sha256"))):
         raise WireAuditError("Frozen wire profile is incomplete.")
+    options = profile["options"]
+    base = {"num_ctx", "num_predict", "temperature"}
+    cpu = {"num_gpu", "num_thread"}
+    if profile["think"] is not False and profile["think"] != "low":
+        raise WireAuditError("Think mode is unsupported by the current Ollama payload constructor.")
+    if (set(options) not in (base, base | cpu) or
+            type(options["num_ctx"]) is not int or type(options["num_predict"]) is not int or
+            type(options["temperature"]) is not float or
+            (set(options) == base | cpu and
+             (type(options["num_gpu"]) is not int or options["num_gpu"] != 0 or
+              type(options["num_thread"]) is not int or not 1 <= options["num_thread"] <= 64))):
+        raise WireAuditError("Options are unsupported by the current Ollama payload constructor.")
     if (profile["identity"] != {"name": identity["name"], "description": identity["description"][:600]} or
             profile["model"] != config["model"] or
             profile["options"]["num_ctx"] != config["context"] or
@@ -218,7 +238,7 @@ def audit(manifest_path):
             profile["stream"] is not False or
             profile["keep_alive"] != ("15s" if config.get("quiet") else "2m") or
             sha(SYSTEM.encode("utf-8")) != profile["system_sha256"] or
-            sha(encoded(sorted(initial_choices))) != profile["first_choices_sha256"] or
+            sha(encoded(initial_choices)) != profile["first_choice_map_sha256"] or
             sha(encoded(schema(initial_choices))) != profile["first_schema_sha256"]):
         raise WireAuditError("Frozen profile differs from the sealed fixture.")
     files = [manifest_path, source]
@@ -227,7 +247,10 @@ def audit(manifest_path):
         if not isinstance(arm, dict) or set(arm) != {"arm", "wire", "sha256", "fixture_sha256"}:
             raise WireAuditError("Arm attribution is missing or ambiguous.")
         name = arm["arm"]
-        if not isinstance(name, str) or not name or arm["fixture_sha256"] != fixture["sha256"]:
+        if isinstance(name, str) and name.casefold() == "preflight":
+            raise WireAuditError("Preflight identity is reserved and cannot name a decision arm.")
+        if (not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,48}", name) or
+                arm["fixture_sha256"] != fixture["sha256"]):
             raise WireAuditError("Arm fixture attribution differs.")
         path = sealed_file(root, arm["wire"], arm["sha256"], MAX_WIRE)
         if any(path.samefile(existing) for existing in files):

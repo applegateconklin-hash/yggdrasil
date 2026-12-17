@@ -1,0 +1,19 @@
+# YGG-20261217-WIRE-INITIAL-OFFER-027
+
+Verdict: **PASS for scoped offline synthetic wire validation**, subject to independent coordinator review. Exact parent is retained 026 STRICT FAIL commit `0a13d8189a4f1aab5761cf254ac5ade4223d3b36`. Source-bound dispatch is Replenishment 009 at `5971351c0bb7ee6e7592bb9ba1f15bc90d7b2b0c`. This does not retroactively turn 026 into a pass or qualify model behavior.
+
+## Reproduced defects
+
+On the exact parent with test-only additions, seven expected assertions failed: a first model-visible action description changed while IDs/schema/hash remained acceptable; both arms and the declared profile matched on each of unsupported `think=true`, an added seed, an unknown option, a lone `num_thread`, and invalid `num_gpu=1`/`num_thread=0`; and a decision arm used the reserved preflight identity. All were incorrectly accepted. Private red log `D:/YGGDRASIL/data/qualification/wire-initial-offer-027/red-wire-validation.txt`, SHA-256 `46F0CA1D01DC324FCFBEB73DC7E385C013130B907FE59E6DB945F5B7B8996ED9`. RIGR was notified before correction.
+
+The first corrected focused run had one error-message assertion failure: the preflight identity was refused, but the text was generic and did not match the specific diagnostic test. This was preserved privately at `D:/YGGDRASIL/data/qualification/wire-initial-offer-027/green-diagnostic-mismatch.txt`, SHA-256 `5A7214BAC092C722A4663DE32B685B08388A1CBF1ABB66AE1539469034308A4A`. RIGR was notified before retry. The rejection now names the reserved preflight identity.
+
+## Correction and limits
+
+The manifest contract is versioned to `yggdrasil-synthetic-wire-audit-v2`. The fixture is cloned locally without inference, and the exact first **model-visible** `choices` map is captured after the observation byte-cap encoder. Each arm's first request must match every choice ID and description; the frozen profile carries a complete-map SHA-256 rather than an ID-only hash. Even if both arm files and the caller's declared profile are changed to the same misleading description, comparison to the sealed fixture rejects them. Subsequent observations and legal offers may diverge if their action schemas match what the model sees.
+
+At source commit 023, `Ollama.complete` can emit `think=false` or `think="low"` from local metadata. It constructs only `num_ctx`, `num_predict`, and `temperature=0.65`, plus `num_gpu=0` and `num_thread=1..64` as a pair when CPU threads are configured. The corrected offline audit enforces these exact supported shapes and types and ties context/output to the synthetic fixture. It rejects a seed, unknown options, partial CPU options and invalid CPU values even if both arms and their manifest agree. It reserves `preflight` from decision-arm names and bounds the sealed directory by entry count and one GiB before hashing. Tests capture actual payload construction through a no-socket transport for both valid no-CPU and CPU-thread profiles, including valid low-thinking mode.
+
+This verifies possible source shapes, not the metadata actually returned by an installed Ollama model, its digest or version, GPU residency, server-side request correlation, actual timing, or final world-state parity. Separate sealed service and runtime receipts remain necessary before a live comparison. No real model, GPU, owner world, production service, live Archive or deadline-contract code was touched.
+
+Focused suite: **12/12 PASS**. Full quiet CPU regression: **159/159 PASS in 58.078 s**, private log `D:/YGGDRASIL/data/qualification/wire-initial-offer-027/full-cpu-tests.txt`, SHA-256 `DED978F9178BCF43F7CA2D0F86B3EB5522BF18D774737305A65103F54F3C24A7`. Python compilation and `git diff --check` passed. Changed paths are `tools/mimir_wire_audit.py`, `tests/test_mimir_wire_audit.py`, and this report. Original 026 evidence and historical FAIL remain intact.

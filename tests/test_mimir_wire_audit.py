@@ -20,9 +20,10 @@ from yggdrasil.store import Store
 class RecordingTransport(Ollama):
     """Exercise Ollama.complete's real payload construction without any socket."""
 
-    def __init__(self):
-        super().__init__()
+    def __init__(self, *, cpu_threads=None, think_low=False):
+        super().__init__(cpu_threads=cpu_threads)
         self.payloads = []
+        self.think_low = think_low
 
     def status(self, refresh=False):
         return {"reachable": True, "models": ["qwen3.8:27b"]}
@@ -30,7 +31,8 @@ class RecordingTransport(Ollama):
     def request(self, path, payload=None, timeout=3, inference=False):
         if path == "/api/show":
             return {"model_info": {"fixture": True},
-                    "modelfile": "FROM C:/synthetic/blobs/sha256-" + "a" * 64}
+                    "modelfile": "FROM C:/synthetic/blobs/sha256-" + "a" * 64,
+                    "thinking": {"values": ["low"] if self.think_low else [False]}}
         if path == "/api/chat":
             self.payloads.append(payload)
             return {"done": True, "message": {"content": '{"choice":"idle"}'}}
@@ -44,7 +46,7 @@ class MatchedWireAuditTests(unittest.TestCase):
         self.root = Path(temporary.name) / "sealed"
         self.root.mkdir()
 
-    def build_pair(self, preflight=False):
+    def build_pair(self, preflight=False, *, cpu_threads=None, think_low=False):
         fixture = self.root / "fixture.sqlite3"
         setup_fixture(fixture, "projects")
         with closing(Store(fixture, create=False)) as store, store.transaction() as db:
@@ -54,7 +56,8 @@ class MatchedWireAuditTests(unittest.TestCase):
         capture = self.root.parent / "capture.sqlite3"
         shutil.copy2(fixture, capture)
         store = Store(capture, create=False)
-        sim = Simulation(store, RecordingTransport(), LocalArchive(), clock=VirtualClock(),
+        sim = Simulation(store, RecordingTransport(cpu_threads=cpu_threads, think_low=think_low),
+                         LocalArchive(), clock=VirtualClock(),
                          controlled=True, held=True)
         try:
             with store.transaction() as db:
@@ -72,9 +75,10 @@ class MatchedWireAuditTests(unittest.TestCase):
         finally:
             sim.stop()
         source_hash = file_hash(fixture)
+        visible_choices = json.loads(observation)["choices"]
         profile = {"model": first["model"], "think": first["think"], "options": first["options"],
                    "system_sha256": sha(SYSTEM.encode("utf-8")),
-                   "first_choices_sha256": sha(encoded(sorted(choices))),
+                   "first_choice_map_sha256": sha(encoded(visible_choices)),
                    "first_schema_sha256": sha(encoded(first["format"])),
                    "identity": {"name": "Cedar", "description":
                                 "I have been learning this place and keeping a few notes about it."},
@@ -212,6 +216,106 @@ class MatchedWireAuditTests(unittest.TestCase):
         manifest.write_text(json.dumps(values), encoding="utf-8")
         with self.assertRaisesRegex(WireAuditError, "profile"):
             audit(manifest)
+
+    def test_changed_initial_offer_description_is_refused(self):
+        manifest = self.build_pair()
+        def drift(rows):
+            payload = rows[0]["input"]
+            observed = json.loads(payload["messages"][1]["content"])
+            key = next(iter(observed["choices"]))
+            observed["choices"][key] += " Changed meaning."
+            payload["messages"][1]["content"] = json.dumps(observed)
+        self.change_arm(manifest, drift)
+        with self.assertRaisesRegex(WireAuditError, "offer|description|choice"):
+            audit(manifest)
+
+    def test_matching_changed_descriptions_and_manifest_still_fail_fixture_check(self):
+        manifest = self.build_pair()
+        values = json.loads(manifest.read_text(encoding="utf-8"))
+        changed = None
+        for arm in values["arms"]:
+            path = self.root / arm["wire"]
+            rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+            observed = json.loads(rows[0]["input"]["messages"][1]["content"])
+            key = next(iter(observed["choices"]))
+            observed["choices"][key] = "A different action description."
+            changed = observed["choices"]
+            rows[0]["input"]["messages"][1]["content"] = json.dumps(observed)
+            path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+            arm["sha256"] = file_hash(path)
+        values["profile"]["first_choice_map_sha256"] = sha(encoded(changed))
+        manifest.write_text(json.dumps(values), encoding="utf-8")
+        with self.assertRaisesRegex(WireAuditError, "fixture|offer"):
+            audit(manifest)
+
+    def test_later_legal_offer_can_diverge_with_matching_action_schema(self):
+        manifest = self.build_pair()
+        def later(rows):
+            payload = rows[1]["input"]
+            observed = json.loads(payload["messages"][1]["content"])
+            observed["choices"].pop(next(iter(observed["choices"])))
+            payload["messages"][1]["content"] = json.dumps(observed)
+            payload["format"] = schema(observed["choices"])
+        self.change_arm(manifest, later, index=1)
+        self.assertEqual([arm["requests"] for arm in audit(manifest)["arms"]], [2, 2])
+
+    def test_matched_unsupported_profile_shapes_are_refused(self):
+        changes = {
+            "think_true": lambda payload: payload.__setitem__("think", True),
+            "seed": lambda payload: payload["options"].__setitem__("seed", 7),
+            "unknown_option": lambda payload: payload["options"].__setitem__("mystery", 1),
+            "partial_cpu": lambda payload: payload["options"].__setitem__("num_thread", 8),
+            "invalid_cpu": lambda payload: payload["options"].update(num_gpu=1, num_thread=0),
+        }
+        for case, change in changes.items():
+            with self.subTest(case=case):
+                self.root = self.root.parent / f"sealed-{case}"
+                self.root.mkdir()
+                manifest = self.build_pair()
+                values = json.loads(manifest.read_text(encoding="utf-8"))
+                for arm in values["arms"]:
+                    path = self.root / arm["wire"]
+                    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+                    for row in rows:
+                        change(row["input"])
+                    path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+                    arm["sha256"] = file_hash(path)
+                change(values["profile"])
+                manifest.write_text(json.dumps(values), encoding="utf-8")
+                with self.assertRaisesRegex(WireAuditError, "profile|option|think|constructor"):
+                    audit(manifest)
+                self.root = self.root.parent / "sealed"
+
+    def test_preflight_identity_cannot_be_a_decision_arm(self):
+        manifest = self.build_pair(preflight=True)
+        values = json.loads(manifest.read_text(encoding="utf-8"))
+        arm = values["arms"][0]
+        arm["arm"] = "preflight"
+        path = self.root / arm["wire"]
+        rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+        for row in rows:
+            row["arm"] = "preflight"
+        path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        arm["sha256"] = file_hash(path)
+        manifest.write_text(json.dumps(values), encoding="utf-8")
+        with self.assertRaisesRegex(WireAuditError, "preflight|arm"):
+            audit(manifest)
+
+    def test_source_supported_low_thinking_and_cpu_profiles(self):
+        for case, settings in (("low", {"think_low": True}),
+                               ("cpu", {"cpu_threads": 8}),
+                               ("cpu_low", {"cpu_threads": 8, "think_low": True})):
+            with self.subTest(case=case):
+                self.root = self.root.parent / f"sealed-{case}"
+                self.root.mkdir()
+                manifest = self.build_pair(**settings)
+                result = audit(manifest)
+                self.assertEqual([arm["requests"] for arm in result["arms"]], [2, 2])
+                profile = json.loads(manifest.read_text(encoding="utf-8"))["profile"]
+                self.assertEqual(profile["think"], "low" if settings.get("think_low") else False)
+                self.assertEqual("num_thread" in profile["options"], bool(settings.get("cpu_threads")))
+                self.assertNotIn("seed", profile["options"])
+                self.root = self.root.parent / "sealed"
 
 
 if __name__ == "__main__":
