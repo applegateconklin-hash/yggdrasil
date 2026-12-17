@@ -191,9 +191,19 @@ def main():
                     expected = sorted(times)[len(times)//2] * 400
                     summary["estimated_400_decision_seconds"] = round(expected, 1)
                     summary["available_measurement_seconds"] = round(deadline - time.time() - 900, 1)
+                    summary["preflight_utc"] = stamp()
+                    summary["disposition"] = "PREFLIGHT_READY"
                     write_json(root / "status.json", summary)
                     if expected / 2 > summary["available_measurement_seconds"]:
                         raise RuntimeError("Preflight predicts that even the first four arms exceed the guarded window.")
+                    gate = root / "proceed.flag"
+                    wait_until = min(deadline - 900, time.time() + 180)
+                    while not gate.is_file() and time.time() < wait_until:
+                        time.sleep(1)
+                    if not gate.is_file():
+                        raise RuntimeError("Preflight was not reviewed before the guarded continuation cutoff.")
+                    summary["disposition"] = "STARTING"
+                    write_json(root / "status.json", summary)
                     for scenario, order in (("journals", FIRST), ("intentions_v2", SECOND)):
                         if scenario == "intentions_v2" and expected > deadline - time.time() - 900:
                             summary["disposition"] = "FIRST_FIXTURE_ONLY"
