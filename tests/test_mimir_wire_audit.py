@@ -317,6 +317,24 @@ class MatchedWireAuditTests(unittest.TestCase):
                 self.assertNotIn("seed", profile["options"])
                 self.root = self.root.parent / "sealed"
 
+    def test_nested_wire_types_cannot_masquerade_as_source_values(self):
+        cases = {
+            "float_thread": (8, lambda payload: payload["options"].__setitem__("num_thread", 8.0)),
+            "boolean_gpu": (8, lambda payload: payload["options"].__setitem__("num_gpu", False)),
+            "float_context": (None, lambda payload: payload["options"].__setitem__("num_ctx", 4096.0)),
+            "numeric_schema_bool": (None, lambda payload: payload["format"]["anyOf"][0].__setitem__(
+                "additionalProperties", 0)),
+        }
+        for case, (threads, mutation) in cases.items():
+            with self.subTest(case=case):
+                self.root = self.root.parent / f"sealed-{case}"
+                self.root.mkdir()
+                manifest = self.build_pair(cpu_threads=threads)
+                self.change_arm(manifest, lambda rows: mutation(rows[0]["input"]))
+                with self.assertRaisesRegex(WireAuditError, "profile|option|schema|type"):
+                    audit(manifest)
+                self.root = self.root.parent / "sealed"
+
 
 if __name__ == "__main__":
     unittest.main()

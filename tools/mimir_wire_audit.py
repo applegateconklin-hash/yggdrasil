@@ -64,6 +64,18 @@ def encoded(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
+def same_typed_value(actual, expected):
+    if type(actual) is not type(expected):
+        return False
+    if isinstance(expected, dict):
+        return actual.keys() == expected.keys() and all(
+            same_typed_value(actual[key], value) for key, value in expected.items())
+    if isinstance(expected, list):
+        return len(actual) == len(expected) and all(
+            same_typed_value(left, right) for left, right in zip(actual, expected))
+    return actual == expected
+
+
 def sha(raw):
     return hashlib.sha256(raw).hexdigest()
 
@@ -159,7 +171,7 @@ def check_request(payload, profile, first, expected_choices):
             "model", "messages", "stream", "think", "format", "keep_alive", "options"}:
         raise WireAuditError("Constructed Ollama payload fields are missing or unexpected.")
     for field in ("model", "think", "options", "stream", "keep_alive"):
-        if type(payload[field]) is not type(profile[field]) or payload[field] != profile[field]:
+        if not same_typed_value(payload[field], profile[field]):
             raise WireAuditError(f"Static inference profile drifted: {field}.")
     messages = payload["messages"]
     if (not isinstance(messages, list) or len(messages) != 2 or
@@ -180,7 +192,7 @@ def check_request(payload, profile, first, expected_choices):
     if not isinstance(choices, dict) or not choices or any(
             not isinstance(key, str) or not isinstance(value, str) for key, value in choices.items()):
         raise WireAuditError("Model-visible legal choices are missing.")
-    if payload["format"] != schema(choices):
+    if not same_typed_value(payload["format"], schema(choices)):
         raise WireAuditError("Action schema differs from offered legal choices.")
     if first and choices != expected_choices:
         raise WireAuditError("First legal offer description or identity differs from the sealed fixture.")
