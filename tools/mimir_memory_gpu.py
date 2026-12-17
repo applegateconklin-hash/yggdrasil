@@ -139,7 +139,10 @@ def main():
                         raise RuntimeError("Qwen did not achieve full GPU residency at the matched context.")
                     summary["gpu_residency"] = {key: residency[0][key]
                                                  for key in ("size", "size_vram", "context_length")}
-                    estimate = max(timings) * 100 * 1.4 + 180
+                    # First call includes model load and is already paid. Bound
+                    # subsequent decisions using the slower warm observation.
+                    estimate = max(timings[1:]) * 100 * 1.5 + 180
+                    summary["cold_load_and_first_decision_seconds"] = round(timings[0], 1)
                     summary["estimated_pair_seconds"] = round(estimate, 1)
                     write_json(root / "status.json", summary)
                     if time.time() + estimate > cutoff:

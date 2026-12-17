@@ -2,6 +2,8 @@
 
 Owner standing authorization, December 17, 2026. Apply alongside the current MODRYX and VYDRION resource records; a conflicting reservation or release requirement takes precedence over a YGGDRASIL trial.
 
+The [MODRYX](https://github.com/applegateconklin-hash/Modryx/blob/rigr/shared-desktop-rotation-20261214/docs/SHARED_DESKTOP_ROTATION_PROTOCOL.md) and [VYDRION](https://github.com/applegateconklin-hash/sculpt-project/blob/rigr/shared-desktop-rotation-20261214/docs/SHARED_DESKTOP_ROTATION_PROTOCOL.md) protocols were read on December 17. They assign desktop input, allow silent non-desktop engineering, and require coordination of heavy workloads that would invalidate another project's measurements. This GPU procedure uses the owner's newer per-hour authorization and does not grant desktop input.
+
 1. Limit engineering-day GPU qualification to one block ending at the next Pacific clock-hour boundary, at most one hour. Never reserve consecutive blocks in advance.
 2. Read the Brokkr Engineering Operations and relevant primary calendars before reserving. Check live GPU residency, utilization, memory, owner activity and competing project processes. Confirm competing resource releases. Calendar vacancy alone is insufficient.
 3. Record one current-hour reservation on the operations calendar; recheck calendars and GPU immediately before launch and during the run. Yield to a conflicting reservation, owner use or another project's requirement.
