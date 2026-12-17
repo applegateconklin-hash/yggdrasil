@@ -15,6 +15,20 @@ from yggdrasil.store import Store
 
 
 class AcceleratedMimirTests(unittest.TestCase):
+    def test_controlled_clock_crosses_fractional_activity_boundary(self):
+        with TemporaryDirectory() as root:
+            simulation, provider = self.make_simulation(root, [{"choice": "awaken", "title": "Alder",
+                                                                 "body": "I am beginning here."}])
+            with simulation.store.transaction() as db:
+                state = simulation.store.state(db)
+                state["activity"]["until"] = 1.0004
+                simulation.store.save(db, state)
+            simulation.advance_to_ready()
+            self.assertGreaterEqual(simulation.tick(), 1.0004)
+            simulation.controlled_decision()
+            self.assertEqual(len(provider.calls), 1)
+            simulation.stop()
+
     def make_simulation(self, root, outputs, *, latency=0):
         store = Store(Path(root) / "fixture.sqlite3", terrain_seed=2847)
         with store.transaction() as db:

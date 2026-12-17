@@ -442,7 +442,10 @@ class Simulation:
         with self.store.lock:
             state = self.world(self.store.db)
         remaining = max(0, state["activity"]["until"] - state["tick"])
-        due = max(self.next_due, self.clock() + remaining)
+        # World ticks are rounded to milliseconds. Cross the activity boundary
+        # by one tick so a fractional stored ``until`` cannot leave a controlled
+        # cycle one rounding step short of the live scheduler's readiness test.
+        due = max(self.next_due, self.clock() + remaining + (.001 if remaining else 0))
         self.controlled_activity_seconds += remaining
         self.controlled_scheduler_wait_seconds += max(0, due - self.clock() - remaining)
         self.advance_controlled(due)
