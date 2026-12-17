@@ -155,7 +155,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--deadline-utc", required=True)
+    parser.add_argument("--threads", type=int, choices=(8, 12), default=8)
+    parser.add_argument("--cpu-percent", type=int, choices=(25, 45), default=25)
     args = parser.parse_args()
+    if (args.threads, args.cpu_percent) not in {(8, 25), (12, 45)}:
+        parser.error("Use the initial 8-thread profile or the documented 12-thread adjustment.")
     deadline = datetime.fromisoformat(args.deadline_utc)
     if deadline.utcoffset() is None or deadline.utcoffset().total_seconds() != 0:
         parser.error("Use an explicit UTC deadline.")
@@ -172,19 +176,19 @@ def main():
                               text=True, check=True).stdout.strip()
     summary = {"began_utc": stamp(), "deadline_utc": args.deadline_utc,
                "source_commit": revision,
-               "model": MODEL, "threads": THREADS, "job_cpu_limit_percent": 25,
+               "model": MODEL, "threads": args.threads, "job_cpu_limit_percent": args.cpu_percent,
                "arms": [], "disposition": "STARTING"}
     service = None
     try:
         sources = {scenario: fixture(root, scenario) for scenario in ("journals", "intentions_v2")}
         summary["fixtures"] = {key: value[1] for key, value in sources.items()}
         write_json(root / "status.json", summary)
-        with QualificationJob(cpu_limit_percent=25) as job:
+        with QualificationJob(cpu_limit_percent=args.cpu_percent) as job:
             with isolated_ollama(job, root, port(), cpu_only=True) as (client, service, version):
                 summary["ollama_version"] = version
                 summary["model_digest"] = tag_digest(client, MODEL)
                 with (root / "requests.jsonl").open("w", encoding="utf-8") as wire:
-                    provider = CapturedOllama(client.port, wire, deadline)
+                    provider = CapturedOllama(client.port, wire, deadline, threads=args.threads)
                     baseline = sample(provider, sources["journals"][0], root / "preflight")
                     summary["preflight"] = baseline
                     times = baseline["latencies"]
