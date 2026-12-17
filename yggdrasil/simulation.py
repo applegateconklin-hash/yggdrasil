@@ -16,6 +16,7 @@ from .ecology import Ecology, LIMITS, habitat_for, initial_wildlife
 from .inference import InferenceError, MalformedOutput, permitted_model
 from .perception import describe, scene_changes
 from .mimir import action_category, activity_summary, intentions, recent_outcomes
+from .opportunities import project as opportunity_projection
 from .diagnostics import DecisionDiagnostics, context_summary, record_for
 from .sky import Sky, config_update
 from .store import utc
@@ -257,6 +258,7 @@ class Simulation:
             (self.store.resident_id, self.store.resident_id))]
         scene = describe(state, self.habitat, self.ecology.animals)
         changes = scene_changes(self.previous_perception, scene)
+        opportunities = opportunity_projection(db, state, choices, scene, changes, self.previous_perception)
         if remember_scene:
             self.previous_perception = scene
         sky = self.sky.view(state)
@@ -287,6 +289,7 @@ class Simulation:
             "intentions": plans,
             "recent_outcomes": recent_outcomes(db, actor) if identity else [],
             "activity_summary": activity_summary(db, actor, self.archive, plans, changes) if identity else None,
+            "opportunities": opportunities,
             "current_reading_or_document": content, "recent_events": events,
             "recalled_memory": [{**item, "content": item["content"][:360]} for item in self.store.recall(
                 db, topic, cue=pending["body"] if pending else "")],

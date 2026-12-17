@@ -107,9 +107,40 @@ class MimirCorrectionTests(unittest.TestCase):
         self.assertIn("move:library", context["choices"])
         self.assertIn("inspect:bed", context["choices"])
         self.assertIn("bed", {item["id"] for item in context["direct"]["objects"]})
+        self.assertLessEqual(len(json.dumps(context, ensure_ascii=False, separators=(",", ":")).encode()), 7296)
         self.step("inspect:bed")
         self.step("move:library")
         self.assertEqual(self.sim.snapshot()["activity"]["kind"], "moving")
+
+    def test_opportunities_are_grounded_and_preserve_action_contract(self):
+        context = self.observation()
+        routes = {item["action"]: item for item in context["opportunities"]["routes"]}
+        here = {item["action"]: item for item in context["opportunities"]["here"]}
+        self.assertEqual(routes["move:library"]["basis"], "known_route")
+        self.assertIn("Shelves", routes["move:library"]["map_description"])
+        self.assertEqual(here["inspect:desk"]["basis"], "directly_visible")
+        self.assertNotIn("inspect:workbench", here)
+        self.assertNotIn("make:bench", context["choices"])
+        self.assertTrue(all(item["action"] in context["choices"] for item in (*routes.values(), *here.values())))
+        inspected = self.step("inspect:desk")
+        again = self.observation()
+        card = next(item for item in again["opportunities"]["here"] if item["action"] == "inspect:desk")
+        self.assertEqual(card["last_committed_event"], inspected["id"])
+        self.assertFalse(card["target_changed_since_last_view"])
+        self.assertIn("reflect", again["choices"])
+
+    def test_workbench_recipe_card_requires_real_stock(self):
+        self.step("move:workshop")
+        self.step("inspect:workbench")
+        context = self.observation()
+        self.assertNotIn("make:bench", context["choices"])
+        self.assertIn("inspect:workbench", {item["action"] for item in context["opportunities"]["here"]})
+        with self.store.transaction() as db:
+            db.execute("INSERT INTO inventory(actor,material,units) VALUES (?,?,?)",
+                       (self.store.resident_id, "wood", 3))
+        stocked = self.observation()
+        self.assertIn("make:bench", stocked["choices"])
+        self.assertIn("make:bench", {item["action"] for item in stocked["opportunities"]["here"]})
 
     def test_voluntary_intention_has_durable_status_and_observed_progress(self):
         draft = self.step("draft", title="Weather notes", body="An initial outline.")
