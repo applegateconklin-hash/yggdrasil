@@ -197,11 +197,28 @@ class CognitiveWorkspaceTests(unittest.TestCase):
                 resumed_provider = MockProvider()
                 resumed = Simulation(reopened, resumed_provider, LocalArchive(),
                                      clock=VirtualClock(), controlled=True)
+                def snapshot():
+                    return (reopened.db.execute("SELECT state FROM world WHERE id=1").fetchone()[0],
+                            reopened.db.execute("SELECT count(*) FROM events").fetchone()[0],
+                            tuple(reopened.db.execute(
+                                "SELECT status,evidence_event,updated_event FROM intention_steps WHERE id=?",
+                                (dependent_id,)).fetchone()))
+
+                unchanged = snapshot()
                 with self.assertRaises(Rejected), reopened.transaction() as db:
                     resumed.actions.execute(db, resumed.world(db),
                                             {"choice": f"intent_step_update:{dependent_id}",
                                              "step_status": "completed", "evidence": inspection["id"]},
                                             "post-restart-stale-proof", {})
+                self.assertEqual(snapshot(), unchanged)
+                wrong_action = self.drive(resumed, resumed_provider, "idle")
+                unchanged = snapshot()
+                with self.assertRaises(Rejected), reopened.transaction() as db:
+                    resumed.actions.execute(db, resumed.world(db),
+                                            {"choice": f"intent_step_update:{dependent_id}",
+                                             "step_status": "completed", "evidence": wrong_action["id"]},
+                                            "post-restart-wrong-action", {})
+                self.assertEqual(snapshot(), unchanged)
                 new_inspection = self.drive(resumed, resumed_provider, "inspect:desk")
                 self.drive(resumed, resumed_provider, f"intent_step_update:{dependent_id}",
                            step_status="completed", evidence=new_inspection["id"])
