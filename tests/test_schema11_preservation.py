@@ -111,8 +111,14 @@ class Schema11PreservationTests(unittest.TestCase):
                                resident="Rowan", operation="upgrade")
             rollback = capture(root / "baseline" / "world.sqlite3", root / "rollback",
                                resident="Rowan", operation="rollback")
+            staged_sha = digest(root / "upgraded" / "world.sqlite3")
+            repeated = capture(root / "upgraded" / "world.sqlite3", root / "repeat-upgrade",
+                               resident="Rowan", operation="upgrade")
             self.assertEqual((baseline["verified_schema"], upgraded["verified_schema"],
-                              rollback["verified_schema"]), (11, 15, 11))
+                              rollback["verified_schema"], repeated["verified_schema"]),
+                             (11, 15, 11, 15))
+            self.assertEqual(repeated["application_tables"], upgraded["application_tables"])
+            self.assertEqual(digest(root / "upgraded" / "world.sqlite3"), staged_sha)
             self.assertEqual(digest(source), original_sha)
             self.assertEqual(baseline["world_id"], upgraded["world_id"])
             self.assertEqual(baseline["world_id"], rollback["world_id"])
