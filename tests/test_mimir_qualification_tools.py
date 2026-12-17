@@ -54,7 +54,9 @@ class QualificationToolsTests(TestCase):
         with TemporaryDirectory() as directory:
             profile = Path(directory) / "profile.json"
             profile.write_text(json.dumps({"runtime_fingerprint": "build", "world": "world",
-                                           "port": 8765, "ollama_port": 11434, "options": options}))
+                                           "port": 8765, "ollama_port": 11434, "options": options,
+                                           "gpu_reference": {"size": 100, "size_vram": 100,
+                                                             "context_length": 4096}}))
             window = profile.with_name("window.json")
             authorization = {"profile_sha256": hashlib.sha256(profile.read_bytes()).hexdigest(),
                              "start_utc": "2026-12-16T06:00:00+00:00", "end_utc": "2026-12-16T07:00:00+00:00"}
@@ -71,6 +73,19 @@ class QualificationToolsTests(TestCase):
                       ])):
                     with self.assertRaisesRegex(RuntimeError, "must stay paused"):
                         GPUWindow(profile, window, 1200)
+
+    def test_guarded_world_can_keep_distinct_trial_context(self):
+        guard = GPUWindow.__new__(GPUWindow)
+        guard.profile = {
+            "options": {"model": "qwen3.8:27b", "context": 8192, "tokens": 1600},
+            "trial_options": {"model": "qwen3.8:27b", "context": 4096, "tokens": 640},
+            "gpu_reference": {"size": 100, "size_vram": 100, "context_length": 8192},
+            "trial_gpu_reference": {"size": 100, "size_vram": 100, "context_length": 4096},
+        }
+        provider = SimpleNamespace(request=lambda *_args, **_kwargs: {"models": [
+            {"model": "qwen3.8:27b", "size": 100, "size_vram": 100, "context_length": 4096}]})
+        with patch.object(GPUWindow, "check_production", return_value={}):
+            self.assertTrue(guard.sample(provider))
 
     def test_trial_keeps_fixture_inputs_and_raw_action_over_the_provider_api(self):
         with TemporaryDirectory() as directory:

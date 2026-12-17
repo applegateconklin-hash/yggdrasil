@@ -60,6 +60,13 @@ class GPUWindow:
     def __init__(self, profile_path, window_path, measured_seconds):
         raw = Path(profile_path).read_bytes()
         self.profile = json.loads(raw)
+        trial_options = self.profile.get("trial_options", self.profile["options"])
+        if trial_options["model"] != self.profile["options"]["model"]:
+            raise RuntimeError("The guarded and trial worlds must use the same installed model.")
+        trial_reference = self.profile.get("trial_gpu_reference", self.profile["gpu_reference"])
+        if (trial_reference["context_length"] != trial_options["context"]
+                or trial_reference["size_vram"] != trial_reference["size"]):
+            raise RuntimeError("The trial GPU reference must match its context and full residency.")
         authorization = json.loads(Path(window_path).read_text(encoding="utf-8"))
         if authorization["profile_sha256"] != hashlib.sha256(raw).hexdigest():
             raise RuntimeError("The authorized GPU window is for a different production configuration.")
@@ -108,8 +115,9 @@ class GPUWindow:
     def sample(self, provider):
         self.check_production(require_idle=True)
         models = provider.request("/api/ps", timeout=3)["models"]
-        reference = self.profile["gpu_reference"]
-        if len(models) > 1 or any(row.get("model", row.get("name")) != self.profile["options"]["model"]
+        reference = self.profile.get("trial_gpu_reference", self.profile["gpu_reference"])
+        trial_options = self.profile.get("trial_options", self.profile["options"])
+        if len(models) > 1 or any(row.get("model", row.get("name")) != trial_options["model"]
                                   or any(row.get(field) != reference[field] for field in reference) for row in models):
             raise RuntimeError("The qualification runner does not match production GPU residency.")
         return bool(models)

@@ -305,7 +305,7 @@ def run(args):
     shutil.copy2(Path(__file__), runner)
     env = os.environ | {"YGG_MIMIR_HARNESS": str(runner), "PYTHONDONTWRITEBYTECODE": "1"}
     if gpu:
-        env["YGG_MIMIR_INFERENCE_OPTIONS"] = json.dumps(gpu.profile["options"])
+        env["YGG_MIMIR_INFERENCE_OPTIONS"] = json.dumps(gpu.profile.get("trial_options", gpu.profile["options"]))
         env["YGG_MIMIR_GPU_OWNER"] = json.dumps({"origin": gpu.origin, "ollama_port": gpu.profile["ollama_port"]})
         shutil.copy2(args.gpu_profile, root / "approved-production-profile.json")
         shutil.copy2(args.gpu_window, root / "authorized-window.json")
@@ -355,7 +355,7 @@ def run_pairs(root, candidate, baseline, cases, env, args, revision, dirty, gpu=
     from tools.release_switch_qualify import port
     from tools.smoke import request
 
-    model = gpu.profile["options"]["model"] if gpu else MODEL
+    model = gpu.profile.get("trial_options", gpu.profile["options"])["model"] if gpu else MODEL
     owner = gpu.check_production(require_idle=False) if gpu else request(8765, "/api/ready")
     if not owner["ready"] or owner["model"] != model:
         raise RuntimeError("The expected production backend is unavailable.")
@@ -414,7 +414,8 @@ def run_pairs(root, candidate, baseline, cases, env, args, revision, dirty, gpu=
                     actual = measure(world, bounds["after_event"])
                     if args.short_diagnostic and actual["actions"] < 20:
                         raise RuntimeError("The short diagnostic arm did not complete 20 accepted decisions.")
-                    wire = audit_wire(out / "provider-wire.jsonl", scenario, model, gpu.profile["options"] if gpu else {
+                    wire = audit_wire(out / "provider-wire.jsonl", scenario, model,
+                                      gpu.profile.get("trial_options", gpu.profile["options"]) if gpu else {
                         "context": 4096, "tokens": 640}, allow_cpu_threads=not gpu)
                     report["pairs"][scenario][arm] = bounds | actual | wire | {
                         "measured_attempts": len(context),
