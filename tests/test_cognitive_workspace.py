@@ -284,6 +284,78 @@ class CognitiveWorkspaceTests(unittest.TestCase):
                                               "rareanchor secondanchor")
                     self.assertEqual(frame["episodic_memory"][0]["source_event"], target)
 
+    def test_secondary_admitted_old_candidate_keeps_direct_tail_hit(self):
+        with TemporaryDirectory() as root:
+            with closing(Store(Path(root) / "union.sqlite3")) as store:
+                actor = store.resident_id
+                with store.transaction() as db:
+                    db.execute("INSERT INTO actors VALUES ('unseen-actor', 'fixture', NULL)")
+                    state = store.state(db)
+                    state["identity"] = {"id": actor, "name": "Alder"}
+                    state["config"]["cognitive"] = {"memory": True}
+                    target = store.event(db, state, "world", "observe", "Old selective clue.",
+                                         witness=actor)
+                    store.remember(db, target, "experience",
+                                   "birchseal " + " ".join(f"word{n:03d}" for n in range(120))
+                                   + " rareanchor")
+                    target_id = db.execute("SELECT id FROM memories WHERE event_id=?",
+                                           (target,)).fetchone()[0]
+                    self.assertNotIn("rareanchor", json.loads(db.execute(
+                        "SELECT terms FROM cognitive_memory_index WHERE memory_id=?",
+                        (target_id,)).fetchone()[0]))
+                    self.assertIsNotNone(db.execute(
+                        "SELECT 1 FROM memory_terms WHERE memory_id=? AND term='rareanchor'",
+                        (target_id,)).fetchone())
+                    for n in range(50):
+                        state["tick"] += 1
+                        event = store.event(db, state, "world", "observe", "Frequent marker.",
+                                            witness=actor)
+                        store.remember(db, event, "experience", f"rareanchor marker number {n}.")
+                    self.assertNotIn(target_id, [row[0] for row in db.execute(
+                        "SELECT memory_id FROM memory_terms WHERE term='rareanchor' "
+                        "ORDER BY memory_id DESC LIMIT 40")])
+                    for n in range(310):
+                        state["tick"] += 1
+                        event = store.event(db, state, "world", "observe", "Ordinary scene.",
+                                            witness=actor)
+                        store.remember(db, event, "experience", f"Ordinary scene number {n}.")
+                    self.assertNotIn(target_id, [row[0] for row in db.execute(
+                        "SELECT memory_id FROM cognitive_memory_index WHERE actor=? "
+                        "ORDER BY memory_id DESC LIMIT 128", (actor,))])
+                    hidden = store.event(db, state, "world", "observe", "Other resident clue.",
+                                         witness="unseen-actor")
+                    store.remember(db, hidden, "experience", "birchseal rareanchor private clue.",
+                                   actor="unseen-actor")
+                    frame = cognitive.project(db, state, {"idle": "Wait"}, "birchseal", "rareanchor")
+                    found = [row["source_event"] for row in frame["episodic_memory"]]
+                    self.assertEqual(found[0], target)
+                    self.assertNotIn(hidden, found)
+
+    def test_candidate_hit_lookup_chunks_large_bounded_union(self):
+        with TemporaryDirectory() as root:
+            with closing(Store(Path(root) / "chunks.sqlite3")) as store:
+                actor = store.resident_id
+                with store.transaction() as db:
+                    state = store.state(db)
+                    state["identity"] = {"id": actor, "name": "Alder"}
+                    state["config"]["cognitive"] = {"memory": True}
+                    terms = [f"topic{group:03d}" for group in range(7)]
+                    latest = []
+                    for term in terms:
+                        for n in range(40):
+                            state["tick"] += 1
+                            event = store.event(db, state, "world", "observe", "A bounded cue.",
+                                                witness=actor)
+                            store.remember(db, event, "experience", f"{term} numbered observation {n}.")
+                            latest.append(event)
+                    self.assertEqual(db.execute(
+                        "SELECT count(DISTINCT memory_id) FROM memory_terms WHERE term IN "
+                        "('topic000','topic001','topic002','topic003','topic004','topic005','topic006')"
+                    ).fetchone()[0], 280)
+                    frame = cognitive.project(db, state, {"idle": "Wait"}, "Hearth", " ".join(terms))
+                    self.assertEqual([row["source_event"] for row in frame["episodic_memory"][:2]],
+                                     [latest[-1], latest[-2]])
+
     def test_journal_dedup_and_pending_visitor_cue_are_model_visible(self):
         with TemporaryDirectory() as root:
             sim, provider = self.make(Path(root) / "world.sqlite3")

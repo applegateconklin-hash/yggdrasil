@@ -10,6 +10,7 @@ MAX_EPISODES = 6
 MAX_EVENTS = 256
 RECENT_MEMORIES = 128
 RECENT_NONJOURNAL = 48
+CANDIDATE_HIT_CHUNK = 200
 WINDOWS = (("recent", 7200), ("day", 86400), ("long", 604800))
 
 
@@ -131,16 +132,6 @@ def episodes(db, actor, topic, tick, cue=""):
     candidates = {row["memory_id"]: row for row in (*recent, *nonjournal)}
     indexed_hits = defaultdict(set)
     lookup_terms = sorted(primary | secondary)
-    # Recent candidates can be older than the per-term top 40. Recover their
-    # indexed tail terms with one bounded query before scoring them.
-    recent_ids = tuple(candidates)
-    if lookup_terms and recent_ids:
-        term_slots = ",".join("?" for _ in lookup_terms)
-        id_slots = ",".join("?" for _ in recent_ids)
-        for term, memory_id in db.execute(
-                f"SELECT term,memory_id FROM memory_terms WHERE term IN ({term_slots}) "
-                f"AND memory_id IN ({id_slots})", (*lookup_terms, *recent_ids)):
-            indexed_hits[memory_id].add(term)
     # Existing memory_terms is an indexed, rebuildable lookup. A per-term
     # limit prevents newer generic memories from hiding older exact matches.
     for term in lookup_terms:
@@ -151,6 +142,19 @@ def episodes(db, actor, topic, tick, cue=""):
         for row in matched:
             candidates[row["memory_id"]] = row
             indexed_hits[row["memory_id"]].add(term)
+    # Recover relevant legacy-index tail terms for the *entire* bounded
+    # candidate union, including older rows admitted through another term.
+    # 200 IDs + at most 34 query terms stays below older SQLite bind limits.
+    if lookup_terms and candidates:
+        term_slots = ",".join("?" for _ in lookup_terms)
+        candidate_ids = tuple(candidates)
+        for start in range(0, len(candidate_ids), CANDIDATE_HIT_CHUNK):
+            batch = candidate_ids[start:start + CANDIDATE_HIT_CHUNK]
+            id_slots = ",".join("?" for _ in batch)
+            for term, memory_id in db.execute(
+                    f"SELECT term,memory_id FROM memory_terms WHERE term IN ({term_slots}) "
+                    f"AND memory_id IN ({id_slots})", (*lookup_terms, *batch)):
+                indexed_hits[memory_id].add(term)
     scored = []
     for row in candidates.values():
         # The legacy lookup indexes up to 192 terms, while this compact
