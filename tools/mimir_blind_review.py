@@ -25,6 +25,8 @@ MAX_JOURNALS = 100
 MAX_TEXT = 300_000
 MAX_ROOT_FILES = 256
 MAX_ROOT_BYTES = 2 * 1024 * 1024 * 1024
+MAX_PREFIX_ROWS = 100_000
+MAX_PREFIX_BYTES = 16 * 1024 * 1024
 
 
 class ReviewError(ValueError):
@@ -105,6 +107,32 @@ def immutable_database(path):
     return sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True, timeout=0.25)
 
 
+def historical_prefix(db, high):
+    """Fingerprint append-only evidence present at the fixture event boundary."""
+    queries = {
+        "events": ("SELECT id,tick,utc,origin,kind,summary,details FROM events "
+                   "WHERE id<=? ORDER BY id"),
+        "decisions": ("SELECT id,event_id,model FROM decisions "
+                      "WHERE event_id<=? ORDER BY event_id,id"),
+        "artifact_versions": ("SELECT artifact,event_id,author,kind,title,body,folder,shared "
+                              "FROM artifact_versions WHERE event_id<=? ORDER BY event_id,artifact"),
+        "memories": ("SELECT id,event_id,kind,content FROM memories "
+                     "WHERE event_id<=? ORDER BY event_id,id"),
+    }
+    hash_state = hashlib.sha256()
+    count = byte_count = 0
+    for table, query in queries.items():
+        hash_state.update(table.encode("ascii") + b"\0")
+        for row in db.execute(query, (high,)):
+            count += 1
+            encoded = json.dumps(tuple(row), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            byte_count += len(encoded)
+            if count > MAX_PREFIX_ROWS or byte_count > MAX_PREFIX_BYTES:
+                raise ReviewError("Historical fixture prefix exceeds the review budget.")
+            hash_state.update(len(encoded).to_bytes(4, "big") + encoded)
+    return hash_state.digest()
+
+
 def sealed_world(path):
     with closing(immutable_database(path)) as db:
         db.row_factory = sqlite3.Row
@@ -113,7 +141,7 @@ def sealed_world(path):
             raise ReviewError("Only explicitly marked disposable synthetic worlds are accepted.")
         lineage = db.execute("SELECT world_id,resident_id FROM world_metadata WHERE id=1").fetchone()
         high = db.execute("SELECT coalesce(max(id),0) FROM events").fetchone()[0]
-        return dict(state), tuple(lineage), high
+        return dict(state), tuple(lineage), high, historical_prefix(db, high)
 
 
 def read_trace(path):
@@ -148,13 +176,16 @@ def original_reflections(db, resident, rows):
     return journals
 
 
-def validate_arm(path, trace_path, after, through, fixture_lineage, fixture_high):
+def validate_arm(path, trace_path, after, through, fixture_lineage, fixture_high, fixture_prefix):
     if (type(after) is not int or type(through) is not int or after != fixture_high or
             through <= after):
         raise ReviewError("Arm event bounds do not match the sealed fixture.")
-    state, lineage, high = sealed_world(path)
+    state, lineage, high, _ = sealed_world(path)
     if lineage != fixture_lineage or high != through:
         raise ReviewError("Arm lineage or final event boundary differs from its fixture.")
+    with closing(immutable_database(path)) as db:
+        if historical_prefix(db, fixture_high) != fixture_prefix:
+            raise ReviewError("Arm historical evidence prefix differs from its fixture.")
     actions = read_trace(trace_path)
     with closing(immutable_database(path)) as db:
         db.row_factory = sqlite3.Row
@@ -203,9 +234,16 @@ def prepare(manifest_path, output):
         raise ReviewError("Expected a sealed two-arm synthetic review manifest.")
     fixture = manifest["fixture"]
     source = checked_file(root, fixture.get("database"), fixture.get("sha256"), MAX_DATABASE)
-    _, lineage, high = sealed_world(source)
+    _, lineage, high, fixture_prefix = sealed_world(source)
     arms = []
-    files = [source]
+    files = {manifest_path: digest(manifest_path)}
+
+    def register(path, expected):
+        if path in files or any(path.samefile(existing) for existing in files):
+            raise ReviewError("Sealed inputs must refer to distinct physical files; aliases are refused.")
+        files[path] = expected
+
+    register(source, fixture["sha256"])
     sides = set()
     for arm in manifest["arms"]:
         if not isinstance(arm, dict) or not isinstance(arm.get("side"), str) or not arm["side"]:
@@ -213,11 +251,10 @@ def prepare(manifest_path, output):
         sides.add(arm["side"])
         world = checked_file(root, arm.get("database"), arm.get("database_sha256"), MAX_DATABASE)
         trace = checked_file(root, arm.get("actions"), arm.get("actions_sha256"), MAX_TRACE)
-        if world in files or trace in files or world == trace:
-            raise ReviewError("Arms must have distinct sealed files.")
-        files.extend((world, trace))
+        register(world, arm["database_sha256"])
+        register(trace, arm["actions_sha256"])
         name, actions, journals = validate_arm(world, trace, arm.get("after_event"),
-                                               arm.get("through_event"), lineage, high)
+                                               arm.get("through_event"), lineage, high, fixture_prefix)
         arms.append({"side": arm["side"], "name": name, "actions": actions,
                      "journals": journals, "world": world, "trace": trace})
     if len(sides) != 2:
@@ -257,10 +294,7 @@ def prepare(manifest_path, output):
                                 "database_sha256": digest(arm["world"]),
                                 "actions": arm["trace"].relative_to(root).as_posix(),
                                 "actions_sha256": digest(arm["trace"]), "entries": links})
-    for path in files:
-        expected = (fixture["sha256"] if path == source else next(
-            arm[key] for arm in manifest["arms"] for key in ("database_sha256", "actions_sha256")
-            if (root / arm["database"] if key == "database_sha256" else root / arm["actions"]).resolve() == path))
+    for path, expected in files.items():
         if digest(path) != expected:
             raise ReviewError("An input changed while the packet was prepared.")
     reviewer_bytes = serialize(reviewer)

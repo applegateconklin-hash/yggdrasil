@@ -2,6 +2,7 @@
 
 from contextlib import closing
 import json
+import os
 from pathlib import Path
 import shutil
 import sqlite3
@@ -24,7 +25,7 @@ class BlindJournalReviewTests(unittest.TestCase):
         self.root = Path(temporary.name) / "sealed"
         self.root.mkdir()
 
-    def create_pair(self, plans=None, *, synthetic=True):
+    def create_pair(self, plans=None, *, synthetic=True, prefix_reflection=False):
         if plans is None:
             plans = (
                 [("reflect", "First view", "Alder watched the old moss beside the pond."),
@@ -44,6 +45,8 @@ class BlindJournalReviewTests(unittest.TestCase):
         provider = MockProvider()
         sim = Simulation(store, provider, LocalArchive(), clock=VirtualClock(), controlled=True)
         drive(sim, provider, "awaken", title="Alder", body="I am exploring this synthetic place.")
+        if prefix_reflection:
+            drive(sim, provider, "reflect", title="First journal", body="This is the original pond note.")
         sim.stop()
         with closing(sqlite3.connect(fixture)) as db:
             high = db.execute("SELECT max(id) FROM events").fetchone()[0]
@@ -59,7 +62,14 @@ class BlindJournalReviewTests(unittest.TestCase):
             provider = MockProvider()
             sim = Simulation(store, provider, LocalArchive(), clock=VirtualClock(), controlled=True)
             for choice, title, body in plan:
-                fields = {"title": title, "body": body} if choice == "reflect" else {}
+                if choice == "organize_recent":
+                    with closing(sqlite3.connect(world)) as db:
+                        artifact = db.execute("SELECT id FROM artifacts WHERE kind='reflect' "
+                                              "ORDER BY event_id DESC LIMIT 1").fetchone()[0]
+                    choice = f"organize:{artifact}"
+                    fields = {"folder": "Filed"}
+                else:
+                    fields = {"title": title, "body": body} if choice == "reflect" else {}
                 drive(sim, provider, choice, **fields)
             sim.stop()
             with closing(sqlite3.connect(world)) as db:
@@ -78,6 +88,119 @@ class BlindJournalReviewTests(unittest.TestCase):
         path = self.root / "manifest.json"
         path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
         return path
+
+    def refresh_arm_hash(self, manifest_path, index=1):
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        arm = manifest["arms"][index]
+        arm["database_sha256"] = digest(self.root / arm["database"])
+        arm["actions_sha256"] = digest(self.root / arm["actions"])
+        manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def test_hardlinked_arm_database_is_refused(self):
+        manifest_path = self.create_pair()
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        first, second = manifest["arms"]
+        db_first, db_second = self.root / first["database"], self.root / second["database"]
+        trace_first, trace_second = self.root / first["actions"], self.root / second["actions"]
+        shutil.copy2(trace_first, trace_second)
+        db_second.unlink()
+        try:
+            os.link(db_first, db_second)
+        except OSError as exc:
+            self.skipTest(f"Filesystem does not support disposable hard links: {exc}")
+        self.assertTrue(os.path.samefile(db_first, db_second))
+        self.refresh_arm_hash(manifest_path)
+        before = {path: digest(path) for path in self.root.rglob("*") if path.is_file()}
+        with self.assertRaisesRegex(ReviewError, "physical|alias|distinct"):
+            prepare(manifest_path, self.root.parent / "alias-db")
+        self.assertFalse((self.root.parent / "alias-db").exists())
+        self.assertEqual(before, {path: digest(path) for path in self.root.rglob("*") if path.is_file()})
+
+    def test_hardlinked_arm_trace_is_refused(self):
+        manifest_path = self.create_pair()
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        first, second = manifest["arms"]
+        db_first, db_second = self.root / first["database"], self.root / second["database"]
+        trace_first, trace_second = self.root / first["actions"], self.root / second["actions"]
+        shutil.copy2(db_first, db_second)
+        trace_second.unlink()
+        try:
+            os.link(trace_first, trace_second)
+        except OSError as exc:
+            self.skipTest(f"Filesystem does not support disposable hard links: {exc}")
+        self.assertTrue(os.path.samefile(trace_first, trace_second))
+        self.refresh_arm_hash(manifest_path)
+        before = {path: digest(path) for path in self.root.rglob("*") if path.is_file()}
+        with self.assertRaisesRegex(ReviewError, "physical|alias|distinct"):
+            prepare(manifest_path, self.root.parent / "alias-trace")
+        self.assertFalse((self.root.parent / "alias-trace").exists())
+        self.assertEqual(before, {path: digest(path) for path in self.root.rglob("*") if path.is_file()})
+
+    def test_changed_pre_arm_event_decision_and_journal_version_are_refused(self):
+        base = self.root
+        changes = {
+            "event": "UPDATE events SET summary='Changed sealed history' WHERE id=(SELECT min(id) FROM events)",
+            "decision": "UPDATE decisions SET model='changed-model' WHERE event_id=(SELECT min(event_id) FROM decisions)",
+            "journal_version": "UPDATE artifact_versions SET body='Changed historical journal' "
+                               "WHERE event_id=(SELECT min(event_id) FROM artifact_versions)",
+        }
+        for case, statement in changes.items():
+            with self.subTest(case=case):
+                self.root = base / case
+                self.root.mkdir()
+                manifest_path = self.create_pair(prefix_reflection=True)
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                arm_db = self.root / manifest["arms"][1]["database"]
+                with closing(sqlite3.connect(arm_db)) as db:
+                    db.execute(statement)
+                    db.commit()
+                self.refresh_arm_hash(manifest_path)
+                before = {path: digest(path) for path in self.root.rglob("*") if path.is_file()}
+                with self.assertRaisesRegex(ReviewError, "historical|prefix|fixture"):
+                    prepare(manifest_path, self.root.parent / f"changed-{case}")
+                self.assertFalse((self.root.parent / f"changed-{case}").exists())
+                self.assertEqual(before, {path: digest(path) for path in self.root.rglob("*") if path.is_file()})
+
+    def test_original_journal_version_survives_later_artifact_edit(self):
+        manifest_path = self.create_pair(plans=(
+            [("reflect", "Original", "The original pond observation."), ("organize_recent", "", "")],
+            [("idle", "", "")]))
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        arm_db = self.root / manifest["arms"][0]["database"]
+        with closing(sqlite3.connect(arm_db)) as db:
+            row = db.execute("SELECT id,event_id,updated_event FROM artifacts WHERE kind='reflect'").fetchone()
+            self.assertGreater(row[2], row[1])  # Real controlled organize action made a later version.
+            # Synthetic current-state text drift tests historical extraction; this is not a resident action.
+            db.execute("UPDATE artifacts SET title='Current title',body='Current body' WHERE id=?", (row[0],))
+            db.commit()
+        self.refresh_arm_hash(manifest_path, index=0)
+        prepare(manifest_path, self.root.parent / "version-review")
+        reviewer = json.loads((self.root.parent / "version-review" / "reviewer.json").read_text(encoding="utf-8"))
+        entries = [entry for arm in reviewer["arms"] for entry in arm["journals"]]
+        self.assertEqual([entry["title"] for entry in entries], ["Original"])
+        self.assertEqual([entry["body"] for entry in entries], ["The original pond observation."])
+
+    def test_missing_original_version_and_decision_link_are_refused(self):
+        base = self.root
+        statements = {
+            "version": "DELETE FROM artifact_versions WHERE event_id=(SELECT max(event_id) FROM artifact_versions)",
+            "decision": "DELETE FROM decisions WHERE event_id=(SELECT max(event_id) FROM decisions)",
+        }
+        for case, statement in statements.items():
+            with self.subTest(case=case):
+                self.root = base / case
+                self.root.mkdir()
+                manifest_path = self.create_pair(plans=(
+                    [("reflect", "First", "An actual reflection")], [("idle", "", "")]))
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                arm_db = self.root / manifest["arms"][0]["database"]
+                with closing(sqlite3.connect(arm_db)) as db:
+                    db.execute(statement)
+                    db.commit()
+                self.refresh_arm_hash(manifest_path, index=0)
+                with self.assertRaises(ReviewError):
+                    prepare(manifest_path, self.root.parent / f"missing-{case}")
+                self.assertFalse((self.root.parent / f"missing-{case}").exists())
 
     def test_blinded_packet_keeps_every_original_journal_and_private_provenance(self):
         manifest = self.create_pair()
