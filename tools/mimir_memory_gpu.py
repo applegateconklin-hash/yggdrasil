@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 import shutil
 import subprocess
+import threading
 import time
 
 from tools.mimir_accelerated import VirtualClock, run_until_actions
@@ -26,6 +27,91 @@ from yggdrasil.store import Store
 RESTORE_MARGIN_SECONDS = 120
 
 
+def pair_order(value):
+    """One explicit matched pair; the launcher never appends another arm."""
+    if value == "off-on":
+        return (False, True)
+    if value == "on-off":
+        return (True, False)
+    raise ValueError("Specify off-on or on-off for one matched pair.")
+
+
+def validate_hour_cutoff(value, now=None):
+    selected = datetime.fromisoformat(value)
+    if selected.utcoffset() != timezone.utc.utcoffset(None) or any(
+            (selected.minute, selected.second, selected.microsecond)):
+        raise ValueError("Cutoff must be an explicit UTC clock-hour boundary.")
+    cutoff = selected.timestamp()
+    if not 0 < cutoff - (time.time() if now is None else now) <= 3600:
+        raise ValueError("Only the current one-hour resource block is allowed.")
+    return cutoff
+
+
+def require_probe_margin(inference_cutoff, now=None):
+    """Recheck after the primary resource probe, before any model child starts."""
+    if inference_cutoff - (time.time() if now is None else now) < 180:
+        raise TimeoutError("Resource probe left insufficient time for an arm and restoration.")
+
+
+class AbsoluteDeadline:
+    """Independent monotonic cutoff for owned qualification work only."""
+
+    def __init__(self, cutoff_wall, *, owned_process=None):
+        self.deadline = time.monotonic() + max(0, cutoff_wall - time.time())
+        self.owned_process = owned_process
+        self.cancelled = threading.Event()
+        self.finished = threading.Event()
+        self.providers = []
+        self.cleanup_errors = []
+        self.lock = threading.Lock()
+        self.thread = threading.Thread(target=self._watch, name="qualification-deadline", daemon=True)
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def add(self, provider):
+        with self.lock:
+            if self.cancelled.is_set():
+                provider.cancel()
+                raise TimeoutError("Qualification deadline already passed.")
+            self.providers.append(provider)
+        return provider
+
+    def _watch(self):
+        if self.finished.wait(max(0, self.deadline - time.monotonic())):
+            return
+        self.cancelled.set()
+        with self.lock:
+            providers = tuple(self.providers)
+        for provider in providers:
+            try:
+                provider.cancel()
+            except Exception as exc:
+                self.cleanup_errors.append(f"provider cancel: {type(exc).__name__}")
+        process = self.owned_process
+        if process is not None and process.poll() is None:
+            try:
+                process.terminate()
+                try:
+                    process.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=2)
+            except Exception as exc:
+                self.cleanup_errors.append(f"owned process: {type(exc).__name__}")
+
+    def check(self):
+        if self.cleanup_errors:
+            raise RuntimeError("Qualification deadline cleanup failed: " + ", ".join(self.cleanup_errors))
+        if self.cancelled.is_set() or time.monotonic() >= self.deadline:
+            raise TimeoutError("Qualification absolute deadline passed.")
+
+    def __exit__(self, *_):
+        self.finished.set()
+        self.thread.join(timeout=5)
+
+
 def bounded_request_timeout(timeout, remaining):
     if remaining < 10:
         raise TimeoutError("The inference cutoff is too close for another request.")
@@ -36,15 +122,24 @@ class GuardedOllama(Ollama):
     def __init__(self, listen_port, wire, cutoff, primary):
         super().__init__(listen_port)
         self.wire, self.cutoff, self.primary = wire, cutoff, primary
+        self.deadline = time.monotonic() + max(0, cutoff - time.time())
         self.latencies = []
+
+    def complete(self, system, observation, schema, config):
+        result = super().complete(system, observation, schema, config)
+        if time.monotonic() >= self.deadline:
+            raise TimeoutError("The absolute inference cutoff passed before committing an action.")
+        return result
 
     def request(self, path, payload=None, timeout=3, inference=False):
         if path != "/api/chat":
             return super().request(path, payload, timeout, inference)
-        remaining = self.cutoff - time.time()
+        remaining = self.deadline - time.monotonic()
         request_timeout = bounded_request_timeout(timeout, remaining)
         if self.primary.request("/api/ps", timeout=3)["models"]:
             raise RuntimeError("GPU window is ending or the primary Ollama endpoint became occupied.")
+        if time.monotonic() >= self.deadline:
+            raise TimeoutError("The inference cutoff passed during the resource recheck.")
         expected = {"num_ctx": 4096, "num_predict": 640, "temperature": .65}
         if payload.get("model") != MODEL or payload.get("think") is not False or payload.get("options") != expected:
             raise RuntimeError("The matched inference profile changed.")
@@ -52,6 +147,8 @@ class GuardedOllama(Ollama):
         record = {"utc": stamp(), "input": payload}
         try:
             reply = super().request(path, payload, request_timeout, inference)
+            if time.monotonic() >= self.deadline:
+                raise TimeoutError("The absolute inference cutoff passed before accepting the response.")
             record["output"] = wire_response(reply, payload.get("format", {}))
             return reply
         except BaseException as exc:
@@ -108,7 +205,15 @@ def arm(provider, source, source_hash, directory, enabled, cutoff, *, target=50,
     else:
         result.pop("actions")
         result["disposition"] = "COMPLETE"
-    result.update(memory_enabled=enabled, source_sha256=source_hash, measure=measure(clone, after=after))
+    measured = measure(clone, after=after)
+    with (directory / "actions.jsonl").open(encoding="utf-8") as recorded:
+        trace_count = sum(1 for _ in recorded)
+    result.update(memory_enabled=enabled, source_sha256=source_hash, measure=measured,
+                  committed_actions=measured["actions"], trace_actions=trace_count,
+                  accounting_match=measured["actions"] == trace_count)
+    if not result["accounting_match"]:
+        result["disposition"] = "BLOCKED"
+        problem = RuntimeError("Committed resident actions and sealed trace differ.")
     write_json(directory / "result.json", result)
     if problem is not None:
         raise problem
@@ -144,12 +249,12 @@ def forecast_arm_seconds(timings, decisions=50):
     return max(timings[1:]) * decisions * 1.5 + 30
 
 
-def dry_run_pairs(root, source, source_hash, provider_factory):
+def dry_run_pairs(root, source, source_hash, provider_factory, orders=("off-on", "on-off")):
     """Four disposable mock arms; functional ordering evidence, not behavior."""
     providers = []
     results = []
-    for pair, order in enumerate(((False, True), (True, False)), 1):
-        for enabled in order:
+    for pair, selected in enumerate(orders, 1):
+        for enabled in pair_order(selected):
             provider = provider_factory()
             if any(provider is prior for prior in providers):
                 raise ValueError("Each world needs a fresh inference provider.")
@@ -159,7 +264,8 @@ def dry_run_pairs(root, source, source_hash, provider_factory):
                          time.time() + 300)
             if result["accepted"] != 50 or result["disposition"] != "COMPLETE":
                 raise RuntimeError("A dry-run arm did not complete exactly 50 accepted decisions.")
-            results.append(result | {"pair": pair, "order": len(results) + 1,
+            results.append(result | {"pair": pair, "pair_order": selected,
+                                     "order": len(results) + 1,
                                      "provider_calls": len(provider.calls)})
     if hashlib.sha256(source.read_bytes()).hexdigest() != source_hash:
         raise RuntimeError("The sealed source changed during the dry run.")
@@ -170,13 +276,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--cutoff-utc", required=True)
+    parser.add_argument("--pair-order", choices=("off-on", "on-off"), required=True)
     args = parser.parse_args()
-    cutoff = datetime.fromisoformat(args.cutoff_utc).timestamp()
+    try:
+        cutoff = validate_hour_cutoff(args.cutoff_utc)
+    except ValueError as exc:
+        parser.error(str(exc))
     inference_cutoff = cutoff - RESTORE_MARGIN_SECONDS
-    if datetime.fromisoformat(args.cutoff_utc).utcoffset() != timezone.utc.utcoffset(None):
-        parser.error("Cutoff must be explicit UTC.")
-    if not 0 < cutoff - time.time() <= 3600:
-        parser.error("Only the current one-hour resource block is allowed.")
     root = args.output.resolve()
     root.mkdir(parents=True, exist_ok=False)
     checkout = Path(__file__).resolve().parents[1]
@@ -186,20 +292,23 @@ def main():
     revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=checkout, capture_output=True,
                               text=True, check=True).stdout.strip()
     summary = {"source_commit": revision, "began_utc": stamp(), "cutoff_utc": args.cutoff_utc,
-               "arms": [], "disposition": "STARTING"}
+               "pair_order": args.pair_order, "arms": [], "disposition": "STARTING"}
     primary = Ollama()
     try:
         if primary.request("/api/ps", timeout=3)["models"]:
             raise RuntimeError("The primary Ollama endpoint is already occupied.")
+        require_probe_margin(inference_cutoff)
         source, source_hash = fixture(root, "journals")
         summary["fixture_sha256"] = source_hash
         write_json(root / "status.json", summary)
         with QualificationJob(cpu_limit_percent=None) as job:
             with isolated_ollama(job, root, port(), cpu_only=False) as (client, service, version):
                 summary.update(model=MODEL, digest=tag_digest(client, MODEL), ollama_version=version)
-                with (root / "requests.jsonl").open("w", encoding="utf-8") as wire:
-                    timings = preflight(GuardedOllama(client.port, wire, inference_cutoff, primary), source,
+                with (root / "requests.jsonl").open("w", encoding="utf-8") as wire, \
+                        AbsoluteDeadline(inference_cutoff, owned_process=service) as deadline:
+                    timings = preflight(deadline.add(GuardedOllama(client.port, wire, inference_cutoff, primary)), source,
                                         root / "preflight")
+                    deadline.check()
                     summary["preflight_seconds"] = timings
                     residency = client.request("/api/ps", timeout=3)["models"]
                     if (len(residency) != 1 or residency[0].get("size_vram") != residency[0].get("size")
@@ -213,15 +322,17 @@ def main():
                     summary["cold_load_and_first_decision_seconds"] = round(timings[0], 1)
                     summary["estimated_pair_seconds"] = round(estimate, 1)
                     write_json(root / "status.json", summary)
-                    if time.time() + estimate > cutoff:
+                    if time.time() + estimate > inference_cutoff:
                         raise TimeoutError("Preflight predicts both 50-decision arms will not fit with cleanup margin.")
-                    for enabled in (False, True):
+                    for enabled in pair_order(args.pair_order):
+                        deadline.check()
                         arm_limit = forecast_arm_seconds(timings)
-                        if time.time() + arm_limit > inference_cutoff:
+                        if time.monotonic() + arm_limit > deadline.deadline:
                             raise TimeoutError("Insufficient time for another 50-decision arm and restoration margin.")
-                        provider = GuardedOllama(client.port, wire, inference_cutoff, primary)
+                        provider = deadline.add(GuardedOllama(client.port, wire, inference_cutoff, primary))
                         result = arm(provider, source, source_hash, root / ("memory-on" if enabled else "memory-off"),
                                      enabled, inference_cutoff, wall_limit=arm_limit)
+                        deadline.check()
                         summary["arms"].append(result)
                         write_json(root / "status.json", summary)
                 if client.request("/api/ps", timeout=3)["models"]:

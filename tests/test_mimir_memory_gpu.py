@@ -3,21 +3,126 @@
 import hashlib
 import io
 import json
+import subprocess
+import sys
 from contextlib import closing
+from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import time
+import threading
 import unittest
 
 from tests.support import MockProvider, stalled_ollama
 from tools.mimir_cpu_opportunity import fixture
-from tools.mimir_memory_gpu import (GuardedOllama, RESTORE_MARGIN_SECONDS, arm, bounded_request_timeout,
-                                    dry_run_pairs, forecast_arm_seconds, forecast_pair_seconds)
+from tools.mimir_memory_gpu import (AbsoluteDeadline, GuardedOllama, RESTORE_MARGIN_SECONDS, arm,
+                                    bounded_request_timeout, dry_run_pairs, forecast_arm_seconds,
+                                    forecast_pair_seconds, pair_order, require_probe_margin,
+                                    validate_hour_cutoff)
 from yggdrasil.inference import InferenceError
 from yggdrasil.store import Store
 
 
 class MemoryHarnessTests(unittest.TestCase):
+    def test_only_explicit_current_clock_hour_and_pair_order_are_accepted(self):
+        now = datetime(2026, 12, 17, 18, 20, tzinfo=timezone.utc).timestamp()
+        self.assertEqual(validate_hour_cutoff("2026-12-17T19:00:00+00:00", now),
+                         datetime(2026, 12, 17, 19, tzinfo=timezone.utc).timestamp())
+        for value in ("2026-12-17T18:45:00+00:00", "2026-12-17T20:00:00+00:00",
+                      "2026-12-17T19:00:00", "2026-12-17T19:00:00-08:00"):
+            with self.assertRaises(ValueError):
+                validate_hour_cutoff(value, now)
+        self.assertEqual(pair_order("off-on"), (False, True))
+        self.assertEqual(pair_order("on-off"), (True, False))
+        with self.assertRaises(ValueError):
+            pair_order("off-on-off")
+        require_probe_margin(1000, now=820)
+        with self.assertRaises(TimeoutError):
+            require_probe_margin(1000, now=821)
+
+    def test_selected_pair_order_is_used_by_disposable_driver(self):
+        with TemporaryDirectory() as root:
+            path = Path(root)
+            source, digest = fixture(path, "journals")
+            results = dry_run_pairs(path, source, digest, MockProvider, orders=("on-off",))
+            self.assertEqual([row["memory_enabled"] for row in results], [True, False])
+            self.assertEqual([row["pair_order"] for row in results], ["on-off", "on-off"])
+            self.assertEqual([row["accepted"] for row in results], [50, 50])
+            self.assertTrue(all(row["accounting_match"] for row in results))
+
+    def test_absolute_supervisor_interrupts_inflight_loopback_before_socket_timeout(self):
+        class FreePrimary:
+            def request(self, path, timeout):
+                return {"models": []}
+
+        with stalled_ollama() as server:
+            wire = io.StringIO()
+            provider = GuardedOllama(server.server_address[1], wire, time.time() + 30,
+                                     FreePrimary())
+            payload = {"model": "qwen3.8:27b", "think": False,
+                       "options": {"num_ctx": 4096, "num_predict": 640, "temperature": .65}}
+            started = time.monotonic()
+            with AbsoluteDeadline(time.time() + .4) as deadline:
+                deadline.add(provider)
+                with self.assertRaises(InferenceError):
+                    provider.request("/api/chat", payload, timeout=20, inference=True)
+                self.assertTrue(deadline.cancelled.is_set())
+            self.assertLess(time.monotonic() - started, 3)
+            self.assertTrue(server.body_started.is_set())
+
+    def test_supervisor_stops_only_owned_child(self):
+        command = [sys.executable, "-c", "import time;time.sleep(30)"]
+        owned = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        unrelated = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            with AbsoluteDeadline(time.time() + .2, owned_process=owned) as deadline:
+                self.assertTrue(deadline.cancelled.wait(2))
+            owned.wait(timeout=3)
+            self.assertIsNotNone(owned.poll())
+            self.assertIsNone(unrelated.poll())
+        finally:
+            for process in (owned, unrelated):
+                if process.poll() is None:
+                    process.terminate()
+                process.wait(timeout=3)
+
+    def test_cutoff_preserves_committed_partial_trace_without_late_action(self):
+        class SlowAfterOne(MockProvider):
+            def __init__(self):
+                super().__init__()
+                self.release = threading.Event()
+
+            def complete(self, system, observation, schema, config):
+                if self.calls:
+                    self.release.wait(3)
+                    raise TimeoutError("Owned qualification cancelled")
+                return super().complete(system, observation, schema, config)
+
+            def cancel(self):
+                self.release.set()
+
+        with TemporaryDirectory() as root:
+            path = Path(root)
+            source, digest = fixture(path, "journals")
+            with closing(Store(source, create=False)) as initial:
+                before = initial.db.execute("SELECT max(id) FROM events").fetchone()[0]
+            provider = SlowAfterOne()
+            directory = path / "partial-deadline"
+            with AbsoluteDeadline(time.time() + .3) as deadline:
+                deadline.add(provider)
+                with self.assertRaises(TimeoutError):
+                    arm(provider, source, digest, directory, False, time.time() + 30)
+            result = json.loads((directory / "result.json").read_text(encoding="utf-8"))
+            trace = (directory / "actions.jsonl").read_text(encoding="utf-8").splitlines()
+            self.assertEqual(result["accepted"], 1)
+            self.assertEqual(len(trace), 1)
+            self.assertEqual(result["committed_actions"], result["trace_actions"])
+            self.assertTrue(result["accounting_match"])
+            with closing(Store(directory / "world.sqlite3", create=False)) as store:
+                self.assertEqual(store.db.execute(
+                    "SELECT count(*) FROM events WHERE origin='inhabitant' AND id > ?",
+                    (before,)).fetchone()[0], 1)
+
     def test_in_flight_loopback_request_times_out_and_records_failure(self):
         class FreePrimary:
             def request(self, path, timeout):
