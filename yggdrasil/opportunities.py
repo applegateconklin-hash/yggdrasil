@@ -1,6 +1,7 @@
 """Read-only, source-labelled opportunities derived from authoritative offers."""
 
 import json
+import hashlib
 from collections import defaultdict
 
 from .world import PLACES, VILLAGE
@@ -42,17 +43,16 @@ def project(db, state, choices, scene, changes, previous_scene):
         elif kind in LOCAL_KINDS:
             grouped[kind].append(choice)
 
-    # One of each available kind first, then a second pass. This avoids making
-    # the insertion order of a large catalog the sole source of model attention.
+    # Include every offered local kind. Pick one stable representative per kind
+    # without favoring the first catalog or object inserted into the offer map.
+    def rank(value):
+        return hashlib.sha256(f"{actor}:{state['place']}:{value}".encode()).digest()
+
     selected = []
-    for index in range(2):
-        for kind in sorted(grouped):
-            if len(grouped[kind]) > index:
-                selected.append(grouped[kind][index])
-            if len(selected) == 10:
-                break
-        if len(selected) == 10:
-            break
+    for kind, options in sorted(grouped.items()):
+        # Small practical menus are complete so an arbitrary example cannot
+        # make one recipe or plant more prominent than another.
+        selected.extend(sorted(options) if kind in {"make", "plant"} else [min(options, key=rank)])
     direct_ids = {item["id"] for category in ("objects", "plants_and_landscape", "wildlife")
                   for item in scene["direct"][category]}
     same_place = previous_scene is not None and previous_scene["location"] == scene["location"]
@@ -73,4 +73,5 @@ def project(db, state, choices, scene, changes, previous_scene):
                 target in category[field] for category in changes.values()
                 for field in ("now_visible", "changed"))
         here.append(card)
-    return {"routes": routes, "here": here}
+    return {"routes": routes, "here": here,
+            "here_kind_counts": {kind: len(options) for kind, options in sorted(grouped.items())}}

@@ -54,11 +54,14 @@ RANGES = {"reply_grace": (10, 300), "interval": (2, 600), "timeout": (5, 300), "
 class Simulation:
     def __init__(self, store, provider, archive, *, clock=time.monotonic, sky_settings=None,
                  sky_factory=Sky, research_settings=None, research_factory=Research, held=False,
-                 controlled=False, inference_latency=None):
+                 controlled=False, inference_latency=None, opportunities_enabled=True):
         self.store, self.provider, self.archive = store, provider, archive
         self.held = held
         self.controlled = controlled
         self.inference_latency = inference_latency
+        if type(opportunities_enabled) is not bool:
+            raise ValueError("Opportunity projection must be enabled or disabled explicitly.")
+        self.opportunities_enabled = opportunities_enabled
         self.controlled_inference_seconds = 0.0
         self.controlled_activity_seconds = 0.0
         self.controlled_scheduler_wait_seconds = 0.0
@@ -258,7 +261,8 @@ class Simulation:
             (self.store.resident_id, self.store.resident_id))]
         scene = describe(state, self.habitat, self.ecology.animals)
         changes = scene_changes(self.previous_perception, scene)
-        opportunities = opportunity_projection(db, state, choices, scene, changes, self.previous_perception)
+        opportunities = (opportunity_projection(db, state, choices, scene, changes, self.previous_perception)
+                         if self.opportunities_enabled else None)
         if remember_scene:
             self.previous_perception = scene
         sky = self.sky.view(state)
@@ -289,12 +293,13 @@ class Simulation:
             "intentions": plans,
             "recent_outcomes": recent_outcomes(db, actor) if identity else [],
             "activity_summary": activity_summary(db, actor, self.archive, plans, changes) if identity else None,
-            "opportunities": opportunities,
             "current_reading_or_document": content, "recent_events": events,
             "recalled_memory": [{**item, "content": item["content"][:360]} for item in self.store.recall(
                 db, topic, cue=pending["body"] if pending else "")],
             "choices": choices,
         }
+        if self.opportunities_enabled:
+            observation["opportunities"] = opportunities
         if identity and state["place"] in {"home", "library"}:
             research = self.research.projection(db, include_passage=current == "internet-archive")
             if research["enabled"] or "current" in research:

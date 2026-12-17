@@ -6,6 +6,9 @@ import unittest
 from tests.support import MockProvider, until
 from yggdrasil.actions import offer
 from yggdrasil.knowledge import LocalArchive
+from yggdrasil.opportunities import LOCAL_KINDS
+from yggdrasil.opportunities import project as project_opportunities
+from yggdrasil.perception import describe
 from yggdrasil.simulation import SYSTEM, Simulation
 from yggdrasil.store import Store
 
@@ -118,29 +121,52 @@ class MimirCorrectionTests(unittest.TestCase):
         here = {item["action"]: item for item in context["opportunities"]["here"]}
         self.assertEqual(routes["move:library"]["basis"], "known_route")
         self.assertIn("Shelves", routes["move:library"]["map_description"])
-        self.assertEqual(here["inspect:desk"]["basis"], "directly_visible")
+        inspected_choice = next(key for key in here if key.startswith("inspect:"))
+        self.assertEqual(here[inspected_choice]["basis"], "directly_visible")
         self.assertNotIn("inspect:workbench", here)
         self.assertNotIn("make:bench", context["choices"])
         self.assertTrue(all(item["action"] in context["choices"] for item in (*routes.values(), *here.values())))
-        inspected = self.step("inspect:desk")
+        offered_kinds = {choice.partition(":")[0] for choice in context["choices"]} & LOCAL_KINDS
+        self.assertEqual(set(context["opportunities"]["here_kind_counts"]), offered_kinds)
+        self.assertEqual({choice.partition(":")[0] for choice in here}, offered_kinds)
+        inspected = self.step(inspected_choice)
         again = self.observation()
-        card = next(item for item in again["opportunities"]["here"] if item["action"] == "inspect:desk")
+        card = next(item for item in again["opportunities"]["here"] if item["action"] == inspected_choice)
         self.assertEqual(card["last_committed_event"], inspected["id"])
         self.assertFalse(card["target_changed_since_last_view"])
         self.assertIn("reflect", again["choices"])
+
+    def test_projection_toggle_changes_only_observation_section(self):
+        enabled = self.observation()
+        self.sim.opportunities_enabled = False
+        disabled = self.observation()
+        self.assertNotIn("opportunities", disabled)
+        self.assertEqual(disabled, {key: value for key, value in enabled.items() if key != "opportunities"})
+
+    def test_local_card_sampling_does_not_depend_on_offer_order(self):
+        with self.store.transaction() as db:
+            state = self.sim.world(db)
+            choices = offer(state, db, self.store, self.archive, self.sim.habitat,
+                            self.sim.presence, self.sim.research, self.sim.ecology.animals)
+            scene = describe(state, self.sim.habitat, self.sim.ecology.animals)
+            first = project_opportunities(db, state, choices, scene, {}, None)
+            reverse = project_opportunities(db, state, dict(reversed(list(choices.items()))), scene, {}, None)
+        self.assertEqual(first["here"], reverse["here"])
+        self.assertEqual(first["here_kind_counts"], reverse["here_kind_counts"])
 
     def test_workbench_recipe_card_requires_real_stock(self):
         self.step("move:workshop")
         self.step("inspect:workbench")
         context = self.observation()
         self.assertNotIn("make:bench", context["choices"])
-        self.assertIn("inspect:workbench", {item["action"] for item in context["opportunities"]["here"]})
+        self.assertIn("inspect:workbench", context["choices"])
         with self.store.transaction() as db:
             db.execute("INSERT INTO inventory(actor,material,units) VALUES (?,?,?)",
                        (self.store.resident_id, "wood", 3))
         stocked = self.observation()
         self.assertIn("make:bench", stocked["choices"])
         self.assertIn("make:bench", {item["action"] for item in stocked["opportunities"]["here"]})
+        self.assertIn("make:birdhouse", {item["action"] for item in stocked["opportunities"]["here"]})
 
     def test_voluntary_intention_has_durable_status_and_observed_progress(self):
         draft = self.step("draft", title="Weather notes", body="An initial outline.")
