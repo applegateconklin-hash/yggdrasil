@@ -121,6 +121,76 @@ class CognitiveWorkspaceTests(unittest.TestCase):
                 row = reopened.db.execute("SELECT status,evidence_event FROM intention_steps").fetchone()
                 self.assertEqual(tuple(row), ("completed", inspection["id"]))
 
+    def test_project_step_provenance_and_voluntary_lifecycle(self):
+        with TemporaryDirectory() as root:
+            path = Path(root) / "world.sqlite3"
+            sim, provider = self.make(path)
+            self.drive(sim, provider, "awaken", title="Alder", body="I am beginning.")
+            old_inspection = self.drive(sim, provider, "inspect:desk")
+            intention = self.drive(sim, provider, "intent_start", title="Inspect something",
+                                   body="I may look at the desk.")
+            with sim.store.transaction() as db:
+                state = sim.store.state(db)
+                state["config"]["cognitive"] = {"intentions": True, "learning": True}
+                sim.store.save(db, state)
+            self.drive(sim, provider, f"intent_step_add:{intention['id']}",
+                       body="Inspect the desk", link="inspect:desk")
+            with sim.store.lock:
+                step_id = sim.store.db.execute("SELECT id FROM intention_steps").fetchone()[0]
+
+            def reject(evidence):
+                with self.assertRaises(Rejected), sim.store.transaction() as db:
+                    sim.actions.execute(db, sim.world(db),
+                                        {"choice": f"intent_step_update:{step_id}",
+                                         "step_status": "completed", "evidence": evidence},
+                                        f"bad-proof-{evidence}", {})
+
+            # Earlier activity, another actor's activity, and an unrelated resident
+            # event cannot be relabeled as completion of the linked step.
+            reject(old_inspection["id"])
+            with sim.store.transaction() as db:
+                db.execute("INSERT INTO actors(id,kind) VALUES('other-resident','resident')")
+                foreign = sim.store.event(db, sim.store.state(db), "inhabitant", "inspect",
+                                          "Another resident inspected the desk.",
+                                          witness="other-resident", choice="inspect:desk")
+            reject(foreign)
+            unrelated = self.drive(sim, provider, "idle")
+            reject(unrelated["id"])
+            with sim.store.lock:
+                row = sim.store.db.execute("SELECT status,evidence_event FROM intention_steps WHERE id=?",
+                                           (step_id,)).fetchone()
+                self.assertEqual(tuple(row), ("open", None))
+
+            # A currently unavailable link cannot be authored as a step.
+            with self.assertRaises(Rejected), sim.store.transaction() as db:
+                sim.actions.execute(db, sim.world(db),
+                                    {"choice": f"intent_step_add:{intention['id']}",
+                                     "body": "Go elsewhere", "link": "move:unreachable"},
+                                    "stale-link", {})
+            self.drive(sim, provider, f"intent_update:{intention['id']}", status="paused")
+            with sim.store.lock:
+                self.assertEqual(cognitive.steps(sim.store.db, sim.store.resident_id)[0]["status"], "open")
+            inspection = self.drive(sim, provider, "inspect:desk")
+            self.drive(sim, provider, f"intent_step_update:{step_id}",
+                       step_status="completed", evidence=inspection["id"])
+            self.drive(sim, provider, f"intent_step_add:{intention['id']}",
+                       body="Maybe inspect again", prerequisite=step_id)
+            with sim.store.lock:
+                self.assertEqual(cognitive.steps(sim.store.db, sim.store.resident_id)[0]
+                                 ["prerequisite_status"], "completed")
+            self.drive(sim, provider, f"intent_update:{intention['id']}", status="abandoned")
+            with sim.store.lock:
+                self.assertEqual(cognitive.steps(sim.store.db, sim.store.resident_id), [])
+                self.assertEqual(sim.store.db.execute("SELECT count(*) FROM intention_steps").fetchone()[0], 2)
+            self.drive(sim, provider, f"intent_update:{intention['id']}", status="active")
+            with sim.store.lock:
+                self.assertEqual(len(cognitive.steps(sim.store.db, sim.store.resident_id)), 2)
+            sim.stop()
+            with closing(Store(path, create=False)) as reopened:
+                self.assertEqual(len(cognitive.steps(reopened.db, reopened.resident_id)), 2)
+                self.assertEqual(reopened.db.execute("SELECT evidence_event FROM intention_steps WHERE id=?",
+                                                     (step_id,)).fetchone()[0], inspection["id"])
+
     def test_index_rebuild_and_bounded_independent_projections(self):
         with TemporaryDirectory() as root:
             sim, provider = self.make(Path(root) / "world.sqlite3")
