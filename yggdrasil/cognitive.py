@@ -70,6 +70,45 @@ def index_one(db, memory_id, actor):
                 json.dumps(terms(row["content"], 96))))
 
 
+def initialize_exposures(db):
+    db.execute("""CREATE TABLE cognitive_exposures (
+      event_id INTEGER PRIMARY KEY REFERENCES events(id) ON DELETE CASCADE,
+      actor TEXT NOT NULL REFERENCES actors(id), tick REAL NOT NULL,
+      choice TEXT NOT NULL, topic TEXT NOT NULL, changed INTEGER
+    )""")
+    db.execute("CREATE INDEX cognitive_exposures_actor_tick "
+               "ON cognitive_exposures(actor,tick DESC)")
+    rebuild_exposures(db)
+
+
+def record_exposure(db, event_id, actor, tick, kind, details):
+    choice = details.get("choice", kind)
+    if not isinstance(choice, str) or len(choice) > 100:
+        choice = kind
+    action, _, resource = choice.partition(":")
+    topic = "reading:" + resource if action in {"read", "read_unread", "next_page",
+                                                "previous_page", "open_bookmark"} and resource else choice
+    marker = details.get("new_passage")
+    if type(marker) is not bool:
+        marker = (details.get("catalog_result") or {}).get("changed")
+    changed = int(marker) if type(marker) is bool else (0 if action == "idle" else None)
+    db.execute("INSERT OR IGNORE INTO cognitive_exposures VALUES (?,?,?,?,?,?)",
+               (event_id, actor, tick, choice, topic, changed))
+
+
+def rebuild_exposures(db):
+    db.execute("DELETE FROM cognitive_exposures")
+    rows = db.execute(
+        "SELECT e.id,w.actor,e.tick,e.kind,e.details FROM events e "
+        "JOIN event_witnesses w ON w.event_id=e.id "
+        "WHERE e.origin='inhabitant' ORDER BY e.id")
+    count = 0
+    for event, actor, tick, kind, raw in rows:
+        record_exposure(db, event, actor, tick, kind, json.loads(raw))
+        count += 1
+    return count
+
+
 def episodes(db, actor, topic, tick):
     cues = set(terms(topic, 24))
     rows = db.execute(
@@ -131,60 +170,49 @@ def procedural(rows):
     return result
 
 
-def curiosity(rows, tick, choices):
-    counts = {name: Counter() for name, _ in WINDOWS}
-    unchanged = Counter()
-    last = {}
+def curiosity(db, actor, rows, tick, choices):
+    counts = db.execute(
+        "SELECT choice,"
+        "sum(CASE WHEN tick>=? THEN 1 ELSE 0 END),"
+        "sum(CASE WHEN tick>=? THEN 1 ELSE 0 END),count(*),"
+        "sum(CASE WHEN changed=0 THEN 1 ELSE 0 END),max(event_id),max(tick) "
+        "FROM cognitive_exposures WHERE actor=? AND tick>=? GROUP BY choice",
+        (tick - WINDOWS[0][1], tick - WINDOWS[1][1], actor, tick - WINDOWS[2][1])).fetchall()
+    last = {row[0]: row[5] for row in counts}
     themes = []
     theme_repeats = 0
     for row in rows:
         choice, _, details = event_key(row)
-        for name, seconds in WINDOWS:
-            if max(0, tick - row["tick"]) <= seconds:
-                counts[name][choice] += 1
-        last.setdefault(choice, row["id"])
-        if (choice == "idle" or details.get("new_passage") is False
-                or (details.get("catalog_result") or {}).get("changed") is False):
-            unchanged[choice] += 1
         if choice == "reflect" and row["authored_body"]:
             words = set(terms(row["authored_body"], 96)) - {"think", "thought", "again", "journal", "entry"}
             theme_repeats += any(len(words & earlier) >= 3 and
                                  len(words & earlier) / max(1, min(len(words), len(earlier))) >= .3
                                  for earlier in themes[-32:])
             themes.append(words)
-    repeats = sorted(({"choice": choice, "recent_count": counts["recent"][choice],
-                       "day_count": counts["day"][choice], "long_count": counts["long"][choice],
-                       "unchanged_count": unchanged[choice], "last_event": last[choice]}
-                      for choice in counts["long"] if counts["long"][choice] >= 2),
+    repeats = sorted(({"choice": row[0], "recent_count": row[1], "day_count": row[2],
+                       "long_count": row[3], "unchanged_count": row[4], "last_event": row[5],
+                       "minutes_since_last": round(max(0, tick - row[6]) / 60, 1)}
+                      for row in counts if row[3] >= 2),
                      key=lambda item: (-item["unchanged_count"], -item["long_count"], item["choice"]))[:5]
     untried = Counter(choice.partition(":")[0] for choice in choices if choice not in last and
                       choice.partition(":")[0] not in {"profile", "remember", "intent_update"})
     return {"repeated_outcomes": repeats, "untried_offered_categories": dict(sorted(untried.items())),
             "journal_topic_overlap_in_sample": theme_repeats, "sampled_events": len(rows),
-            "basis": "committed events and conservative lexical overlap; older history may exist"}
+            "basis": "committed seven-day exposures and conservative recent lexical overlap"}
 
 
-def engagement(rows, tick):
-    buckets = {name: Counter() for name, _ in WINDOWS}
-    last = {}
-    for row in rows:
-        choice, subject, details = event_key(row)
-        kind = choice.partition(":")[0]
-        if kind in {"reflect", "idle", "rest", "profile", "remember"}:
-            continue
-        key = subject or kind
-        if kind in {"read", "read_unread", "next_page", "previous_page", "open_bookmark"}:
-            if details.get("new_passage") is not True:
-                continue
-            key = "reading:" + choice.partition(":")[2]
-        last.setdefault(key, row["id"])
-        for name, seconds in WINDOWS:
-            if max(0, tick - row["tick"]) <= seconds:
-                buckets[name][key] += 1
-    return [{"topic": key[:80], "recent": buckets["recent"][key],
-             "day": buckets["day"][key], "long": buckets["long"][key],
-             "last_event": last[key], "basis": "observed voluntary actions"}
-            for key, _ in buckets["long"].most_common(5)]
+def engagement(db, actor, tick):
+    rows = db.execute(
+        "SELECT topic,sum(CASE WHEN tick>=? THEN 1 ELSE 0 END),"
+        "sum(CASE WHEN tick>=? THEN 1 ELSE 0 END),count(*),max(event_id) "
+        "FROM cognitive_exposures WHERE actor=? AND tick>=? "
+        "AND choice NOT IN ('reflect','idle','rest','profile','remember') "
+        "AND (topic NOT LIKE 'reading:%' OR changed=1) "
+        "GROUP BY topic ORDER BY count(*) DESC,topic LIMIT 5",
+        (tick - WINDOWS[0][1], tick - WINDOWS[1][1], actor, tick - WINDOWS[2][1])).fetchall()
+    return [{"topic": row[0][:80], "recent": row[1], "day": row[2], "long": row[3],
+             "last_event": row[4], "basis": "observed voluntary actions"}
+            for row in rows]
 
 
 def learning(db, actor):
@@ -237,9 +265,9 @@ def project(db, state, choices, topic):
     if enabled["procedural"]:
         result["procedural"] = procedural(rows)
     if enabled["curiosity"]:
-        result["curiosity"] = curiosity(rows, tick, choices)
+        result["curiosity"] = curiosity(db, actor, rows, tick, choices)
     if enabled["interests"]:
-        result["observed_engagement"] = engagement(rows, tick)
+        result["observed_engagement"] = engagement(db, actor, tick)
     if enabled["intentions"]:
         result["intention_steps"] = steps(db, actor)
     if enabled["learning"]:

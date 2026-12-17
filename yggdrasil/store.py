@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .memory import index_memory, recall
-from .cognitive import index_one
+from .cognitive import index_one, record_exposure
 from .migrations import CURRENT_VERSION, STEPS, record_step, verify
 
 SCHEMA_VERSION = CURRENT_VERSION
@@ -148,6 +148,8 @@ class Store:
         viewer = witness or (self.resident_id if origin == "inhabitant" else None)
         if viewer:
             db.execute("INSERT INTO event_witnesses VALUES (?,?)", (event, viewer))
+        if origin == "inhabitant":
+            record_exposure(db, event, viewer, state["tick"], kind, details)
         return event
 
     def events(self, db, limit=50, before=None):

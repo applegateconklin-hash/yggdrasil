@@ -50,6 +50,7 @@ class CognitiveWorkspaceTests(unittest.TestCase):
                                           {"idle": "Wait", "move:garden": "Garden"}, "Hearth")
                 self.assertLess((perf_counter() - start) * 1000, 100)
                 self.assertLessEqual(len(json.dumps(frame).encode()), 2400)
+                self.assertEqual(frame["curiosity"]["repeated_outcomes"][0]["long_count"], 10_000)
 
     def make(self, path):
         store = Store(path)
@@ -130,6 +131,8 @@ class CognitiveWorkspaceTests(unittest.TestCase):
                 indexed = db.execute("SELECT count(*) FROM cognitive_memory_index").fetchone()[0]
                 self.assertGreater(indexed, 0)
                 self.assertEqual(cognitive.rebuild_memory_index(db), indexed)
+                self.assertEqual(cognitive.rebuild_exposures(db), db.execute(
+                    "SELECT count(*) FROM cognitive_exposures").fetchone()[0])
                 journals = db.execute(
                     "SELECT source_event,category,basis FROM cognitive_memory_index "
                     "WHERE category='journal' ORDER BY source_event").fetchall()
@@ -158,13 +161,14 @@ class CognitiveWorkspaceTests(unittest.TestCase):
                 names = ("world", "events", "memories", "artifacts", "library_works",
                          "reading_progress", "profile_history", "intentions")
                 before = {name: db.execute(f"SELECT * FROM {name}").fetchall() for name in names}
+                db.execute("DROP TABLE cognitive_exposures")
                 db.execute("DROP TABLE intention_steps")
                 db.execute("DROP TABLE cognitive_memory_index")
-                db.execute("DELETE FROM schema_migrations WHERE version=13")
+                db.execute("DELETE FROM schema_migrations WHERE version IN (13,14)")
                 db.execute("PRAGMA user_version=12")
                 db.commit()
                 self.assertEqual(migrations.upgrade(db), 12)
-                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 13)
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 14)
                 self.assertEqual({name: db.execute(f"SELECT * FROM {name}").fetchall()
                                   for name in names}, before)
                 self.assertGreater(db.execute("SELECT count(*) FROM cognitive_memory_index").fetchone()[0], 0)
