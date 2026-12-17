@@ -25,8 +25,8 @@ from yggdrasil.store import Store
 FORMAT = "yggdrasil-synthetic-wire-audit-v2"
 MAX_MANIFEST = 32_768
 MAX_FIXTURE = 512 * 1024 * 1024
-MAX_WIRE = 4 * 1024 * 1024
-MAX_ROWS = 100
+MAX_WIRE = 16 * 1024 * 1024
+MAX_ROWS = 400
 MAX_ROOT_FILES = 32
 MAX_ROOT_BYTES = 1024 * 1024 * 1024
 

@@ -128,6 +128,24 @@ class MatchedWireAuditTests(unittest.TestCase):
         self.assertEqual(json.loads((self.root / "off.jsonl").read_text().splitlines()[0])["input"]["model"],
                          "qwen3.8:27b")
 
+    def test_complete_two_hundred_request_packets_and_finite_cap(self):
+        manifest = self.build_pair(preflight=True)
+        for side in (0, 1):
+            def extend(rows):
+                later = rows[-1]["input"]
+                rows.extend({"arm": rows[0]["arm"], "ordinal": index,
+                             "phase": "decision", "fixture_sha256": rows[0]["fixture_sha256"],
+                             "input": later} for index in range(3, 201))
+            self.change_arm(manifest, extend, index=side)
+        before = {path: file_hash(path) for path in self.root.rglob("*") if path.is_file()}
+        result = audit(manifest)
+        self.assertEqual([arm["requests"] for arm in result["arms"]], [200, 200])
+        self.assertEqual(before, {path: file_hash(path) for path in self.root.rglob("*") if path.is_file()})
+        self.change_arm(manifest, lambda rows: rows.extend(
+            {**rows[-1], "ordinal": index} for index in range(201, 402)), index=0)
+        with self.assertRaisesRegex(WireAuditError, "row budget"):
+            audit(manifest)
+
     def test_static_profile_schema_identity_and_initial_offer_drift_are_refused(self):
         changes = {
             "model": lambda row: row["input"].__setitem__("model", "other:local"),

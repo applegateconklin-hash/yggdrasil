@@ -31,8 +31,8 @@ def run_until_actions(simulation, *, target=50, wall_limit=3600, simulated_limit
     any live GPU window. Inference takes real wall time; activity and ecology
     advance on the virtual clock through the ordinary simulation methods.
     """
-    if not simulation.controlled or target not in (50, 100) or wall_limit <= 0 or simulated_limit <= 0:
-        raise ValueError("Use a controlled disposable simulation and a 50 or 100 action target.")
+    if not simulation.controlled or target not in (50, 100, 200) or wall_limit <= 0 or simulated_limit <= 0:
+        raise ValueError("Use a controlled disposable simulation and a 50, 100 or 200 action target.")
     start_wall = time.monotonic()
     start_tick = simulation.tick()
     max_cycles = max_cycles or target * 3
