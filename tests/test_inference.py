@@ -1,14 +1,69 @@
 from concurrent.futures import ThreadPoolExecutor
 from http.client import HTTPConnection
+from io import BytesIO
 from threading import Event
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from tests.support import stalled_ollama
+from tests.support import StalledChatHandler, stalled_ollama
 from yggdrasil.inference import InferenceError, Ollama
 
 
 class InferenceShutdownTests(unittest.TestCase):
+    def test_mock_peer_records_windows_connection_abort_as_closed(self):
+        class AbortedPeer:
+            def settimeout(self, _seconds):
+                pass
+
+            def recv(self, _size):
+                raise ConnectionAbortedError(10053, "peer aborted")
+
+        handler = StalledChatHandler.__new__(StalledChatHandler)
+        handler.path = "/api/chat"
+        handler.headers = {"Content-Length": "2"}
+        handler.rfile = BytesIO(b"{}")
+        handler.wfile = BytesIO()
+        handler.connection = AbortedPeer()
+        handler.server = SimpleNamespace(chat_options=[], body_started=Event(),
+                                         peer_closed=Event(), release=Event())
+        handler.send_response = lambda *_args: None
+        handler.send_header = lambda *_args: None
+        handler.end_headers = lambda: None
+        handler.do_POST()
+        self.assertTrue(handler.server.body_started.is_set())
+        self.assertTrue(handler.server.peer_closed.is_set())
+
+        class OtherSocketError(AbortedPeer):
+            def recv(self, _size):
+                raise OSError(12345, "unrelated failure")
+
+        handler.connection = OtherSocketError()
+        handler.rfile = BytesIO(b"{}")
+        handler.wfile = BytesIO()
+        handler.server.peer_closed.clear()
+        with self.assertRaises(OSError):
+            handler.do_POST()
+        self.assertFalse(handler.server.peer_closed.is_set())
+
+        class TimeoutThenRelease(AbortedPeer):
+            def recv(self, _size):
+                handler.server.release.set()
+                raise TimeoutError("no peer signal")
+
+        handler.connection = TimeoutThenRelease()
+        handler.rfile = BytesIO(b"{}")
+        handler.wfile = BytesIO()
+        handler.server.release.clear()
+        handler.do_POST()
+        self.assertFalse(handler.server.peer_closed.is_set())
+
+        handler.connection = AbortedPeer()
+        handler.rfile = BytesIO(b"{}")
+        handler.wfile = BytesIO()
+        handler.do_POST()
+        self.assertFalse(handler.server.peer_closed.is_set())
+
     def test_cancels_partial_body_when_http_response_owns_socket(self):
         headers_read = Event()
         original = HTTPConnection.getresponse
