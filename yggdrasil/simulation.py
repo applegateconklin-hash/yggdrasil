@@ -52,6 +52,10 @@ RANGES = {"reply_grace": (10, 300), "interval": (2, 600), "timeout": (5, 300), "
           "context": (4096, 8192), "tokens": (192, 1600)}
 
 
+class ObservationBudgetExceeded(ValueError):
+    """The offered choices and authoritative context cannot fit the byte cap."""
+
+
 class Simulation:
     def __init__(self, store, provider, archive, *, clock=time.monotonic, sky_settings=None,
                  sky_factory=Sky, research_settings=None, research_factory=Research, held=False,
@@ -363,6 +367,21 @@ class Simulation:
                 plan["note"] = plan["note"][:80]
             observation["choices"] = {key: label[:52] for key, label in observation["choices"].items()}
             encoded = encode()
+        if len(encoded.encode()) > budget and "opportunities" in observation:
+            opportunities = observation["opportunities"]
+            for key in ("here", "routes"):
+                while len(encoded.encode()) > budget and opportunities.get(key):
+                    opportunities[key].pop()
+                    encoded = encode()
+            if len(encoded.encode()) > budget:
+                observation.pop("opportunities")
+                encoded = encode()
+        actual = len(encoded.encode("utf-8"))
+        if actual > budget:
+            pending = sum(bool(message.get("pending")) for message in observation["messages"])
+            raise ObservationBudgetExceeded(
+                f"Observation is {actual} UTF-8 bytes, above the {budget}-byte cap "
+                f"with {len(observation['choices'])} legal offers and {pending} pending messages.")
         return encoded
 
     def scheduler(self):
@@ -396,7 +415,8 @@ class Simulation:
                 self.run_decision(*prepared)
             except Exception as exc:
                 with self.condition:
-                    self.error = f"Internal simulation error ({type(exc).__name__})."
+                    self.error = (str(exc) if isinstance(exc, ObservationBudgetExceeded)
+                                  else f"Internal simulation error ({type(exc).__name__}).")
                     self.phase = "error"
                     with self.store.transaction() as db:
                         state = self.world(db)

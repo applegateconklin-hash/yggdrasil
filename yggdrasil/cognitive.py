@@ -8,6 +8,7 @@ from .memory import memory_basis, memory_category, passage_signature, similar, t
 SWITCHES = ("memory", "working", "procedural", "curiosity", "interests", "intentions", "learning")
 MAX_EPISODES = 6
 MAX_EVENTS = 256
+FRAME_BYTES = 2400
 WINDOWS = (("recent", 7200), ("day", 86400), ("long", 604800))
 
 
@@ -282,9 +283,19 @@ def project(db, state, choices, topic):
     # A byte ceiling is a pre-inference guard; actual prompt tokens are audited
     # from Ollama. Trim only derived examples, never legal action offers.
     order = ("episodic_memory", "semantic_memory", "procedural", "observed_engagement", "intention_steps")
-    while len(json.dumps(result, ensure_ascii=False).encode()) > 2400:
+    def size():
+        return len(json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+
+    while size() > FRAME_BYTES:
         removable = next((result[key] for key in order if result.get(key)), None)
         if removable is None:
             break
         removable.pop()
+    # These are optional derived sections. Drop a whole section rather than
+    # stripping its source labels or returning an oversized partial frame.
+    for key in ("curiosity", "learning", "working"):
+        if size() > FRAME_BYTES:
+            result.pop(key, None)
+    if size() > FRAME_BYTES:
+        raise ValueError(f"Cognitive frame exceeds {FRAME_BYTES} UTF-8 bytes.")
     return result
