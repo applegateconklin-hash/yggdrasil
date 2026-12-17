@@ -8,6 +8,8 @@ from .memory import memory_basis, memory_category, passage_signature, similar, t
 SWITCHES = ("memory", "working", "procedural", "curiosity", "interests", "intentions", "learning")
 MAX_EPISODES = 6
 MAX_EVENTS = 256
+RECENT_MEMORIES = 128
+RECENT_NONJOURNAL = 48
 WINDOWS = (("recent", 7200), ("day", 86400), ("long", 604800))
 
 
@@ -114,18 +116,36 @@ def rebuild_exposures(db):
     return count
 
 
-def episodes(db, actor, topic, tick):
-    cues = set(terms(topic, 24))
-    rows = db.execute(
-        "SELECT i.source_event,i.category,i.basis,i.terms,m.content,e.tick "
-        "FROM cognitive_memory_index i JOIN memories m ON m.id=i.memory_id "
-        "JOIN events e ON e.id=i.source_event WHERE i.actor=? "
-        "ORDER BY i.source_event DESC LIMIT 256", (actor,)).fetchall()
+def episodes(db, actor, topic, tick, cue=""):
+    primary = set(terms(cue, 16))
+    secondary = set(terms(topic, 18)) - primary
+    select = ("SELECT i.memory_id,i.source_event,i.category,i.basis,i.terms,m.content,e.tick "
+              "FROM cognitive_memory_index i JOIN memories m ON m.id=i.memory_id "
+              "JOIN events e ON e.id=i.source_event ")
+    visible = "i.actor=? AND (e.origin!='visitor' OR m.kind='conversation')"
+    recent = db.execute(select + "WHERE " + visible + " ORDER BY i.memory_id DESC LIMIT ?",
+                        (actor, RECENT_MEMORIES)).fetchall()
+    nonjournal = db.execute(select + "WHERE " + visible +
+                            " AND i.category!='journal' ORDER BY i.memory_id DESC LIMIT ?",
+                            (actor, RECENT_NONJOURNAL)).fetchall()
+    candidates = {row["memory_id"]: row for row in (*recent, *nonjournal)}
+    # Existing memory_terms is an indexed, rebuildable lookup. A per-term
+    # limit prevents newer generic memories from hiding older exact matches.
+    for term in sorted(primary | secondary):
+        matched = db.execute(
+            select + "JOIN memory_terms t ON t.memory_id=i.memory_id "
+            "WHERE t.term=? AND " + visible + " ORDER BY t.memory_id DESC LIMIT 40",
+            (term, actor)).fetchall()
+        candidates.update((row["memory_id"], row) for row in matched)
     scored = []
-    for row in rows:
-        overlap = len(cues & set(json.loads(row["terms"])))
+    for row in candidates.values():
+        words = set(json.loads(row["terms"]))
+        cue_overlap = len(primary & words)
+        topic_overlap = len(secondary & words)
+        if row["category"] == "journal" and not (cue_overlap or topic_overlap):
+            continue
         age = max(0, tick - row["tick"])
-        score = overlap * 4 + 1 / (1 + age / 86400)
+        score = cue_overlap * 8 + topic_overlap * 4 + 1 / (1 + age / 86400)
         scored.append((score, row))
     counts, signatures, chosen = Counter(), defaultdict(list), []
     for _, row in sorted(scored, key=lambda value: (-value[0], -value[1]["source_event"])):
@@ -255,7 +275,7 @@ def steps(db, actor):
         (actor,)).fetchall()]
 
 
-def project(db, state, choices, topic):
+def project(db, state, choices, topic, cue=""):
     enabled = flags(state["config"])
     if not any(enabled.values()) or state["identity"] is None:
         return {}
@@ -263,7 +283,7 @@ def project(db, state, choices, topic):
     rows = resident_events(db, actor) if any(enabled[k] for k in ("procedural", "curiosity", "interests")) else []
     result = {}
     if enabled["memory"]:
-        recalled = episodes(db, actor, topic, tick)
+        recalled = episodes(db, actor, topic, tick, cue)
         result["episodic_memory"] = [item for item in recalled if item["category"] != "knowledge"]
         result["semantic_memory"] = [item for item in recalled if item["category"] == "knowledge"]
     if enabled["working"]:

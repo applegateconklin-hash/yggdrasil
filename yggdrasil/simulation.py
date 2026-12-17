@@ -299,7 +299,7 @@ class Simulation:
                 db, topic, cue=pending["body"] if pending else "")],
             "choices": choices,
         }
-        workspace = cognitive.project(db, state, choices, topic)
+        workspace = cognitive.project(db, state, choices, topic, pending["body"] if pending else "")
         if workspace:
             observation["cognitive"] = workspace
             if "episodic_memory" in workspace:

@@ -11,6 +11,7 @@ from tools.mimir_accelerated import VirtualClock
 from yggdrasil import cognitive, migrations
 from yggdrasil.actions import Rejected, offer
 from yggdrasil.knowledge import LocalArchive
+from yggdrasil.memory import known_evidence
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
 
@@ -151,6 +152,100 @@ class CognitiveWorkspaceTests(unittest.TestCase):
             self.assertGreaterEqual(seen["cognitive"]["curiosity"]["journal_topic_overlap_in_sample"], 1)
             self.assertIn("observed_engagement", seen["cognitive"])
             self.assertEqual(seen["recalled_memory"], [])
+            sim.stop()
+
+    def test_older_relevant_memory_and_visibility_survive_rebuild(self):
+        with TemporaryDirectory() as root:
+            with closing(Store(Path(root) / "memories.sqlite3")) as store:
+                actor = store.resident_id
+                with store.transaction() as db:
+                    db.execute("INSERT INTO actors VALUES ('fixture-b', 'fixture', NULL)")
+                    state = store.state(db)
+                    state["identity"] = {"id": actor, "name": "Alder"}
+                    state["config"]["cognitive"] = {"memory": True}
+                    old = store.event(db, state, "world", "observe", "Saw a lantern.", witness=actor)
+                    store.remember(db, old, "experience", "A rare nacre lantern lit the river.")
+                    visitor = store.event(db, state, "visitor", "say", "A visitor spoke.")
+                    store.remember(db, visitor, "conversation", "The visitor discussed a nacre lantern.")
+                    learned = store.event(db, state, "inhabitant", "read", "Read about nacre.")
+                    store.remember(db, learned, "discovery", "Nacre forms in layered shells.")
+                    hidden = store.event(db, state, "visitor", "arrive", "Visitor arrived.")
+                    store.remember(db, hidden, "experience", "A nacre lantern was secretly carried.")
+                    other = store.event(db, state, "world", "observe", "Another resident saw a light.",
+                                        witness="fixture-b")
+                    store.remember(db, other, "experience", "Fixture B saw a nacre lantern.",
+                                   actor="fixture-b")
+                    for n in range(300):
+                        state["tick"] += 1
+                        event = store.event(db, state, "world", "observe", "Ordinary stone.",
+                                            witness=actor)
+                        store.remember(db, event, "experience", f"Ordinary stone number {n}.")
+                    store.save(db, state)
+                    before = [tuple(row) for row in db.execute(
+                        "SELECT * FROM cognitive_memory_index ORDER BY memory_id")]
+                    start = perf_counter()
+                    frame = cognitive.project(db, state, {"idle": "Wait"}, "Hearth",
+                                              "Tell me about the nacre lantern.")
+                    lookup_ms = (perf_counter() - start) * 1000
+                    found = {row["source_event"]: row for row in frame["episodic_memory"]}
+                    self.assertIn(old, found)
+                    self.assertIn(visitor, found)
+                    self.assertNotIn(hidden, found)
+                    self.assertNotIn(other, found)
+                    self.assertEqual(found[old]["basis"], "experienced")
+                    self.assertEqual(found[visitor]["basis"], "communicated")
+                    self.assertEqual(frame["semantic_memory"][0]["source_event"], learned)
+                    self.assertEqual(frame["semantic_memory"][0]["basis"], "learned")
+                    self.assertFalse(known_evidence(db, hidden, actor=actor))
+                    self.assertFalse(known_evidence(db, other, actor=actor))
+                    self.assertLess(lookup_ms, 500)
+                    self.assertEqual(cognitive.rebuild_memory_index(db), len(before))
+                    self.assertEqual([tuple(row) for row in db.execute(
+                        "SELECT * FROM cognitive_memory_index ORDER BY memory_id")], before)
+                    self.assertEqual(cognitive.project(db, state, {"idle": "Wait"}, "Hearth",
+                                                       "nacre lantern"), frame)
+
+    def test_journal_dedup_and_pending_visitor_cue_are_model_visible(self):
+        with TemporaryDirectory() as root:
+            sim, provider = self.make(Path(root) / "world.sqlite3")
+            self.drive(sim, provider, "awaken", title="Alder", body="I am beginning.")
+            with sim.store.transaction() as db:
+                state = sim.world(db)
+                state["config"]["cognitive"] = {"memory": True}
+                state["place"] = "arrival"
+                source = sim.store.event(db, state, "world", "observe",
+                                         "Saw a nacre lantern.", witness=sim.store.resident_id)
+                sim.store.remember(db, source, "experience", "A nacre lantern glowed beside the river.")
+                local = sim.store.event(db, state, "world", "observe",
+                                        "Looked toward South Gate.", witness=sim.store.resident_id)
+                sim.store.remember(db, local, "experience", "South Gate opened toward the trail.")
+                journal_a = sim.store.event(db, state, "inhabitant", "reflect", "Wrote a reflection.")
+                sim.store.remember(db, journal_a, "interpretation",
+                                   "I considered winter river stones and the pale water at dusk.")
+                journal_b = sim.store.event(db, state, "inhabitant", "reflect", "Wrote another reflection.")
+                sim.store.remember(db, journal_b, "interpretation",
+                                   "I considered winter river stones and the pale water at dusk again.")
+                sim.store.save(db, state)
+                no_cue = cognitive.project(db, state, {"idle": "Wait"}, "South Gate")
+                self.assertFalse(any(row["category"] == "journal"
+                                     for row in no_cue["episodic_memory"]))
+                with_cue = cognitive.project(db, state, {"idle": "Wait"}, "South Gate",
+                                             "winter river stones")
+                self.assertEqual(sum(row["category"] == "journal"
+                                     for row in with_cue["episodic_memory"]), 1)
+                self.assertTrue(any(row["basis"] == "authored" for row in
+                                    with_cue["episodic_memory"]))
+                self.assertEqual(db.execute("SELECT count(*) FROM memories").fetchone()[0], 5)
+                preferred = cognitive.project(db, state, {"idle": "Wait"}, "South Gate",
+                                              "nacre lantern")
+                self.assertEqual(preferred["episodic_memory"][0]["source_event"], source)
+            visit = sim.visitor("enter", {})["visit"]
+            sim.visitor("say", {"visit": visit, "body": "Tell me about the nacre lantern."})
+            self.drive(sim, provider, "idle")
+            visible = provider.calls[-1]
+            self.assertIn(f"reply:{visible['messages'][-1]['id']}", visible["choices"])
+            self.assertTrue(any(row["source_event"] == source for row in
+                                visible["cognitive"]["episodic_memory"]))
             sim.stop()
 
     def test_additive_staged_migration_retains_original_records(self):
