@@ -453,8 +453,13 @@ class Research:
         raise ArchiveError("An unsupported research request was refused.")
 
     def active_job(self, db, task):
-        row = db.execute("SELECT status FROM ia_jobs WHERE event=?", (task["event"],)).fetchone()
-        return bool(row and row["status"] == "running" and selected(db)["enabled"])
+        row = db.execute("SELECT status,attempts FROM ia_jobs WHERE event=?",
+                         (task["event"],)).fetchone()
+        # Claim snapshots are taken before attempts increments. A recovered or
+        # retried job may be running again under the same request event, but an
+        # older completion must not affect that newer generation.
+        return bool(row and row["status"] == "running" and
+                    row["attempts"] == task["attempts"] + 1 and selected(db)["enabled"])
 
     def accept(self, task, result):
         with self.store.transaction() as db:
