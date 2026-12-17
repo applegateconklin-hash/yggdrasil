@@ -5,6 +5,7 @@ import unittest
 from tests.support import MockProvider, until
 from yggdrasil.actions import Rejected, finish
 from yggdrasil.archive import browse
+from yggdrasil.ecology import habitat_for
 from yggdrasil.knowledge import LocalArchive
 from yggdrasil import making
 from yggdrasil.simulation import Simulation
@@ -17,7 +18,9 @@ class MakingTests(unittest.TestCase):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.path = Path(directory.name) / "making.sqlite3"
-        store = Store(self.path)
+        # Seed 0 has a generated, reachable site at an outdoor place anchor.
+        # An arbitrary new world can legitimately have none at those anchors.
+        store = Store(self.path, terrain_seed=0)
         with store.transaction() as db:
             state = store.state(db)
             state["config"].update(paused=True, retries=0)
@@ -148,3 +151,18 @@ class MakingTests(unittest.TestCase):
         for x, y in ((float("inf"), 0), (0, 0), (-370, 1050)):
             with self.assertRaises(Rejected):
                 self.steward("plant", x, y, kind="tree")
+
+    def test_generated_world_can_have_no_material_at_place_anchors(self):
+        # Seed 5 contains gatherable habitat elsewhere, but none within the
+        # collection radius of an outdoor place anchor. That is a valid world.
+        other = Store(self.path.with_name("empty-nearby.sqlite3"), terrain_seed=5)
+        try:
+            habitat = habitat_for(5)
+            self.assertTrue(any(item["asset"] in making.GATHERABLE for item in habitat.instances))
+            with other.lock:
+                state = other.state(other.db)
+                for place in PLACES:
+                    state["place"] = place
+                    self.assertEqual(making.close_sites(habitat, state, other.db), [])
+        finally:
+            other.close()
