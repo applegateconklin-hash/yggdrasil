@@ -15,7 +15,7 @@ from .conversation import KEY, Presence, page as conversation_page, pending_turn
 from .ecology import Ecology, LIMITS, habitat_for, initial_wildlife
 from .inference import InferenceError, MalformedOutput, permitted_model
 from .perception import describe, scene_changes
-from .mimir import action_category, intentions, recent_outcomes
+from .mimir import action_category, activity_summary, intentions, recent_outcomes
 from .diagnostics import DecisionDiagnostics, context_summary, record_for
 from .sky import Sky, config_update
 from .store import utc
@@ -52,9 +52,17 @@ RANGES = {"reply_grace": (10, 300), "interval": (2, 600), "timeout": (5, 300), "
 
 class Simulation:
     def __init__(self, store, provider, archive, *, clock=time.monotonic, sky_settings=None,
-                 sky_factory=Sky, research_settings=None, research_factory=Research, held=False):
+                 sky_factory=Sky, research_settings=None, research_factory=Research, held=False,
+                 controlled=False, inference_latency=None):
         self.store, self.provider, self.archive = store, provider, archive
         self.held = held
+        self.controlled = controlled
+        self.inference_latency = inference_latency
+        self.controlled_inference_seconds = 0.0
+        self.controlled_activity_seconds = 0.0
+        self.controlled_scheduler_wait_seconds = 0.0
+        if controlled and not hasattr(clock, "advance_to"):
+            raise ValueError("A controlled simulation requires an advanceable monotonic clock.")
         self.runtime_id = uuid.uuid4().hex
         if hasattr(archive, "bind"):
             archive.bind(store)
@@ -96,13 +104,14 @@ class Simulation:
             self.paused = state["config"]["paused"]
             store.event(db, state, "system", "start", "Simulation backend started.")
             store.save(db, state)
-        research_options = {"held": True} if held else {}
+        research_options = {"held": True} if held or controlled else {}
         self.research = research_factory(store, research_settings, **research_options)
         self.actions.research = self.research
         self.worker = threading.Thread(target=self.scheduler, name="yggdrasil-cognition")
-        self.worker.start()
         self.environment = threading.Thread(target=self.environment_loop, name="yggdrasil-ecology")
-        self.environment.start()
+        if not controlled:
+            self.worker.start()
+            self.environment.start()
 
     def load_ecology(self, db):
         self.region_seed = db.execute("SELECT seed FROM region WHERE id='midgard'").fetchone()[0]
@@ -129,31 +138,36 @@ class Simulation:
                     self.condition.wait(timeout=1)
                     continue
                 now = self.clock()
-                self.expire_visit()
-                if not self.paused and now >= self.ecology_update:
-                    with self.store.lock:
-                        state = self.world(self.store.db)
-                    actors = [resident_position(state)] if state["identity"] else []
-                    visitor = state["visitor"]
-                    if visitor["active"]:
-                        actors.append((visitor["x"], visitor["y"]))
-                    sky = self.sky.view(state)
-                    self.ecology.tick(state["tick"], actors, sky=sky)
-                    if self.pet and state["identity"]:
-                        with self.store.lock:
-                            db = self.store.db
-                            def pet_clear(a, b):
-                                return self.habitat.clear(a, b) and not making.blocked(db, a, b, allow_exit=True)
-                            companion.tick(self.pet, state["tick"], resident_position(state), pet_clear, sky)
-                    self.ecology_update = now + (2 if state["config"].get("quiet") else .5)
-                    if now - self.ecology_checkpoint >= 5:
-                        with self.store.transaction() as db:
-                            self.save_ecology(db)
-                            self.store.save(db, state)
-                        self.ecology_checkpoint = now
-                        self.checkpoint = now
+                self.environment_step(now)
                 delay = 1 if self.paused else max(0.02, self.ecology_update - self.clock())
                 self.condition.wait(timeout=delay)
+
+    def environment_step(self, now):
+        """Apply one due environment update with the simulation condition held."""
+        self.expire_visit()
+        if self.paused or now < self.ecology_update:
+            return
+        with self.store.lock:
+            state = self.world(self.store.db)
+        actors = [resident_position(state)] if state["identity"] else []
+        visitor = state["visitor"]
+        if visitor["active"]:
+            actors.append((visitor["x"], visitor["y"]))
+        sky = self.sky.view(state)
+        self.ecology.tick(state["tick"], actors, sky=sky)
+        if self.pet and state["identity"]:
+            with self.store.lock:
+                db = self.store.db
+                def pet_clear(a, b):
+                    return self.habitat.clear(a, b) and not making.blocked(db, a, b, allow_exit=True)
+                companion.tick(self.pet, state["tick"], resident_position(state), pet_clear, sky)
+        self.ecology_update = now + (2 if state["config"].get("quiet") else .5)
+        if now - self.ecology_checkpoint >= 5:
+            with self.store.transaction() as db:
+                self.save_ecology(db)
+                self.store.save(db, state)
+            self.ecology_checkpoint = now
+            self.checkpoint = now
 
     def configure_ecology(self, data, now):
         if not data or data.keys() - LIMITS.keys() or any(
@@ -272,6 +286,7 @@ class Simulation:
                               if key in state["activity"]},
             "intentions": plans,
             "recent_outcomes": recent_outcomes(db, actor) if identity else [],
+            "activity_summary": activity_summary(db, actor, self.archive, plans, changes) if identity else None,
             "current_reading_or_document": content, "recent_events": events,
             "recalled_memory": [{**item, "content": item["content"][:360]} for item in self.store.recall(
                 db, topic, cue=pending["body"] if pending else "")],
@@ -346,20 +361,7 @@ class Simulation:
                     self.finish_movement(db, state)
                     if ready:
                         self.step_pending = False
-                        if self.presence.alive() and close_to_resident(state):
-                            self.presence.seen = True
-                        if self.pet:
-                            companion.save(db, self.pet)
-                        choices = offer(state, db, self.store, self.archive, self.habitat, self.presence, self.research,
-                                        self.ecology.animals)
-                        observation = self.observation(db, state, choices, remember_scene=True)
-                        diagnostic_context = (context_summary(observation, choices, state["place"])
-                                              if self.diagnostics.enabled else None)
-                        config = state["config"]
-                        epoch = self.epoch
-                        conversation_revision = self.presence.revision
-                        self.busy = True
-                        self.phase = "thinking"
+                        prepared = self.prepare_decision(db, state)
                     elif self.clock() - self.checkpoint >= 5 and not self.paused:
                         self.store.save(db, state)
                         self.checkpoint = self.clock()
@@ -367,7 +369,7 @@ class Simulation:
                     self.condition.wait(timeout=0.8 if self.paused else min(0.8, max(0.05, remaining, waiting)))
                     continue
             try:
-                self.run_decision(config, choices, observation, epoch, conversation_revision, diagnostic_context)
+                self.run_decision(*prepared)
             except Exception as exc:
                 with self.condition:
                     self.error = f"Internal simulation error ({type(exc).__name__})."
@@ -383,6 +385,76 @@ class Simulation:
                 with self.condition:
                     self.busy = False
                     self.condition.notify_all()
+
+    def prepare_decision(self, db, state):
+        """Prepare the exact model-visible choice set for either scheduler driver."""
+        if self.presence.alive() and close_to_resident(state):
+            self.presence.seen = True
+        if self.pet:
+            companion.save(db, self.pet)
+        choices = offer(state, db, self.store, self.archive, self.habitat, self.presence, self.research,
+                        self.ecology.animals)
+        observation = self.observation(db, state, choices, remember_scene=True)
+        context = context_summary(observation, choices, state["place"]) if self.diagnostics.enabled else None
+        self.busy = True
+        self.phase = "thinking"
+        return state["config"], choices, observation, self.epoch, self.presence.revision, context
+
+    def advance_controlled(self, target):
+        """Advance through due world updates without waiting for simulated activity time."""
+        if not self.controlled or target < self.clock():
+            raise RuntimeError("Controlled time must advance monotonically on a controlled simulation.")
+        with self.condition:
+            while True:
+                now = self.clock()
+                self.environment_step(now)
+                with self.store.transaction() as db:
+                    state = self.world(db)
+                    if state["activity"]["kind"] == "moving" and state["tick"] >= state["activity"]["until"]:
+                        self.finish_movement(db, state)
+                        state = self.world(db)
+                if now >= target:
+                    break
+                with self.store.lock:
+                    state = self.world(self.store.db)
+                arrival_at = float("inf")
+                if state["activity"]["kind"] == "moving":
+                    # World ticks are stored to milliseconds. Wait until the
+                    # rounded tick satisfies the live scheduler's arrival check.
+                    arrival_at = now + max(.001, math.ceil((state["activity"]["until"] - state["tick"]) * 1000) / 1000)
+                due = self.ecology_update if not self.paused else float("inf")
+                boundary = min(target, due, arrival_at)
+                if boundary <= now:
+                    raise RuntimeError("Controlled event boundary did not advance.")
+                self.clock.advance_to(boundary)
+
+    def advance_to_ready(self):
+        if not self.controlled or self.paused or self.busy:
+            raise RuntimeError("The controlled resident must be running and idle.")
+        with self.store.lock:
+            state = self.world(self.store.db)
+        remaining = max(0, state["activity"]["until"] - state["tick"])
+        due = max(self.next_due, self.clock() + remaining)
+        self.controlled_activity_seconds += remaining
+        self.controlled_scheduler_wait_seconds += max(0, due - self.clock() - remaining)
+        self.advance_controlled(due)
+
+    def controlled_decision(self):
+        """Run one ordinary model-selected cycle after the controlled clock reaches its due time."""
+        if not self.controlled or self.paused or self.busy:
+            raise RuntimeError("The controlled resident must be running and idle.")
+        with self.condition, self.store.transaction() as db:
+            state = self.world(db)
+            if state["activity"]["until"] > state["tick"] or self.next_due > self.clock():
+                raise RuntimeError("Advance the controlled clock to the next decision boundary first.")
+            self.finish_movement(db, state)
+            prepared = self.prepare_decision(db, state)
+        try:
+            self.run_decision(*prepared)
+        finally:
+            with self.condition:
+                self.busy = False
+                self.condition.notify_all()
 
     def run_decision(self, config, choices, observation, epoch, conversation_revision, context=None):
         decision = uuid.uuid4().hex
@@ -408,6 +480,13 @@ class Simulation:
                 failure = ("inference_error", str(exc))
             except MalformedOutput as exc:
                 failure = ("malformed", str(exc))
+            if self.controlled:
+                elapsed = time.perf_counter() - started
+                elapsed = self.inference_latency(metrics, elapsed) if self.inference_latency else elapsed
+                if not isinstance(elapsed, (int, float)) or not math.isfinite(elapsed) or elapsed < 0:
+                    raise RuntimeError("Controlled inference latency must be a finite nonnegative duration.")
+                self.controlled_inference_seconds += elapsed
+                self.advance_controlled(self.clock() + elapsed)
             if record is not None:
                 sample = {"attempt": attempt + 1, "latency_ms": round((time.perf_counter() - started) * 1000, 1),
                           "provider": {key: metrics[key] for key in
@@ -471,7 +550,10 @@ class Simulation:
                     if record is not None:
                         record.update(outcome=kind, event_id=event_id, backoff_seconds=backoff)
                     return
-                self.condition.wait(timeout=1.0)
+                if self.controlled:
+                    self.advance_controlled(self.clock() + 1.0)
+                else:
+                    self.condition.wait(timeout=1.0)
                 if self.stopping or epoch != self.epoch:
                     if record is not None:
                         record["outcome"] = "cancelled"
@@ -942,6 +1024,8 @@ class Simulation:
                     if self.paused:
                         self.save_ecology(db)
                 elif command == "step":
+                    if self.controlled:
+                        raise Rejected("Use the controlled decision driver for a disposable simulation.")
                     if not self.paused or self.busy or self.step_pending:
                         raise Rejected("Single-step requires a paused simulation with no pending decision.")
                     self.step_pending = True
@@ -1033,9 +1117,10 @@ class Simulation:
         self.provider.cancel()
         self.sky.close()
         self.research.close()
-        self.worker.join(timeout=8)
-        self.environment.join(timeout=5)
-        if self.worker.is_alive() or self.environment.is_alive():
+        if not self.controlled:
+            self.worker.join(timeout=8)
+            self.environment.join(timeout=5)
+        if not self.controlled and (self.worker.is_alive() or self.environment.is_alive()):
             raise RuntimeError("The simulation workers did not stop. The existing world remains selected.")
         self.diagnostics.close()
         with self.condition, self.store.transaction() as db:

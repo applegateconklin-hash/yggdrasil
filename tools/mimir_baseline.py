@@ -11,6 +11,7 @@ from pathlib import Path
 from statistics import median
 
 from tools.preserve import connect_readonly
+from tools.mimir_themes import recurrent_topics
 from yggdrasil.memory import passage_signature, similar
 
 
@@ -97,6 +98,7 @@ def measure(path, after=0, through=None):
         "unique_environment_interactions": len(sight), "archive_reads": archive_reads,
         "distinct_archive_passages": archive_passages, "completed_archive_requests": archive_receipts,
         "journal_title_reuses": len(journals) - len(titles), "near_duplicate_journals": repeat,
+        "topic_recurrent_journals": recurrent_topics([body for _, body in journals]),
         "linked_completed_intentions": linked_completion, "failure_counts": defects,
         "median_seconds_until_next_action": {kind: round(median(values), 2) for kind, values in dwell.items()},
         "median_prompt_tokens": round(median(token_counts), 1) if token_counts else None,

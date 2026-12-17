@@ -112,4 +112,62 @@ def recent_outcomes(db, actor):
                 if receipt:
                     groups[key]["receipt"] = {"event_id": receipt[0], "status": receipt[1],
                                                "results_changed": None if receipt[2] is None else bool(receipt[2])}
-    return [value | {"recent_count": repeated[key]} for key, value in list(groups.items())[:8]]
+    result = [value | {"recent_count": repeated[key]} for key, value in list(groups.items())[:8]]
+    if rows and rows[0]["kind"] == "reflect":
+        streak, _ = reflection_run(db, actor)
+        for item in result:
+            if item["action"] == "reflect":
+                item["recent_count"] = streak
+                break
+    return result
+
+
+def reflection_run(db, actor):
+    """Count the actual uninterrupted resident journal run, not a recent-page sample."""
+    previous = db.execute(
+        "SELECT e.id,e.kind,e.summary FROM events e JOIN event_witnesses w ON w.event_id=e.id "
+        "WHERE w.actor=? AND e.origin='inhabitant' AND e.kind!='reflect' ORDER BY e.id DESC LIMIT 1",
+        (actor,)).fetchone()
+    after = previous["id"] if previous else 0
+    count = db.execute(
+        "SELECT count(*) FROM events e JOIN event_witnesses w ON w.event_id=e.id "
+        "WHERE w.actor=? AND e.origin='inhabitant' AND e.kind='reflect' AND e.id>?",
+        (actor, after)).fetchone()[0]
+    return count, ({"event_id": previous["id"], "action": previous["kind"],
+                    "outcome": previous["summary"][:110]} if previous else None)
+
+
+def activity_summary(db, actor, archive, plans, scene_changed):
+    """Bounded facts about committed activity; this never writes identity or preferences."""
+    streak, different = reflection_run(db, actor)
+    rows = db.execute(
+        "SELECT e.id,e.kind,e.details FROM events e JOIN event_witnesses w ON w.event_id=e.id "
+        "WHERE w.actor=? AND e.origin='inhabitant' ORDER BY e.id DESC LIMIT 64", (actor,)).fetchall()
+    readings = {}
+    for row in rows:
+        details = json.loads(row["details"])
+        if details.get("new_passage") is not True:
+            continue
+        choice = details.get("choice", "")
+        kind, _, key = choice.partition(":")
+        if kind not in LOCAL_READS or not key:
+            continue
+        book = archive.read(key)
+        if not book:
+            continue
+        subject = book.get("subject", "")
+        if not subject:
+            continue
+        item = readings.setdefault(subject, {"subject": subject[:60], "new_pages": 0,
+                                             "last_event": row["id"]})
+        item["new_pages"] += 1
+    active = [plan for plan in plans if plan["status"] == "active"]
+    return {
+        "consecutive_reflections": streak,
+        "last_different_action": different,
+        "local_scene_changed": bool(scene_changed),
+        "recent_subject_engagement": sorted(readings.values(), key=lambda item: (-item["new_pages"], item["subject"]))[:3],
+        "active_intentions": len(active),
+        "latest_intention_progress_event": max((plan["progress"]["event_id"] for plan in active
+                                                  if plan["progress"]), default=None),
+    }
