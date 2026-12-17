@@ -188,8 +188,12 @@ def main():
                 summary["ollama_version"] = version
                 summary["model_digest"] = tag_digest(client, MODEL)
                 with (root / "requests.jsonl").open("w", encoding="utf-8") as wire:
-                    provider = CapturedOllama(client.port, wire, deadline, threads=args.threads)
-                    baseline = sample(provider, sources["journals"][0], root / "preflight")
+                    # Simulation.stop() cancels its provider permanently. Each
+                    # disposable simulation therefore owns a fresh client, even
+                    # though all clients use the same isolated Ollama process.
+                    baseline = sample(CapturedOllama(client.port, wire, deadline,
+                                                     threads=args.threads),
+                                      sources["journals"][0], root / "preflight")
                     summary["preflight"] = baseline
                     times = baseline["latencies"]
                     expected = sorted(times)[len(times)//2] * 400
@@ -217,7 +221,9 @@ def main():
                             if time.time() + 900 >= deadline:
                                 raise TimeoutError("Restoration margin reached before the next arm.")
                             label = f"{scenario}-{index}-{'on' if enabled else 'off'}"
-                            result = arm(provider, source, source_hash, root / label, enabled, deadline)
+                            result = arm(CapturedOllama(client.port, wire, deadline,
+                                                       threads=args.threads),
+                                         source, source_hash, root / label, enabled, deadline)
                             summary["arms"].append({"name": label, "accepted": result["accepted"],
                                                     "wall_seconds": result["wall_seconds"],
                                                     "source_sha256": source_hash})
