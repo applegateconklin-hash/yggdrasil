@@ -207,10 +207,15 @@ def arm(provider, source, source_hash, directory, enabled, cutoff, *, target=50,
         result["disposition"] = "COMPLETE"
     measured = measure(clone, after=after)
     with (directory / "actions.jsonl").open(encoding="utf-8") as recorded:
-        trace_count = sum(1 for _ in recorded)
+        traced = [(row["event_id"], row["details"].get("decision"))
+                  for row in (json.loads(line) for line in recorded)]
+    with closing(Store(clone, create=False)) as committed:
+        actual = [tuple(row) for row in committed.db.execute(
+            "SELECT id,json_extract(details,'$.decision') FROM events "
+            "WHERE origin='inhabitant' AND id>? ORDER BY id", (after,)).fetchall()]
     result.update(memory_enabled=enabled, source_sha256=source_hash, measure=measured,
-                  committed_actions=measured["actions"], trace_actions=trace_count,
-                  accounting_match=measured["actions"] == trace_count)
+                  committed_actions=len(actual), trace_actions=len(traced),
+                  accounting_match=actual == traced and measured["actions"] == len(actual))
     if not result["accounting_match"]:
         result["disposition"] = "BLOCKED"
         problem = RuntimeError("Committed resident actions and sealed trace differ.")

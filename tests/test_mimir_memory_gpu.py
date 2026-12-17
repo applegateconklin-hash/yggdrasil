@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 import time
 import threading
 import unittest
+from unittest.mock import patch
 
 from tests.support import MockProvider, stalled_ollama
 from tools.mimir_cpu_opportunity import fixture
@@ -19,11 +20,22 @@ from tools.mimir_memory_gpu import (AbsoluteDeadline, GuardedOllama, RESTORE_MAR
                                     bounded_request_timeout, dry_run_pairs, forecast_arm_seconds,
                                     forecast_pair_seconds, pair_order, require_probe_margin,
                                     validate_hour_cutoff)
-from yggdrasil.inference import InferenceError
+from yggdrasil.inference import InferenceError, Ollama
 from yggdrasil.store import Store
 
 
 class MemoryHarnessTests(unittest.TestCase):
+    def test_guarded_complete_rejects_answer_finishing_after_absolute_cutoff(self):
+        provider = GuardedOllama(1, io.StringIO(), time.time() + .03, None)
+
+        def late_answer(*_):
+            time.sleep(.06)
+            return {"choice": "idle"}, {}
+
+        with patch.object(Ollama, "complete", side_effect=late_answer):
+            with self.assertRaisesRegex(TimeoutError, "before committing an action"):
+                provider.complete("system", "observation", {}, {"model": "qwen3.8:27b"})
+
     def test_only_explicit_current_clock_hour_and_pair_order_are_accepted(self):
         now = datetime(2026, 12, 17, 18, 20, tzinfo=timezone.utc).timestamp()
         self.assertEqual(validate_hour_cutoff("2026-12-17T19:00:00+00:00", now),
@@ -112,6 +124,7 @@ class MemoryHarnessTests(unittest.TestCase):
                 deadline.add(provider)
                 with self.assertRaises(TimeoutError):
                     arm(provider, source, digest, directory, False, time.time() + 30)
+                self.assertTrue(deadline.cancelled.is_set())
             result = json.loads((directory / "result.json").read_text(encoding="utf-8"))
             trace = (directory / "actions.jsonl").read_text(encoding="utf-8").splitlines()
             self.assertEqual(result["accepted"], 1)
@@ -119,6 +132,13 @@ class MemoryHarnessTests(unittest.TestCase):
             self.assertEqual(result["committed_actions"], result["trace_actions"])
             self.assertTrue(result["accounting_match"])
             with closing(Store(directory / "world.sqlite3", create=False)) as store:
+                rows = store.db.execute(
+                    "SELECT id,json_extract(details,'$.decision') FROM events "
+                    "WHERE origin='inhabitant' AND id > ?", (before,)).fetchall()
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0][0], json.loads(trace[0])["event_id"])
+                self.assertEqual(rows[0][1], json.loads(trace[0])["details"]["decision"])
+                time.sleep(.05)
                 self.assertEqual(store.db.execute(
                     "SELECT count(*) FROM events WHERE origin='inhabitant' AND id > ?",
                     (before,)).fetchone()[0], 1)
