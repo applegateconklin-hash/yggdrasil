@@ -105,8 +105,12 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None,
                 continue
             resume, unread = mimir.local_progress(db, actor, key, len(pages(work)))
             title = book["title"]
-            choices[f"read:{key}"] = (f"Open {title} ({book['subject']}) at its first page." if resume is None else
-                                      f"Reopen {title} at saved page {resume + 1}. This keeps your place.")
+            if resume is None:
+                choices[f"read:{key}"] = f"Open {title} ({book['subject']}) at its first page."
+            elif unread is None:
+                choices[f"read:{key}"] = f"Reopen {title} at saved page {resume + 1}; all pages have reading records."
+            else:
+                choices[f"read:{key}"] = f"Reopen {title} at saved page {resume + 1}; pages without reading records remain."
             if resume is not None and unread is not None:
                 choices[f"read_unread:{key}"] = f"Read page {unread + 1} of {title}, which has no recorded reading yet."
         for saved in db.execute("SELECT resource,bookmark FROM reading_progress WHERE actor=? "

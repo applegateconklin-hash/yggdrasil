@@ -6,7 +6,7 @@ import unittest
 from tests.support import MockProvider, until
 from yggdrasil.actions import offer
 from yggdrasil.knowledge import LocalArchive
-from yggdrasil.simulation import Simulation
+from yggdrasil.simulation import SYSTEM, Simulation
 from yggdrasil.store import Store
 
 
@@ -71,7 +71,9 @@ class MimirCorrectionTests(unittest.TestCase):
         second = self.step("read:" + key)
         self.assertEqual((first["details"]["page"], second["details"]["page"]), (1, 1))
         self.assertFalse(second["details"]["new_passage"])
-        self.assertNotIn("read_unread:" + key, self.observation()["choices"])
+        completed = self.observation()["choices"]
+        self.assertNotIn("read_unread:" + key, completed)
+        self.assertIn("all pages have reading records", completed["read:" + key])
 
         # Introduce a second passage through normal authored-library storage.
         with self.store.transaction() as db:
@@ -83,12 +85,31 @@ class MimirCorrectionTests(unittest.TestCase):
             state["recent_readings"].append("fixture-pages")
             self.store.save(db, state)
         self.step("read:fixture-pages")
+        pending = self.observation()["choices"]
+        self.assertIn("pages without reading records remain", pending["read:fixture-pages"])
+        self.assertIn("read_unread:fixture-pages", pending)
         self.step("idle")
         self.sim.stop()
         self.open_world()
         advanced = self.step("read_unread:fixture-pages")
         self.assertEqual(advanced["details"]["page"], 2)
         self.assertTrue(advanced["details"]["new_passage"])
+        self.assertIn("all pages have reading records", self.observation()["choices"]["read:fixture-pages"])
+
+    def test_route_and_nearby_objects_reach_bounded_model_context(self):
+        self.assertIn("Walking through the crossing opens routes", SYSTEM)
+        with self.store.transaction() as db:
+            state = self.sim.world(db)
+            state["config"].update(context=4096, tokens=640)
+            self.store.save(db, state)
+        context = self.observation()
+        self.assertEqual(context["location"], "The Hearth")
+        self.assertIn("move:library", context["choices"])
+        self.assertIn("inspect:bed", context["choices"])
+        self.assertIn("bed", {item["id"] for item in context["direct"]["objects"]})
+        self.step("inspect:bed")
+        self.step("move:library")
+        self.assertEqual(self.sim.snapshot()["activity"]["kind"], "moving")
 
     def test_voluntary_intention_has_durable_status_and_observed_progress(self):
         draft = self.step("draft", title="Weather notes", body="An initial outline.")

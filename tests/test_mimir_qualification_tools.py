@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+from contextlib import closing
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,7 +10,7 @@ import hashlib
 import json
 
 from tools.mimir_gpu import GPUWindow, exact_options
-from tools.mimir_qualify import setup_fixture, trial, wire_response
+from tools.mimir_qualify import audit_wire, setup_fixture, trial, wire_response
 from tools.qualify_cpu_ollama import reported_compute_devices, reports_library
 from tools.release_switch_qualify import ModelFixture
 
@@ -89,3 +90,23 @@ class QualificationToolsTests(TestCase):
             self.assertIn("num_ctx", rows[0]["input"]["options"])
             self.assertEqual(json.loads(rows[0]["output"]["selected_json"])["choice"], "write")
             self.assertTrue(json.loads((root / "window.json").read_text())["identity_preserved_on_reopen"])
+            checked = audit_wire(root / "provider-wire.jsonl", "projects", "qwen3.8:27b",
+                                 {"context": 4096, "tokens": 640}, allow_cpu_threads=True)
+            self.assertEqual(checked["chat_requests_verified"], len(rows))
+
+    def test_versioned_intention_fixture_preserves_original_project_fixture(self):
+        from yggdrasil.store import Store
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            original, versioned = root / "original.sqlite3", root / "intention.sqlite3"
+            setup_fixture(original, "projects")
+            setup_fixture(versioned, "intentions_v2")
+            for path, expected, name in ((original, 0, "Cedar"), (versioned, 1, "Ash")):
+                with closing(Store(path, create=False)) as store:
+                    with store.transaction() as db:
+                        state = store.state(db)
+                        self.assertEqual(state["identity"]["name"], name)
+                        self.assertEqual(db.execute("SELECT count(*) FROM intentions").fetchone()[0], expected)
+                        if expected:
+                            link = db.execute("SELECT link FROM intentions").fetchone()[0]
+                            self.assertTrue(link.startswith("artifact:draft-"))

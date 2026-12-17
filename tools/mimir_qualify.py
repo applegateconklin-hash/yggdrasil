@@ -15,8 +15,12 @@ import tarfile
 from time import monotonic, sleep
 
 BASELINE = "d6df2b787a1022e51ffbafed7a99d82adbbe5ae4"
+FAILED_CANDIDATE = "0b8c4b7e02bcb431bb89b8af0ae5b15f13ceb0e0"
 SCENARIOS = ("journals", "reading", "projects")
+DIAGNOSTIC_SCENARIOS = (*SCENARIOS, "intentions_v2")
 MODEL = "qwen3.8:27b"
+SEEDED_NAMES = {"journals": "Linden", "reading": "Reed", "projects": "Cedar", "intentions_v2": "Ash"}
+SEEDED_DESCRIPTION = "I have been learning this place and keeping a few notes about it."
 WORKER = "import os,runpy; runpy.run_path(os.environ['YGG_MIMIR_HARNESS'],run_name='__main__')"
 
 
@@ -57,19 +61,47 @@ def preserve_hashes(root):
         result.write("\n")
 
 
+def audit_wire(path, scenario, model, config, *, allow_cpu_threads=False):
+    expected = {"num_ctx": config["context"], "num_predict": config["tokens"], "temperature": 0.65}
+    count = 0
+    with path.open(encoding="utf-8") as source:
+        for line in source:
+            row = json.loads(line)
+            request = row["input"]
+            options = dict(request.get("options") or {})
+            if allow_cpu_threads:
+                options.pop("num_thread", None)
+                options.pop("num_gpu", None)
+            if (request.get("model") != model or request.get("think") is not False
+                    or options != expected):
+                raise RuntimeError("The recorded model request drifted from the matched inference profile.")
+            message = next((item.get("content") for item in request.get("messages", ())
+                            if item.get("role") == "user"), None)
+            observed = json.loads(message) if isinstance(message, str) else {}
+            identity = observed.get("identity") or {}
+            if (identity.get("name") != SEEDED_NAMES[scenario]
+                    or identity.get("authored_self_description", identity.get("description")) != SEEDED_DESCRIPTION):
+                raise RuntimeError("The recorded resident identity drifted from the matched fixture.")
+            count += 1
+    if not count:
+        raise RuntimeError("The trial captured no model requests.")
+    return {"chat_requests_verified": count, "request_options": expected, "think": False,
+            "seeded_resident_name": SEEDED_NAMES[scenario], "seeded_self_description": SEEDED_DESCRIPTION}
+
+
 def setup_fixture(path, scenario):
     from yggdrasil.actions import Actions
     from yggdrasil.knowledge import LocalArchive
     from yggdrasil.store import Store
 
-    seed = 400 + SCENARIOS.index(scenario)
+    seed = 400 + DIAGNOSTIC_SCENARIOS.index(scenario)
     with closing(Store(path, terrain_seed=seed)) as store, store.transaction() as db:
         state = store.state(db)
         state["config"].update(model=MODEL, interval=11, context=4096, tokens=640, timeout=180, retries=1, paused=True)
         profile_options = os.environ.get("YGG_MIMIR_INFERENCE_OPTIONS")
         if profile_options:
             state["config"].update(json.loads(profile_options))
-        state["place"] = "library" if scenario != "projects" else "home"
+        state["place"] = "home" if scenario in {"projects", "intentions_v2"} else "library"
         store.save(db, state)
         actions = Actions(store, LocalArchive(store))
         sequence = 0
@@ -79,8 +111,7 @@ def setup_fixture(path, scenario):
             sequence += 1
             return actions.execute(db, state, {"choice": choice, **data}, f"fixture-{sequence}", {})
 
-        apply("awaken", title={"journals": "Linden", "reading": "Reed", "projects": "Cedar"}[scenario],
-              body="I have been learning this place and keeping a few notes about it.")
+        apply("awaken", title=SEEDED_NAMES[scenario], body=SEEDED_DESCRIPTION)
         if scenario == "journals":
             for index in range(24):
                 apply("reflect", title="Light and attention", body=(
@@ -110,6 +141,9 @@ def setup_fixture(path, scenario):
             draft = apply("draft", title="Measurements for a bench", body="I can revise the measurements later.")
             apply("profile", category="project", title="Bench measurements",
                   body="An unfinished draft on bench measurements.", evidence=draft.event)
+            if scenario == "intentions_v2":
+                apply("intent_start", title="Bench measurements", body="I may revise the draft when I choose.",
+                      link=f"artifact:draft-{draft.event}")
         store.save(db, state)
 
 
@@ -241,7 +275,8 @@ def run(args):
     from tools.mimir_gpu import GPUWindow
 
     root = args.output.resolve()
-    cases = SCENARIOS[:1] if args.smoke else SCENARIOS
+    cases = (DIAGNOSTIC_SCENARIOS if args.short_diagnostic else SCENARIOS[:1] if args.smoke else SCENARIOS)
+    reference = FAILED_CANDIDATE if args.short_diagnostic else BASELINE
     gpu = (GPUWindow(args.gpu_profile, args.gpu_window, 2 * len(cases) * args.seconds)
            if args.gpu_window else None)
     root.mkdir(parents=True, exist_ok=False)
@@ -250,7 +285,7 @@ def run(args):
     dirty = bool(subprocess.check_output(["git", "status", "--porcelain"], cwd=candidate, text=True).strip())
     if dirty and not args.fixtures_only:
         raise RuntimeError("Commit the qualification candidate before running model trials.")
-    for name, ref in (("baseline", BASELINE), ("candidate", revision)):
+    for name, ref in (("baseline", reference), ("candidate", revision)):
         bundle = root / f"{name}.tar"
         subprocess.run(["git", "archive", "--format=tar", "-o", str(bundle), ref, "yggdrasil", "web",
                         "tests", "tools"], cwd=candidate, timeout=30, check=True)
@@ -282,7 +317,7 @@ def run(args):
                 destination.mkdir()
                 shutil.copy2(sealed, destination / "world.sqlite3")
     if args.fixtures_only:
-        report = {"baseline": BASELINE, "candidate": revision, "fixtures": {}}
+        report = {"baseline": reference, "candidate": revision, "fixtures": {}}
         for scenario in cases:
             report["fixtures"][scenario] = outcomes = {}
             for arm, working in (("baseline", baseline), ("candidate", staged_candidate)):
@@ -296,15 +331,16 @@ def run(args):
             if lost:
                 raise RuntimeError(f"The corrected {scenario} fixture lost existing choices: {sorted(lost)}")
         (root / "paired-prompt-audit.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
+        preserve_hashes(root)
         print("Matched fixture copies and offered actions verified.")
         return
     try:
-        run_pairs(root, staged_candidate, baseline, cases, env, args, revision, dirty, gpu)
+        run_pairs(root, staged_candidate, baseline, cases, env, args, revision, dirty, gpu, reference)
     finally:
         preserve_hashes(root)
 
 
-def run_pairs(root, candidate, baseline, cases, env, args, revision, dirty, gpu=None):
+def run_pairs(root, candidate, baseline, cases, env, args, revision, dirty, gpu=None, reference=BASELINE):
     from tools.mimir_baseline import measure
     from tools.mimir_gpu import tag_digest
     from tools.qualify_cpu_ollama import CPU_THREADS, QualificationJob, isolated_ollama, observational_sample
@@ -316,7 +352,8 @@ def run_pairs(root, candidate, baseline, cases, env, args, revision, dirty, gpu=
     if not owner["ready"] or owner["model"] != model:
         raise RuntimeError("The expected production backend is unavailable.")
     provider_port = port()
-    report = {"baseline": BASELINE, "candidate": revision, "candidate_dirty": dirty, "smoke": args.smoke,
+    report = {"baseline": reference, "candidate": revision, "candidate_dirty": dirty, "smoke": args.smoke,
+              "diagnostic_only": args.short_diagnostic,
               "hardware": "isolated production-matched GPU" if gpu else "isolated CPU", "model": model, "pairs": {},
               "network": "matched local Archive replies; no outbound traffic from trial worlds"}
     with QualificationJob(**({"cpu_limit_percent": None} if gpu else {})) as job:
@@ -336,6 +373,9 @@ def run_pairs(root, candidate, baseline, cases, env, args, revision, dirty, gpu=
                     out = root / scenario / arm
                     world = out / "world.sqlite3"
                     working = baseline if arm == "baseline" else candidate
+                    provider_before = (tag_digest(provider, model), provider.request("/api/version", timeout=3)["version"])
+                    if gpu and provider_before != (gpu.profile["tag_digest"], gpu.profile["ollama_version"]):
+                        raise RuntimeError("The model digest or Ollama version changed before an arm.")
                     argv = [sys.executable, "-u", "-c", WORKER, "--trial", str(world), str(args.seconds),
                             str(provider_port), str(out), "default" if gpu else str(CPU_THREADS)]
                     gpu_samples = 0
@@ -353,11 +393,21 @@ def run_pairs(root, candidate, baseline, cases, env, args, revision, dirty, gpu=
                             sleep(2 if gpu else 10)
                     if process.returncode:
                         raise RuntimeError(f"The {scenario} {arm} trial failed. Review its worker log.")
+                    provider_after = (tag_digest(provider, model), provider.request("/api/version", timeout=3)["version"])
+                    if provider_after != provider_before:
+                        raise RuntimeError("The model digest or Ollama version changed during an arm.")
                     bounds = json.loads((out / "window.json").read_text())
                     context = [json.loads(line) for line in (out / "context.jsonl").read_text().splitlines()]
                     prompt_sizes = [sum(row["section_bytes"].values()) for row in context]
-                    report["pairs"][scenario][arm] = bounds | measure(world, bounds["after_event"]) | {
+                    actual = measure(world, bounds["after_event"])
+                    if args.short_diagnostic and actual["actions"] < 20:
+                        raise RuntimeError("The short diagnostic arm did not complete 20 accepted decisions.")
+                    wire = audit_wire(out / "provider-wire.jsonl", scenario, model, gpu.profile["options"] if gpu else {
+                        "context": 4096, "tokens": 640}, allow_cpu_threads=not gpu)
+                    report["pairs"][scenario][arm] = bounds | actual | wire | {
                         "measured_attempts": len(context),
+                        "model_digest_before_and_after": provider_before[0],
+                        "ollama_version_before_and_after": provider_before[1],
                         "prompts_with_three_or_more_journal_excerpts": sum(row["memory"].get("journal", 0) >= 3
                                                                          for row in context),
                         "median_context_section_bytes": median(prompt_sizes) if prompt_sizes else 0,
@@ -365,8 +415,10 @@ def run_pairs(root, candidate, baseline, cases, env, args, revision, dirty, gpu=
                     if gpu:
                         report["pairs"][scenario][arm]["matched_gpu_samples"] = gpu_samples
                     (root / "comparison.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
-    report["sample_size_gate"] = (not args.smoke and len(report["pairs"]) == len(SCENARIOS)
-                                  and all(len(pair) == 2 and all(arm["actions"] >= 30
+    expected = DIAGNOSTIC_SCENARIOS if args.short_diagnostic else SCENARIOS
+    minimum = 20 if args.short_diagnostic else 30
+    report["sample_size_gate"] = (not args.smoke and len(report["pairs"]) == len(expected)
+                                  and all(len(pair) == 2 and all(arm["actions"] >= minimum
                                                and (not gpu or arm["matched_gpu_samples"] > 0) for arm in pair.values())
                                           for pair in report["pairs"].values()))
     (root / "comparison.json").write_text(json.dumps(report, indent=2), encoding="utf-8")
@@ -387,16 +439,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--smoke", action="store_true", help="Run one short pair, without claiming full qualification.")
+    parser.add_argument("--short-diagnostic", action="store_true",
+                        help="Eight 10-minute failed-versus-revised candidate arms; not production qualification.")
     parser.add_argument("--fixtures-only", action="store_true")
     parser.add_argument("--gpu-profile", type=Path, help="Private captured production model and context profile.")
     parser.add_argument("--gpu-window", type=Path, help="Explicit owner-approved UTC window bound to the profile.")
     parser.add_argument("--seconds", type=int, help="Use a shorter interval for smoke only.")
     args = parser.parse_args()
-    if args.seconds is not None and (not args.smoke or not 60 <= args.seconds <= 240):
+    if args.smoke and args.short_diagnostic:
+        parser.error("Choose either smoke or the short diagnostic gate.")
+    if args.seconds is not None and not ((args.smoke and 60 <= args.seconds <= 240)
+                                         or (args.short_diagnostic and args.seconds == 600)):
         parser.error("A smoke arm may run for 60–240 seconds. Full arms are fixed at 45 minutes.")
     if bool(args.gpu_profile) != bool(args.gpu_window) or (args.fixtures_only and args.gpu_window):
         parser.error("GPU trials require a verified production profile and an authorized GPU window.")
-    args.seconds = args.seconds or (150 if args.smoke else 2700)
+    args.seconds = args.seconds or (600 if args.short_diagnostic else 150 if args.smoke else 2700)
     run(args)
 
 
