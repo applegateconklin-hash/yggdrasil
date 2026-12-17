@@ -40,6 +40,50 @@ def observation(choices):
 
 
 class FrameBoundTests(unittest.TestCase):
+    def test_memory_cue_and_pending_visitor_survive_combined_budget(self):
+        with TemporaryDirectory() as root:
+            with closing(Store(Path(root) / "combined.sqlite3", terrain_seed=0)) as store:
+                provider = MockProvider([{"choice": "awaken", "title": "Alder",
+                                          "body": "I am beginning here."}])
+                sim = Simulation(store, provider, LocalArchive(),
+                                 clock=VirtualClock(), controlled=True)
+                sim.advance_to_ready()
+                sim.controlled_decision()
+                with store.transaction() as db:
+                    state = store.state(db)
+                    state["config"]["cognitive"] = {"memory": True, "working": True,
+                                                      "curiosity": True, "intentions": True}
+                    for n in range(30):
+                        event = store.event(db, state, "world", "observe", f"Saw marker {n}.",
+                                            witness=store.resident_id)
+                        store.remember(db, event, "experience", f"Marker {n}: " + "fern " * 400)
+                    direct = store.event(db, state, "world", "observe", "Saw a rareanchor shell.",
+                                         witness=store.resident_id)
+                    store.remember(db, direct, "experience", "The rareanchor shell lay beside the path.")
+                    store.save(db, state)
+                try:
+                    visit = sim.visitor("enter", {})["visit"]
+                    with store.transaction() as db:
+                        state = store.state(db)
+                        state["visitor"].update(x=255, y=240)
+                        store.save(db, state)
+                    message = sim.visitor("say", {"visit": visit,
+                                                  "body": "What did you see near the rareanchor shell?"})["message"]
+                    choices = {"idle": "Wait and observe.", "move:garden": "Go to Fern Garden.",
+                               f"reply:{message}": "Reply to the visitor."}
+                    with store.lock:
+                        encoded = sim.observation(store.db, store.state(store.db), choices)
+                    visible = json.loads(encoded)
+                    self.assertLessEqual(len(encoded.encode("utf-8")), 7296)
+                    self.assertEqual(set(visible["choices"]), set(choices))
+                    self.assertTrue(any(row["id"] == message and row["pending"]
+                                        for row in visible["messages"]))
+                    self.assertTrue(any(row["source_event"] == direct for row in
+                                        visible["cognitive"]["episodic_memory"]))
+                    self.assertLessEqual(size(visible["cognitive"]), cognitive.FRAME_BYTES)
+                finally:
+                    sim.stop()
+
     @staticmethod
     def oversized_scene(simulation, captured=None):
         original = simulation.observation
