@@ -7,6 +7,7 @@ import unittest
 
 from tests.support import MockProvider, until
 from tools.mimir_accelerated import VirtualClock, run_until_actions
+from tools.preserve import application_rows
 from yggdrasil.internet_archive import ArchiveError
 from yggdrasil.knowledge import LocalArchive
 from yggdrasil.research import Research, initialize
@@ -34,6 +35,13 @@ class FixtureClient(NoNetwork):
 
 
 class ArchiveReceiptTests(unittest.TestCase):
+    @staticmethod
+    def persisted(store):
+        tables = {"world", "events", "ia_jobs", "ia_runtime", "ia_books", "ia_text",
+                  "ia_search_cache", "ia_history", "ia_bookmarks", "ia_notes"}
+        with store.lock:
+            return application_rows(store.db, tables)
+
     def setUp(self):
         root = TemporaryDirectory()
         self.addCleanup(root.cleanup)
@@ -124,6 +132,14 @@ class ArchiveReceiptTests(unittest.TestCase):
         self.assertEqual(self.events("archive_result"), [])
         self.sim.advance_controlled(retry_at)
         retried = self.claim()
+        before_stale = self.persisted(self.sim.store)
+        self.sim.research.accept(task, {"books": [INFO], "more": False})
+        self.sim.research.reject(task, ArchiveError("Old failure", temporary=True))
+        self.assertEqual(self.persisted(self.sim.store), before_stale)
+        with self.sim.store.lock:
+            self.assertEqual(tuple(self.sim.store.db.execute(
+                "SELECT status,attempts FROM ia_jobs WHERE event=?", (request,)).fetchone()),
+                             ("running", 2))
         self.sim.research.reject(retried, ArchiveError("No eligible response"))
         self.assertEqual([kind for _, kind in self.events("ia_search", "archive_unavailable")],
                          ["ia_search", "archive_unavailable"])
@@ -149,6 +165,14 @@ class ArchiveReceiptTests(unittest.TestCase):
             with reopened.transaction() as db:
                 db.execute("UPDATE ia_jobs SET status='running',attempts=attempts+1 WHERE event=?",
                            (request,))
+            before_stale = self.persisted(reopened)
+            research.accept(old_task, {"books": [INFO], "more": False})
+            research.reject(old_task, ArchiveError("Old failure"))
+            self.assertEqual(self.persisted(reopened), before_stale)
+            with reopened.lock:
+                self.assertEqual(tuple(reopened.db.execute(
+                    "SELECT status,attempts FROM ia_jobs WHERE event=?", (request,)).fetchone()),
+                                 ("running", 2))
             research.accept(task, {"books": [INFO], "more": False})
             with reopened.lock:
                 self.assertEqual(reopened.db.execute(
