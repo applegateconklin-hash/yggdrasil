@@ -1,6 +1,7 @@
 """Disposable, structurally verified schema-11 to 15 preservation rehearsal."""
 
 import hashlib
+import json
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -92,6 +93,18 @@ class Schema11PreservationTests(unittest.TestCase):
                 present = {row[0] for row in db.execute(
                     "SELECT name FROM sqlite_master WHERE type IN ('table','index')")}
                 self.assertFalse(absent & present)
+                reference = json.loads((Path(__file__).parent / "fixtures" /
+                                        "schema11-historical-f4119be.json").read_text(encoding="utf-8"))
+                self.assertEqual(reference["schema_version"], 11)
+                actual_objects = [dict(zip(("type", "name", "table", "sql"), row))
+                                  for row in db.execute(
+                                      "SELECT type,name,tbl_name,sql FROM sqlite_master "
+                                      "WHERE name NOT GLOB 'sqlite_*' ORDER BY type,name")]
+                expected = {item["name"]: item for item in reference["objects"]}
+                actual = {item["name"]: item for item in actual_objects}
+                self.assertEqual(set(actual), set(expected), "Reconstructed schema-11 objects differ from historical source")
+                for name in sorted(expected):
+                    self.assertEqual(actual[name], expected[name], f"Historical schema-11 definition: {name}")
             original_sha = digest(source)
             baseline = capture(source, root / "baseline", resident="Rowan")
             upgraded = capture(root / "baseline" / "world.sqlite3", root / "upgraded",

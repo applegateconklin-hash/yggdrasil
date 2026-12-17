@@ -1,0 +1,294 @@
+{
+  "source_commit": "f4119be",
+  "schema_version": 11,
+  "objects": [
+    {
+      "type": "index",
+      "name": "foundry_deliveries_discovery",
+      "table": "foundry_deliveries",
+      "sql": "CREATE INDEX foundry_deliveries_discovery ON foundry_deliveries(recipient,witnessed_event)"
+    },
+    {
+      "type": "index",
+      "name": "ia_one_job",
+      "table": "ia_jobs",
+      "sql": "CREATE UNIQUE INDEX ia_one_job ON ia_jobs((1))\n            WHERE status IN ('queued','running')"
+    },
+    {
+      "type": "index",
+      "name": "live_turns_visit",
+      "table": "live_turns",
+      "sql": "CREATE INDEX live_turns_visit ON live_turns(visit, message)"
+    },
+    {
+      "type": "index",
+      "name": "mail_inbox",
+      "table": "mail",
+      "sql": "CREATE INDEX mail_inbox ON mail(recipient,received,id)"
+    },
+    {
+      "type": "index",
+      "name": "mail_rate",
+      "table": "mail",
+      "sql": "CREATE INDEX mail_rate ON mail(sender,sent)"
+    },
+    {
+      "type": "index",
+      "name": "memory_owners_actor",
+      "table": "memory_owners",
+      "sql": "CREATE INDEX memory_owners_actor ON memory_owners(actor,memory_id)"
+    },
+    {
+      "type": "index",
+      "name": "messages_pending",
+      "table": "messages",
+      "sql": "CREATE INDEX messages_pending ON messages(pending, id)"
+    },
+    {
+      "type": "index",
+      "name": "world_items_position",
+      "table": "world_items",
+      "sql": "CREATE INDEX world_items_position ON world_items(x,y)"
+    },
+    {
+      "type": "table",
+      "name": "actors",
+      "table": "actors",
+      "sql": "CREATE TABLE actors (\n        id TEXT PRIMARY KEY, kind TEXT NOT NULL, created_event INTEGER REFERENCES events(id)\n    )"
+    },
+    {
+      "type": "table",
+      "name": "artifact_versions",
+      "table": "artifact_versions",
+      "sql": "CREATE TABLE artifact_versions (\n        artifact TEXT NOT NULL REFERENCES artifacts(id), event_id INTEGER NOT NULL REFERENCES events(id),\n        author TEXT NOT NULL, kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,\n        folder TEXT NOT NULL, shared INTEGER NOT NULL, PRIMARY KEY(artifact,event_id)\n    )"
+    },
+    {
+      "type": "table",
+      "name": "artifacts",
+      "table": "artifacts",
+      "sql": "CREATE TABLE artifacts (\n  id TEXT PRIMARY KEY, event_id INTEGER NOT NULL REFERENCES events(id), updated_event INTEGER NOT NULL REFERENCES events(id),\n  kind TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, folder TEXT NOT NULL, shared INTEGER NOT NULL\n)"
+    },
+    {
+      "type": "table",
+      "name": "companion",
+      "table": "companion",
+      "sql": "CREATE TABLE companion (\n        id TEXT PRIMARY KEY REFERENCES actors(id), guardian TEXT NOT NULL UNIQUE REFERENCES actors(id),\n        state TEXT NOT NULL CHECK(json_valid(state))\n    )"
+    },
+    {
+      "type": "table",
+      "name": "companion_interactions",
+      "table": "companion_interactions",
+      "sql": "CREATE TABLE companion_interactions (\n        event_id INTEGER PRIMARY KEY REFERENCES events(id), actor TEXT NOT NULL REFERENCES actors(id),\n        pet TEXT NOT NULL REFERENCES companion(id), action TEXT NOT NULL\n    )"
+    },
+    {
+      "type": "table",
+      "name": "decisions",
+      "table": "decisions",
+      "sql": "CREATE TABLE decisions (\n  id TEXT PRIMARY KEY, event_id INTEGER NOT NULL REFERENCES events(id), model TEXT NOT NULL\n)"
+    },
+    {
+      "type": "table",
+      "name": "discovered_places",
+      "table": "discovered_places",
+      "sql": "CREATE TABLE discovered_places (actor TEXT NOT NULL, place TEXT NOT NULL, event_id INTEGER REFERENCES events(id), PRIMARY KEY(actor, place))"
+    },
+    {
+      "type": "table",
+      "name": "ecology",
+      "table": "ecology",
+      "sql": "CREATE TABLE ecology (id INTEGER PRIMARY KEY CHECK(id=1), state TEXT NOT NULL CHECK(json_valid(state)))"
+    },
+    {
+      "type": "table",
+      "name": "event_witnesses",
+      "table": "event_witnesses",
+      "sql": "CREATE TABLE event_witnesses (\n        event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,\n        actor TEXT NOT NULL REFERENCES actors(id), PRIMARY KEY(event_id,actor)\n    )"
+    },
+    {
+      "type": "table",
+      "name": "events",
+      "table": "events",
+      "sql": "CREATE TABLE events (\n  id INTEGER PRIMARY KEY, tick REAL NOT NULL, utc TEXT NOT NULL, origin TEXT NOT NULL,\n  kind TEXT NOT NULL, summary TEXT NOT NULL, details TEXT NOT NULL CHECK(json_valid(details))\n)"
+    },
+    {
+      "type": "table",
+      "name": "foundry_deliveries",
+      "table": "foundry_deliveries",
+      "sql": "CREATE TABLE foundry_deliveries (\n        event_id INTEGER PRIMARY KEY REFERENCES events(id), sender TEXT NOT NULL, recipient TEXT NOT NULL,\n        material TEXT NOT NULL, units INTEGER NOT NULL CHECK(units BETWEEN 1 AND 250), stock_after INTEGER NOT NULL,\n        request_key TEXT NOT NULL, note TEXT NOT NULL, request_mail INTEGER REFERENCES mail(id),\n        note_mail INTEGER REFERENCES mail(id), witnessed_event INTEGER REFERENCES events(id),\n        UNIQUE(sender,request_key)\n    )"
+    },
+    {
+      "type": "table",
+      "name": "harvested",
+      "table": "harvested",
+      "sql": "CREATE TABLE harvested (\n        instance TEXT PRIMARY KEY, actor TEXT NOT NULL, event_id INTEGER NOT NULL REFERENCES events(id)\n    )"
+    },
+    {
+      "type": "table",
+      "name": "ia_bookmarks",
+      "table": "ia_bookmarks",
+      "sql": "CREATE TABLE ia_bookmarks (\n            book TEXT NOT NULL REFERENCES ia_books(id), page INTEGER NOT NULL, event INTEGER NOT NULL REFERENCES events(id),\n            PRIMARY KEY(book,page)\n        )"
+    },
+    {
+      "type": "table",
+      "name": "ia_books",
+      "table": "ia_books",
+      "sql": "CREATE TABLE ia_books (\n            id TEXT PRIMARY KEY, info TEXT NOT NULL, rights_verified INTEGER NOT NULL DEFAULT 0,\n            page INTEGER NOT NULL DEFAULT 0, shelf TEXT NOT NULL DEFAULT '', updated REAL NOT NULL\n        )"
+    },
+    {
+      "type": "table",
+      "name": "ia_history",
+      "table": "ia_history",
+      "sql": "CREATE TABLE ia_history (\n            event INTEGER PRIMARY KEY REFERENCES events(id), book TEXT NOT NULL REFERENCES ia_books(id),\n            page INTEGER NOT NULL, digest TEXT NOT NULL\n        )"
+    },
+    {
+      "type": "table",
+      "name": "ia_jobs",
+      "table": "ia_jobs",
+      "sql": "CREATE TABLE ia_jobs (\n            event INTEGER PRIMARY KEY REFERENCES events(id), action TEXT NOT NULL,\n            argument TEXT NOT NULL, page INTEGER NOT NULL DEFAULT 1, model TEXT NOT NULL,\n            status TEXT NOT NULL DEFAULT 'queued', attempts INTEGER NOT NULL DEFAULT 0, next_at REAL NOT NULL DEFAULT 0\n        )"
+    },
+    {
+      "type": "table",
+      "name": "ia_notes",
+      "table": "ia_notes",
+      "sql": "CREATE TABLE ia_notes (\n            event INTEGER PRIMARY KEY REFERENCES events(id), book TEXT NOT NULL REFERENCES ia_books(id),\n            page INTEGER NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, recommendation INTEGER NOT NULL DEFAULT 0\n        )"
+    },
+    {
+      "type": "table",
+      "name": "ia_runtime",
+      "table": "ia_runtime",
+      "sql": "CREATE TABLE ia_runtime (\n            id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL DEFAULT 0,\n            active TEXT, last_topic TEXT, last_page INTEGER NOT NULL DEFAULT 1, last_results TEXT NOT NULL DEFAULT '[]',\n            more INTEGER NOT NULL DEFAULT 0, retry_at REAL NOT NULL DEFAULT 0,\n            byte_day TEXT NOT NULL DEFAULT '', bytes_used INTEGER NOT NULL DEFAULT 0, message TEXT NOT NULL DEFAULT ''\n        )"
+    },
+    {
+      "type": "table",
+      "name": "ia_search_cache",
+      "table": "ia_search_cache",
+      "sql": "CREATE TABLE ia_search_cache (\n            key TEXT PRIMARY KEY, result TEXT NOT NULL, retrieved REAL NOT NULL\n        )"
+    },
+    {
+      "type": "table",
+      "name": "ia_text",
+      "table": "ia_text",
+      "sql": "CREATE TABLE ia_text (\n            book TEXT NOT NULL REFERENCES ia_books(id), page INTEGER NOT NULL, body TEXT NOT NULL,\n            PRIMARY KEY(book,page)\n        )"
+    },
+    {
+      "type": "table",
+      "name": "inventory",
+      "table": "inventory",
+      "sql": "CREATE TABLE \"inventory\" (\n        actor TEXT NOT NULL, material TEXT NOT NULL, units INTEGER NOT NULL CHECK(units BETWEEN 0 AND 999),\n        PRIMARY KEY(actor,material)\n    )"
+    },
+    {
+      "type": "table",
+      "name": "library_works",
+      "table": "library_works",
+      "sql": "CREATE TABLE library_works (\n        id TEXT PRIMARY KEY, title TEXT NOT NULL, subject TEXT NOT NULL, body TEXT NOT NULL,\n        provenance TEXT NOT NULL, license TEXT NOT NULL, event_id INTEGER NOT NULL REFERENCES events(id)\n    )"
+    },
+    {
+      "type": "table",
+      "name": "live_turns",
+      "table": "live_turns",
+      "sql": "CREATE TABLE live_turns (\n        message INTEGER PRIMARY KEY REFERENCES messages(id), visit TEXT NOT NULL REFERENCES visits(id),\n        request_key TEXT, awaits_reply INTEGER NOT NULL DEFAULT 0,\n        UNIQUE(visit, request_key)\n    )"
+    },
+    {
+      "type": "table",
+      "name": "mail",
+      "table": "mail",
+      "sql": "CREATE TABLE mail (\n        id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL REFERENCES events(id), sender TEXT NOT NULL,\n        recipient TEXT NOT NULL, thread INTEGER REFERENCES mail(id), reply_to INTEGER REFERENCES mail(id),\n        kind TEXT NOT NULL, body TEXT NOT NULL, artifact TEXT REFERENCES artifacts(id),\n        sent TEXT NOT NULL, received TEXT, request_key TEXT NOT NULL, notified TEXT,\n        UNIQUE(sender, request_key)\n    )"
+    },
+    {
+      "type": "table",
+      "name": "mail_preferences",
+      "table": "mail_preferences",
+      "sql": "CREATE TABLE mail_preferences (\n        id INTEGER PRIMARY KEY CHECK(id=1), notices INTEGER NOT NULL, quiet_start INTEGER NOT NULL,\n        quiet_end INTEGER NOT NULL\n    )"
+    },
+    {
+      "type": "table",
+      "name": "memories",
+      "table": "memories",
+      "sql": "CREATE TABLE memories (\n  id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL REFERENCES events(id),\n  kind TEXT NOT NULL, content TEXT NOT NULL, UNIQUE(event_id, kind)\n)"
+    },
+    {
+      "type": "table",
+      "name": "memory_owners",
+      "table": "memory_owners",
+      "sql": "CREATE TABLE memory_owners (\n        memory_id INTEGER PRIMARY KEY REFERENCES memories(id) ON DELETE CASCADE,\n        actor TEXT NOT NULL REFERENCES actors(id)\n    )"
+    },
+    {
+      "type": "table",
+      "name": "memory_terms",
+      "table": "memory_terms",
+      "sql": "CREATE TABLE memory_terms (term TEXT NOT NULL, memory_id INTEGER NOT NULL REFERENCES memories(id) ON DELETE CASCADE, PRIMARY KEY(term, memory_id)) WITHOUT ROWID"
+    },
+    {
+      "type": "table",
+      "name": "messages",
+      "table": "messages",
+      "sql": "CREATE TABLE messages (\n  id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL REFERENCES events(id), speaker TEXT NOT NULL,\n  body TEXT NOT NULL, pending INTEGER NOT NULL DEFAULT 0, reply_to INTEGER REFERENCES messages(id)\n)"
+    },
+    {
+      "type": "table",
+      "name": "offerings",
+      "table": "offerings",
+      "sql": "CREATE TABLE offerings (\n        id INTEGER PRIMARY KEY REFERENCES events(id), item TEXT NOT NULL REFERENCES world_items(id),\n        sender TEXT NOT NULL, recipient TEXT NOT NULL, claimed_event INTEGER REFERENCES events(id)\n    )"
+    },
+    {
+      "type": "table",
+      "name": "profile_history",
+      "table": "profile_history",
+      "sql": "CREATE TABLE profile_history (event_id INTEGER PRIMARY KEY REFERENCES events(id), resident TEXT NOT NULL, category TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, evidence INTEGER REFERENCES events(id))"
+    },
+    {
+      "type": "table",
+      "name": "proposals",
+      "table": "proposals",
+      "sql": "CREATE TABLE proposals (\n        id INTEGER PRIMARY KEY REFERENCES events(id), actor TEXT NOT NULL, kind TEXT NOT NULL,\n        title TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending',\n        review_event INTEGER REFERENCES events(id)\n    )"
+    },
+    {
+      "type": "table",
+      "name": "reading_notes",
+      "table": "reading_notes",
+      "sql": "CREATE TABLE reading_notes (\n        artifact TEXT PRIMARY KEY REFERENCES artifacts(id), resource TEXT NOT NULL, page INTEGER NOT NULL\n    )"
+    },
+    {
+      "type": "table",
+      "name": "reading_progress",
+      "table": "reading_progress",
+      "sql": "CREATE TABLE reading_progress (\n        actor TEXT NOT NULL, resource TEXT NOT NULL, page INTEGER NOT NULL CHECK(page>=0),\n        bookmark INTEGER, updated_event INTEGER NOT NULL REFERENCES events(id),\n        PRIMARY KEY(actor, resource)\n    )"
+    },
+    {
+      "type": "table",
+      "name": "region",
+      "table": "region",
+      "sql": "CREATE TABLE region (id TEXT PRIMARY KEY, seed INTEGER NOT NULL, generator INTEGER NOT NULL)"
+    },
+    {
+      "type": "table",
+      "name": "schema_migrations",
+      "table": "schema_migrations",
+      "sql": "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_utc TEXT NOT NULL)"
+    },
+    {
+      "type": "table",
+      "name": "visits",
+      "table": "visits",
+      "sql": "CREATE TABLE visits (\n        id TEXT PRIMARY KEY, participant TEXT NOT NULL, controller TEXT NOT NULL, entered_event INTEGER NOT NULL REFERENCES events(id),\n        departed_event INTEGER REFERENCES events(id), ended TEXT, witnessed INTEGER NOT NULL DEFAULT 0,\n        farewell_message INTEGER REFERENCES messages(id)\n    )"
+    },
+    {
+      "type": "table",
+      "name": "world",
+      "table": "world",
+      "sql": "CREATE TABLE world (id INTEGER PRIMARY KEY CHECK(id = 1), state TEXT NOT NULL CHECK(json_valid(state)))"
+    },
+    {
+      "type": "table",
+      "name": "world_items",
+      "table": "world_items",
+      "sql": "CREATE TABLE world_items (\n        id TEXT PRIMARY KEY, actor TEXT NOT NULL, kind TEXT NOT NULL, asset TEXT NOT NULL,\n        x REAL, y REAL, radius INTEGER NOT NULL, title TEXT NOT NULL, text TEXT NOT NULL,\n        growth INTEGER NOT NULL DEFAULT 0, event_id INTEGER NOT NULL REFERENCES events(id),\n        updated_event INTEGER NOT NULL REFERENCES events(id),\n        CHECK((x IS NULL AND y IS NULL) OR (x IS NOT NULL AND y IS NOT NULL))\n    )"
+    },
+    {
+      "type": "table",
+      "name": "world_metadata",
+      "table": "world_metadata",
+      "sql": "CREATE TABLE world_metadata (id INTEGER PRIMARY KEY CHECK(id=1), world_id TEXT NOT NULL UNIQUE, resident_id TEXT NOT NULL)"
+    }
+  ]
+}
