@@ -3,6 +3,7 @@
 import argparse
 from collections import Counter
 from contextlib import closing
+from datetime import timedelta
 import hashlib
 import json
 import os
@@ -87,6 +88,13 @@ def audit_wire(path, scenario, model, config, *, allow_cpu_threads=False):
         raise RuntimeError("The trial captured no model requests.")
     return {"chat_requests_verified": count, "request_options": expected, "think": False,
             "seeded_resident_name": SEEDED_NAMES[scenario], "seeded_self_description": SEEDED_DESCRIPTION}
+
+
+def require_arm_window(gpu, arm_seconds):
+    from tools.mimir_gpu import now
+
+    if now() + timedelta(seconds=arm_seconds + 900) > gpu.end:
+        raise RuntimeError("The short GPU window lacks an arm and 15-minute restoration margin.")
 
 
 def setup_fixture(path, scenario):
@@ -370,6 +378,8 @@ def run_pairs(root, candidate, baseline, cases, env, args, revision, dirty, gpu=
                 report["pairs"][scenario] = {}
                 order = ("candidate", "baseline") if index % 2 else ("baseline", "candidate")
                 for arm in order:
+                    if gpu and args.short_diagnostic:
+                        require_arm_window(gpu, args.seconds)
                     out = root / scenario / arm
                     world = out / "world.sqlite3"
                     working = baseline if arm == "baseline" else candidate
@@ -383,6 +393,8 @@ def run_pairs(root, candidate, baseline, cases, env, args, revision, dirty, gpu=
                         process = job.launch(argv, log, env=env, cwd=working)
                         deadline = monotonic() + args.seconds + 60
                         while process.poll() is None:
+                            if gpu and args.short_diagnostic:
+                                require_arm_window(gpu, 0)
                             if gpu:
                                 monitored = job.available_memory_gib() >= 24
                                 gpu_samples += gpu.sample(provider)

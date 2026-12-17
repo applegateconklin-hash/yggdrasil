@@ -4,13 +4,14 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
+from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
 import hashlib
 import json
 
 from tools.mimir_gpu import GPUWindow, exact_options
-from tools.mimir_qualify import audit_wire, setup_fixture, trial, wire_response
+from tools.mimir_qualify import audit_wire, require_arm_window, setup_fixture, trial, wire_response
 from tools.qualify_cpu_ollama import reported_compute_devices, reports_library
 from tools.release_switch_qualify import ModelFixture
 
@@ -110,3 +111,10 @@ class QualificationToolsTests(TestCase):
                         if expected:
                             link = db.execute("SELECT link FROM intentions").fetchone()[0]
                             self.assertTrue(link.startswith("artifact:draft-"))
+
+    def test_short_arm_preserves_restoration_margin(self):
+        fixed = datetime(2026, 12, 16, 6, 0, tzinfo=timezone.utc)
+        with patch("tools.mimir_gpu.now", return_value=fixed):
+            require_arm_window(SimpleNamespace(end=fixed.replace(hour=6, minute=25)), 600)
+            with self.assertRaisesRegex(RuntimeError, "restoration margin"):
+                require_arm_window(SimpleNamespace(end=fixed.replace(hour=6, minute=24)), 600)
