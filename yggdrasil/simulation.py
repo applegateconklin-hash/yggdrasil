@@ -55,10 +55,14 @@ RANGES = {"reply_grace": (10, 300), "interval": (2, 600), "timeout": (5, 300), "
 class Simulation:
     def __init__(self, store, provider, archive, *, clock=time.monotonic, sky_settings=None,
                  sky_factory=Sky, research_settings=None, research_factory=Research, held=False,
-                 controlled=False, inference_latency=None, opportunities_enabled=True):
+                 controlled=False, inference_latency=None, opportunities_enabled=True,
+                 decision_guard=None):
         self.store, self.provider, self.archive = store, provider, archive
         self.held = held
         self.controlled = controlled
+        if decision_guard is not None and not controlled:
+            raise ValueError("Decision commit guards are only available to controlled simulations.")
+        self.decision_guard = decision_guard
         self.inference_latency = inference_latency
         if type(opportunities_enabled) is not bool:
             raise ValueError("Opportunity projection must be enabled or disabled explicitly.")
@@ -513,7 +517,11 @@ class Simulation:
                 if not isinstance(elapsed, (int, float)) or not math.isfinite(elapsed) or elapsed < 0:
                     raise RuntimeError("Controlled inference latency must be a finite nonnegative duration.")
                 self.controlled_inference_seconds += elapsed
+                if self.decision_guard is not None:
+                    self.decision_guard.check()
                 self.advance_controlled(self.clock() + elapsed)
+                if self.decision_guard is not None:
+                    self.decision_guard.check()
             if record is not None:
                 sample = {"attempt": attempt + 1, "latency_ms": round((time.perf_counter() - started) * 1000, 1),
                           "provider": {key: metrics[key] for key in
@@ -529,6 +537,8 @@ class Simulation:
                 if failure is None:
                     try:
                         with self.store.transaction() as db:
+                            if self.decision_guard is not None:
+                                self.decision_guard.admit()
                             state = self.world(db)
                             selected = proposal.get("choice") if isinstance(proposal, dict) else None
                             if not isinstance(selected, str) or selected not in choices:
@@ -545,7 +555,15 @@ class Simulation:
                             if self.pet:
                                 companion.save(db, self.pet)
                             outcome = self.actions.execute(db, state, proposal, decision, metrics)
+                            # This is still inside the SQLite transaction. A
+                            # late action rolls back instead of entering history.
+                            if self.decision_guard is not None:
+                                self.decision_guard.check()
                             updated_pet = companion.read(db, self.store.resident_id)
+                            if self.decision_guard is not None:
+                                self.decision_guard.check()
+                        if self.decision_guard is not None:
+                            self.decision_guard.committed(outcome.event)
                         self.pet = updated_pet
                         if record is not None:
                             activity = state["activity"]

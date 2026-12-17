@@ -63,6 +63,9 @@ class AbsoluteDeadline:
         self.finished = threading.Event()
         self.providers = []
         self.cleanup_errors = []
+        self.admissions = []
+        self.commit_observations = []
+        self.late_commit_events = []
         self.lock = threading.Lock()
         self.thread = threading.Thread(target=self._watch, name="qualification-deadline", daemon=True)
 
@@ -106,6 +109,20 @@ class AbsoluteDeadline:
             raise RuntimeError("Qualification deadline cleanup failed: " + ", ".join(self.cleanup_errors))
         if self.cancelled.is_set() or time.monotonic() >= self.deadline:
             raise TimeoutError("Qualification absolute deadline passed.")
+
+    def admit(self):
+        self.check()
+        self.admissions.append(time.monotonic() - self.deadline)
+
+    def committed(self, event_id):
+        observed = time.monotonic()
+        late = observed >= self.deadline
+        self.commit_observations.append({"event_id": event_id,
+                                         "seconds_from_cutoff": round(observed - self.deadline, 6),
+                                         "late": late})
+        if late:
+            self.late_commit_events.append(event_id)
+            raise TimeoutError("A disposable action committed after the qualification cutoff.")
 
     def __exit__(self, *_):
         self.finished.set()
@@ -162,8 +179,35 @@ class GuardedOllama(Ollama):
             self.wire.flush()
 
 
+def reconcile_action_trace(clone, trace_path, after):
+    """Preserve committed rows if the driver was cut off before trace emission."""
+    with closing(Store(clone, create=False)) as committed:
+        rows = committed.db.execute(
+            "SELECT id,tick,kind,summary,details FROM events "
+            "WHERE origin='inhabitant' AND id>? ORDER BY id", (after,)).fetchall()
+        actual = [(row["id"], json.loads(row["details"]).get("decision")) for row in rows]
+        with trace_path.open(encoding="utf-8") as recorded:
+            traced = [(row["event_id"], row["details"].get("decision"))
+                      for row in (json.loads(line) for line in recorded)]
+        if traced != actual[:len(traced)]:
+            return actual, traced, 0
+        missing = rows[len(traced):]
+        if missing:
+            with trace_path.open("a", encoding="utf-8") as recorded:
+                for row in missing:
+                    recorded.write(json.dumps({
+                        "event_id": row["id"], "tick": row["tick"], "kind": row["kind"],
+                        "summary": row["summary"], "details": json.loads(row["details"]),
+                        "recovered_after_cutoff": True,
+                    }, ensure_ascii=False, separators=(",", ":")) + "\n")
+        with trace_path.open(encoding="utf-8") as recorded:
+            reconciled = [(row["event_id"], row["details"].get("decision"))
+                          for row in (json.loads(line) for line in recorded)]
+        return actual, reconciled, len(missing)
+
+
 def arm(provider, source, source_hash, directory, enabled, cutoff, *, target=50,
-        max_cycles=None, wall_limit=None):
+        max_cycles=None, wall_limit=None, commit_guard=None):
     remaining = cutoff - time.time()
     if remaining <= 0:
         raise TimeoutError("The arm cutoff has passed; no disposable decision was started.")
@@ -181,7 +225,7 @@ def arm(provider, source, source_hash, directory, enabled, cutoff, *, target=50,
     try:
         with closing(Store(clone, create=False)) as store, (directory / "actions.jsonl").open("w", encoding="utf-8") as trace:
             sim = Simulation(store, provider, LocalArchive(), clock=VirtualClock(), controlled=True,
-                             opportunities_enabled=True)
+                             opportunities_enabled=True, decision_guard=commit_guard)
             try:
                 def record(row):
                     trace.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
@@ -205,33 +249,34 @@ def arm(provider, source, source_hash, directory, enabled, cutoff, *, target=50,
     else:
         result.pop("actions")
         result["disposition"] = "COMPLETE"
+    actual, traced, recovered = reconcile_action_trace(clone, directory / "actions.jsonl", after)
     measured = measure(clone, after=after)
-    with (directory / "actions.jsonl").open(encoding="utf-8") as recorded:
-        traced = [(row["event_id"], row["details"].get("decision"))
-                  for row in (json.loads(line) for line in recorded)]
-    with closing(Store(clone, create=False)) as committed:
-        actual = [tuple(row) for row in committed.db.execute(
-            "SELECT id,json_extract(details,'$.decision') FROM events "
-            "WHERE origin='inhabitant' AND id>? ORDER BY id", (after,)).fetchall()]
+    result["accepted"] = len(actual)
     result.update(memory_enabled=enabled, source_sha256=source_hash, measure=measured,
                   committed_actions=len(actual), trace_actions=len(traced),
-                  accounting_match=actual == traced and measured["actions"] == len(actual))
-    if not result["accounting_match"]:
+                  recovered_trace_actions=recovered,
+                  accounting_match=actual == traced and measured["actions"] == len(actual),
+                  report_seconds_from_cutoff=(round(time.monotonic() - commit_guard.deadline, 6)
+                                              if commit_guard is not None else None),
+                  admission_seconds_from_cutoff=(commit_guard.admissions[:] if commit_guard is not None else []),
+                  commit_observations=(commit_guard.commit_observations[:] if commit_guard is not None else []),
+                  late_commit_events=(commit_guard.late_commit_events[:] if commit_guard is not None else []))
+    if not result["accounting_match"] or result["late_commit_events"]:
         result["disposition"] = "BLOCKED"
-        problem = RuntimeError("Committed resident actions and sealed trace differ.")
+        problem = RuntimeError("Committed/trace identities differ or a late commit was observed.")
     write_json(directory / "result.json", result)
     if problem is not None:
         raise problem
     return result
 
 
-def preflight(provider, source, directory):
+def preflight(provider, source, directory, *, commit_guard=None):
     directory.mkdir()
     clone = directory / "world.sqlite3"
     shutil.copy2(source, clone)
     with closing(Store(clone, create=False)) as store:
         sim = Simulation(store, provider, LocalArchive(), clock=VirtualClock(), controlled=True,
-                         opportunities_enabled=True)
+                         opportunities_enabled=True, decision_guard=commit_guard)
         try:
             for _ in range(3):
                 sim.advance_to_ready()
@@ -312,7 +357,7 @@ def main():
                 with (root / "requests.jsonl").open("w", encoding="utf-8") as wire, \
                         AbsoluteDeadline(inference_cutoff, owned_process=service) as deadline:
                     timings = preflight(deadline.add(GuardedOllama(client.port, wire, inference_cutoff, primary)), source,
-                                        root / "preflight")
+                                        root / "preflight", commit_guard=deadline)
                     deadline.check()
                     summary["preflight_seconds"] = timings
                     residency = client.request("/api/ps", timeout=3)["models"]
@@ -336,7 +381,7 @@ def main():
                             raise TimeoutError("Insufficient time for another 50-decision arm and restoration margin.")
                         provider = deadline.add(GuardedOllama(client.port, wire, inference_cutoff, primary))
                         result = arm(provider, source, source_hash, root / ("memory-on" if enabled else "memory-off"),
-                                     enabled, inference_cutoff, wall_limit=arm_limit)
+                                     enabled, inference_cutoff, wall_limit=arm_limit, commit_guard=deadline)
                         deadline.check()
                         summary["arms"].append(result)
                         write_json(root / "status.json", summary)

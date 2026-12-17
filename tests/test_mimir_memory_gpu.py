@@ -3,9 +3,10 @@
 import hashlib
 import io
 import json
+import shutil
 import subprocess
 import sys
-from contextlib import closing
+from contextlib import closing, contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -15,16 +16,189 @@ import unittest
 from unittest.mock import patch
 
 from tests.support import MockProvider, stalled_ollama
+from tools.mimir_accelerated import VirtualClock
 from tools.mimir_cpu_opportunity import fixture
 from tools.mimir_memory_gpu import (AbsoluteDeadline, GuardedOllama, RESTORE_MARGIN_SECONDS, arm,
                                     bounded_request_timeout, dry_run_pairs, forecast_arm_seconds,
                                     forecast_pair_seconds, pair_order, require_probe_margin,
                                     validate_hour_cutoff)
 from yggdrasil.inference import InferenceError, Ollama
+from yggdrasil.knowledge import LocalArchive
+from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
 
 
 class MemoryHarnessTests(unittest.TestCase):
+    @staticmethod
+    def controlled_case(root, provider, guard, store_type=Store):
+        source, _ = fixture(root, "journals")
+        clone = root / "controlled.sqlite3"
+        shutil.copy2(source, clone)
+        store = store_type(clone, create=False)
+        before = store.db.execute("SELECT max(id) FROM events").fetchone()[0]
+        sim = Simulation(store, provider, LocalArchive(), clock=VirtualClock(),
+                         controlled=True, decision_guard=guard)
+        return store, sim, before
+
+    def test_controlled_guard_accepts_before_cutoff_and_rejects_late_response(self):
+        with TemporaryDirectory() as root:
+            with AbsoluteDeadline(time.time() + 2) as guard:
+                store, sim, before = self.controlled_case(Path(root), MockProvider(), guard)
+                try:
+                    sim.advance_to_ready()
+                    sim.controlled_decision()
+                    self.assertEqual(store.db.execute(
+                        "SELECT count(*) FROM events WHERE origin='inhabitant' AND id>?",
+                        (before,)).fetchone()[0], 1)
+                    self.assertEqual(len(guard.commit_observations), 1)
+                    self.assertFalse(guard.commit_observations[0]["late"])
+                finally:
+                    sim.stop()
+                    store.close()
+
+        class LateProvider(MockProvider):
+            def complete(self, *args):
+                time.sleep(.12)
+                self.returned_at = time.monotonic()
+                return super().complete(*args)
+
+        with TemporaryDirectory() as root:
+            provider = LateProvider()
+            with AbsoluteDeadline(time.time() + .04) as guard:
+                store, sim, before = self.controlled_case(Path(root), provider, guard)
+                try:
+                    sim.advance_to_ready()
+                    with self.assertRaises(TimeoutError):
+                        sim.controlled_decision()
+                    self.assertGreaterEqual(provider.returned_at, guard.deadline)
+                    self.assertEqual(store.db.execute(
+                        "SELECT count(*) FROM events WHERE origin='inhabitant' AND id>?",
+                        (before,)).fetchone()[0], 0)
+                finally:
+                    sim.stop()
+                    store.close()
+
+    def test_delay_after_valid_answer_rolls_back_before_commit(self):
+        class TimedProvider(MockProvider):
+            def complete(self, *args):
+                result = super().complete(*args)
+                self.returned_at = time.monotonic()
+                return result
+
+        with TemporaryDirectory() as root:
+            provider = TimedProvider()
+            with AbsoluteDeadline(time.time() + .15) as guard:
+                store, sim, before = self.controlled_case(Path(root), provider, guard)
+                original = sim.actions.execute
+                reached_action = []
+
+                def delayed(*args):
+                    reached_action.append(True)
+                    result = original(*args)
+                    time.sleep(.22)
+                    return result
+
+                sim.actions.execute = delayed
+                try:
+                    sim.advance_to_ready()
+                    with self.assertRaises(TimeoutError):
+                        sim.controlled_decision()
+                    self.assertTrue(reached_action)
+                    self.assertLess(provider.returned_at, guard.deadline)
+                    self.assertEqual(store.db.execute(
+                        "SELECT count(*) FROM events WHERE origin='inhabitant' AND id>?",
+                        (before,)).fetchone()[0], 0)
+                finally:
+                    sim.stop()
+                    store.close()
+
+    def test_trace_delay_recovers_pre_cutoff_commit_once(self):
+        class TraceDelay(AbsoluteDeadline):
+            def committed(self, event_id):
+                super().committed(event_id)
+                time.sleep(.6)
+                raise TimeoutError("Trace emission delayed after a valid commit")
+
+        with TemporaryDirectory() as root:
+            path = Path(root)
+            source, digest = fixture(path, "journals")
+            directory = path / "trace-delay"
+            with TraceDelay(time.time() + .4) as guard:
+                with self.assertRaisesRegex(TimeoutError, "Trace emission delayed"):
+                    arm(MockProvider(), source, digest, directory, False,
+                        time.time() + 10, commit_guard=guard)
+            result = json.loads((directory / "result.json").read_text(encoding="utf-8"))
+            trace = [json.loads(line) for line in (directory / "actions.jsonl").read_text(
+                encoding="utf-8").splitlines()]
+            self.assertEqual(result["disposition"], "PARTIAL")
+            self.assertEqual(result["accepted"], 1)
+            self.assertEqual(result["recovered_trace_actions"], 1)
+            self.assertTrue(result["accounting_match"])
+            self.assertEqual(len(trace), 1)
+            self.assertTrue(trace[0]["recovered_after_cutoff"])
+            self.assertEqual(result["commit_observations"][0]["event_id"], trace[0]["event_id"])
+            self.assertFalse(result["commit_observations"][0]["late"])
+
+    def test_commit_crossing_cutoff_is_observed_and_fails_closed(self):
+        class SlowCommitStore(Store):
+            slow_next = False
+
+            @contextmanager
+            def transaction(self):
+                with super().transaction() as db:
+                    yield db
+                    if self.slow_next:
+                        self.slow_next = False
+                        time.sleep(.3)
+
+        with TemporaryDirectory() as root:
+            with AbsoluteDeadline(time.time() + .18) as guard:
+                store, sim, before = self.controlled_case(Path(root), MockProvider(), guard,
+                                                          SlowCommitStore)
+                original = sim.actions.execute
+
+                def delay_commit(*args):
+                    result = original(*args)
+                    store.slow_next = True
+                    return result
+
+                sim.actions.execute = delay_commit
+                try:
+                    sim.advance_to_ready()
+                    with self.assertRaisesRegex(TimeoutError, "committed after"):
+                        sim.controlled_decision()
+                    rows = store.db.execute(
+                        "SELECT id FROM events WHERE origin='inhabitant' AND id>?", (before,)).fetchall()
+                    self.assertEqual(len(rows), 1)
+                    self.assertEqual(guard.late_commit_events, [rows[0][0]])
+                    self.assertTrue(guard.commit_observations[0]["late"])
+                finally:
+                    sim.stop()
+                    store.close()
+
+    def test_arm_marks_post_commit_boundary_violation_blocked(self):
+        class LateObservation(AbsoluteDeadline):
+            def committed(self, event_id):
+                time.sleep(.4)
+                super().committed(event_id)
+
+        with TemporaryDirectory() as root:
+            path = Path(root)
+            source, digest = fixture(path, "journals")
+            directory = path / "late-boundary"
+            with LateObservation(time.time() + .2) as guard:
+                with self.assertRaisesRegex(RuntimeError, "late commit was observed"):
+                    arm(MockProvider(), source, digest, directory, False,
+                        time.time() + 10, commit_guard=guard)
+            result = json.loads((directory / "result.json").read_text(encoding="utf-8"))
+            self.assertEqual(result["disposition"], "BLOCKED")
+            self.assertEqual(result["accepted"], 1)
+            self.assertEqual(result["recovered_trace_actions"], 1)
+            self.assertEqual(len(result["late_commit_events"]), 1)
+            self.assertTrue(result["accounting_match"])
+            self.assertLess(result["admission_seconds_from_cutoff"][0], 0)
+            self.assertGreaterEqual(result["commit_observations"][0]["seconds_from_cutoff"], 0)
+
     def test_guarded_complete_rejects_answer_finishing_after_absolute_cutoff(self):
         provider = GuardedOllama(1, io.StringIO(), time.time() + .03, None)
 
