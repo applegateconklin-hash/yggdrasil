@@ -155,11 +155,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--deadline-utc", required=True)
-    parser.add_argument("--threads", type=int, choices=(8, 12), default=8)
-    parser.add_argument("--cpu-percent", type=int, choices=(25, 45), default=25)
+    parser.add_argument("--threads", type=int, choices=(8, 12, 16), default=8)
+    parser.add_argument("--cpu-percent", type=int, choices=(25, 45, 55), default=25)
     args = parser.parse_args()
-    if (args.threads, args.cpu_percent) not in {(8, 25), (12, 45)}:
-        parser.error("Use the initial 8-thread profile or the documented 12-thread adjustment.")
+    if (args.threads, args.cpu_percent) not in {(8, 25), (12, 45), (16, 55)}:
+        parser.error("Use a measured CPU-only profile: 8/25, 12/45, or 16/55.")
     deadline = datetime.fromisoformat(args.deadline_utc)
     if deadline.utcoffset() is None or deadline.utcoffset().total_seconds() != 0:
         parser.error("Use an explicit UTC deadline.")
