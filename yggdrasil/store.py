@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .memory import index_memory, recall
+from .cognitive import index_one
 from .migrations import CURRENT_VERSION, STEPS, record_step, verify
 
 SCHEMA_VERSION = CURRENT_VERSION
@@ -173,6 +174,7 @@ class Store:
                                (event, kind, content)).lastrowid
         index_memory(db, memory_id, content)
         db.execute("INSERT INTO memory_owners VALUES (?,?)", (memory_id, actor or self.resident_id))
+        index_one(db, memory_id, actor or self.resident_id)
 
     def recall(self, db, topic, cue="", *, actor=None):
         return recall(db, topic, cue, actor=actor or self.resident_id)

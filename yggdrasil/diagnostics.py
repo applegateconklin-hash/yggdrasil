@@ -21,13 +21,17 @@ LOG = logging.getLogger(__name__)
 def context_summary(observation, choices, place):
     visible = json.loads(observation)
     memory = visible.get("recalled_memory", ())
-    memory_categories = Counter(item["category"] for item in memory)
+    workspace = visible.get("cognitive", {})
+    indexed = [*workspace.get("episodic_memory", ()), *workspace.get("semantic_memory", ())]
+    memory_categories = Counter(item["category"] for item in (*memory, *indexed))
     direct = visible.get("direct", {})
     return {
         "place": place,
         "offered_categories": dict(Counter(action_category(choice) for choice in choices)),
         "memory_categories": dict(memory_categories),
-        "memory_count": len(memory),
+        "memory_count": len(memory) + len(indexed),
+        "cognitive_sections": {key: len(value) if isinstance(value, list) else 1
+                               for key, value in workspace.items()},
         "section_estimated_tokens": {
             key: (len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode()) + 2) // 3
             for key, value in visible.items()

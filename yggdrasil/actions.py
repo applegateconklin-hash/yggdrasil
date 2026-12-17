@@ -4,7 +4,7 @@ import hashlib
 import math
 from dataclasses import dataclass
 
-from . import companion, foundry, mail, making, mimir
+from . import companion, foundry, mail, making, mimir, cognitive
 from .internet_archive import ArchiveError
 from .knowledge import CATALOG_PAGE, pages
 from .memory import known_evidence
@@ -68,6 +68,13 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None,
     for intent in mimir.intention_page(db, actor, state.get("intentions_offset", 0)):
         choices[f"intent_update:{intent['id']}"] = (
             f"Revise or change the status of your intention: {intent['title']}.")
+        if cognitive.flags(state["config"])["intentions"] and intent["status"] in {"active", "paused"}:
+            choices[f"intent_step_add:{intent['id']}"] = (
+                f"Add a self-selected next step to {intent['title']} (body; optional currently offered action in link).")
+    if cognitive.flags(state["config"])["intentions"]:
+        for step in cognitive.steps(db, actor):
+            choices[f"intent_step_update:{step['id']}"] = (
+                f"Update your step: {step['description'][:75]}. Completion needs an observed event as evidence.")
     if db.execute("SELECT count(*) FROM intentions WHERE actor=?", (actor,)).fetchone()[0] > mimir.INTENTION_PAGE:
         choices["intent_review"] = "Look at the next group of your saved intentions."
     if presence and close_to_resident(state):
@@ -199,6 +206,7 @@ FIELDS = {
     "genre": {"enum": ["write", "book", "story", "art", "note"]},
     "building": {"enum": list(making.BUILDING_KINDS)}, "x": {"type": "number"}, "y": {"type": "number"},
     "status": {"enum": list(mimir.INTENTION_STATUSES)}, "link": {"type": "string"},
+    "step_status": {"enum": ["open", "completed", "abandoned"]},
 }
 REQUIRED = {
     "ia_search": {"topic"}, "ia_note": {"title", "body"}, "ia_recommend": {"title", "body"},
@@ -210,11 +218,14 @@ REQUIRED = {
     "craft": {"title", "body"}, "reflect": {"title", "body"}, "remember": {"body", "evidence"},
     "profile": {"title", "body", "category", "evidence"}, "speak": {"body"}, "reply": {"body"}, "farewell": {"body"},
     "intent_start": {"title", "body"}, "intent_update": {"status"},
+    "intent_step_add": {"body"}, "intent_step_update": {"step_status"},
 }
 OPTIONAL = {"adopt": {"title"}, "write": {"folder", "shared", "genre"}, "draft": {"folder"}, "finish_draft": {"shared"}, "craft": {"folder", "shared"}, "organize": {"folder", "shared"},
             "speak": {"await_reply"}, "reply": {"await_reply"},
             "mail_send": {"attachment"}, "mail_reply": {"attachment"}, "intent_start": {"link"},
             "intent_update": {"title", "body", "link"}}
+OPTIONAL["intent_step_add"] = {"link"}
+OPTIONAL["intent_step_update"] = {"evidence", "body"}
 
 
 def schema(choices):
@@ -291,6 +302,7 @@ class Actions:
                          "metrics": metrics}
         reading_link = (state["activity"].get("resource"), state["activity"].get("page"))
         intent = None
+        step = None
         if self.research and kind in {"reflect", "remember"}:
             source = self.research.current_source(db, state)
             if source:
@@ -300,6 +312,41 @@ class Actions:
             event_details.update(intent_status=intent[2], intention=int(target) if target else None)
             finish(state, "reflecting", "Making a note about an intention", 5)
             result = ("Saved a self-selected intention." if not target else "Updated a self-selected intention."), None
+        elif kind in {"intent_step_add", "intent_step_update"}:
+            if kind == "intent_step_add":
+                link = text(data, "link", 100, False)
+                if link and link not in offered:
+                    raise Rejected("A linked step must cite a currently offered action.")
+                step = ("add", int(target), body, link, "open", None)
+            else:
+                existing = db.execute(
+                    "SELECT s.intention,s.description,s.expected_choice FROM intention_steps s "
+                    "JOIN intentions i ON i.id=s.intention WHERE s.id=? AND s.actor=? "
+                    "AND i.status IN ('active','paused')", (int(target), self.store.resident_id)).fetchone()
+                if existing is None:
+                    raise Rejected("This step is unavailable.")
+                status = data["step_status"]
+                if status not in {"open", "completed", "abandoned"}:
+                    raise Rejected("Unknown project step status.")
+                citation = data.get("evidence")
+                if status == "completed" and (type(citation) is not int or
+                                              not known_evidence(db, citation, actor=self.store.resident_id)):
+                    raise Rejected("A completed step needs an observed supporting event.")
+                if citation is not None and (type(citation) is not int or
+                                             not known_evidence(db, citation, actor=self.store.resident_id)):
+                    raise Rejected("Step evidence must identify an observed event.")
+                if status == "completed" and existing["expected_choice"]:
+                    proof = db.execute("SELECT origin,json_extract(details,'$.choice') FROM events WHERE id=?",
+                                       (citation,)).fetchone()
+                    if not proof or proof[0] != "inhabitant" or proof[1] != existing["expected_choice"]:
+                        raise Rejected("This linked step needs the matching completed action as evidence.")
+                step = ("update", int(target), body or existing["description"],
+                        existing["expected_choice"], status, citation)
+            finish(state, "reflecting", "Updating a personal project step", 5)
+            event_details.update(step_status=step[4], evidence=step[5],
+                                 intention=step[1] if step[0] == "add" else None)
+            result = ("Recorded a self-selected project step." if kind == "intent_step_add"
+                      else "Updated a self-selected project step."), None
         elif kind in {"mail_send", "mail_reply", "mail_read"}:
             if kind == "mail_read":
                 row = db.execute("SELECT body,kind FROM mail WHERE id=? AND recipient=?", (int(target), self.store.resident_id)).fetchone()
@@ -355,6 +402,17 @@ class Actions:
             else:
                 db.execute("INSERT INTO intentions VALUES (?,?,?,?,?,?,?)", (event, actor, *intent, event))
             state["intentions_offset"] = 0
+        if step:
+            operation, target_id, description, expected, status, citation = step
+            if operation == "add":
+                db.execute("INSERT INTO intention_steps "
+                           "(intention,actor,description,expected_choice,status,created_event,updated_event) "
+                           "VALUES (?,?,?,?,?,?,?)",
+                           (target_id, self.store.resident_id, description, expected, status, event, event))
+            else:
+                db.execute("UPDATE intention_steps SET description=?,status=?,updated_event=?,evidence_event=? "
+                           "WHERE id=? AND actor=?",
+                           (description, status, event, citation, target_id, self.store.resident_id))
         elif kind in {"mail_send", "mail_reply"}:
             sent = db.execute("SELECT utc FROM events WHERE id=?", (event,)).fetchone()[0]
             mail.insert(db, event=event, sender=self.store.resident_id, recipient=recipient, body=body,

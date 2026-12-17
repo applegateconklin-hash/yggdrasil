@@ -7,9 +7,10 @@ from datetime import datetime, timezone
 
 from .foundry import initialize as initialize_foundry
 from .mimir import initialize as initialize_mimir
+from .cognitive import initialize as initialize_cognitive
 from .research import TABLES as RESEARCH_TABLES, initialize as initialize_research
 
-CURRENT_VERSION = 12
+CURRENT_VERSION = 13
 LEGACY_TABLES = ("world", "events", "memories", "artifacts", "messages", "decisions")
 LEGACY_FIELDS = {"tick", "config", "identity", "place", "activity", "visitor", "relationship", "recent_readings"}
 
@@ -83,6 +84,8 @@ def verify(db, *, expected=CURRENT_VERSION, full=False):
         raise RuntimeError("World snapshot is missing Foundry deliveries.")
     if actual >= 12 and not {"local_passages", "intentions"} <= tables:
         raise RuntimeError("World snapshot is missing MIMIR progress records.")
+    if actual >= 13 and not {"cognitive_memory_index", "intention_steps"} <= tables:
+        raise RuntimeError("World snapshot is missing cognitive workspace records.")
     require_integrity(db, full=full)
     return state
 
@@ -202,7 +205,8 @@ def initialize_creation(db):
 
 STEPS = {2: initialize_lineage, 3: initialize_region, 4: initialize_ecology, 5: initialize_memory,
          6: initialize_conversation, 7: initialize_mail, 8: initialize_creation, 9: initialize_companion,
-         10: initialize_research, 11: initialize_foundry, 12: initialize_mimir}
+         10: initialize_research, 11: initialize_foundry, 12: initialize_mimir,
+         13: initialize_cognitive}
 
 
 def upgrade(db):

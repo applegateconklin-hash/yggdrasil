@@ -7,6 +7,7 @@ import time
 import uuid
 
 from . import companion, foundry, mail, making
+from . import cognitive
 from .internet_archive import ArchiveError
 from .research import OUTBOUND, Research
 from .knowledge import pages
@@ -298,6 +299,11 @@ class Simulation:
                 db, topic, cue=pending["body"] if pending else "")],
             "choices": choices,
         }
+        workspace = cognitive.project(db, state, choices, topic)
+        if workspace:
+            observation["cognitive"] = workspace
+            if "episodic_memory" in workspace:
+                observation["recalled_memory"] = []
         if self.opportunities_enabled:
             observation["opportunities"] = opportunities
         if identity and state["place"] in {"home", "library"}:
@@ -314,6 +320,16 @@ class Simulation:
         # Approximate room for system instructions, grammar and completion. Provider
         # metrics report actual token counts, which vary by model and script.
         budget = min(12_000, max(4_300, 3 * (config["context"] - config["tokens"] - 1024)))
+        # Optional derived evidence yields before authoritative offers and turns.
+        workspace = observation.get("cognitive", {})
+        for key in ("episodic_memory", "semantic_memory", "procedural", "observed_engagement", "intention_steps"):
+            while len(encoded.encode()) > budget and workspace.get(key):
+                workspace[key].pop()
+                encoded = encode()
+        for key in ("curiosity", "learning", "working"):
+            if len(encoded.encode()) > budget and key in workspace:
+                workspace.pop(key)
+                encoded = encode()
         for key, keep in (("recent_events", 1), ("recent_outcomes", 3), ("recalled_memory", 2), ("messages", 1)):
             while len(encoded.encode()) > budget and len(observation[key]) > keep:
                 if key == "messages":
@@ -1091,8 +1107,14 @@ class Simulation:
 
     @staticmethod
     def configuration(current, data):
-        if data.keys() - {"model", "quiet", *RANGES} or not data:
+        if data.keys() - {"model", "quiet", "cognitive", *RANGES} or not data:
             raise Rejected("Unknown configuration fields.")
+        if "cognitive" in data:
+            try:
+                cognitive.flags({"cognitive": data["cognitive"]})
+            except ValueError as exc:
+                raise Rejected(str(exc)) from exc
+            data = data | {"cognitive": current.get("cognitive", {}) | data["cognitive"]}
         for key, (minimum, maximum) in RANGES.items():
             if key in data and (type(data[key]) is not int or not minimum <= data[key] <= maximum):
                 raise Rejected(f"{key} must be between {minimum} and {maximum}.")

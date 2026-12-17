@@ -1,0 +1,174 @@
+import json
+from contextlib import closing
+from pathlib import Path
+import sqlite3
+from tempfile import TemporaryDirectory
+from time import perf_counter
+import unittest
+
+from tests.support import MockProvider
+from tools.mimir_accelerated import VirtualClock
+from yggdrasil import cognitive, migrations
+from yggdrasil.actions import Rejected, offer
+from yggdrasil.knowledge import LocalArchive
+from yggdrasil.simulation import Simulation
+from yggdrasil.store import Store
+
+
+class CognitiveWorkspaceTests(unittest.TestCase):
+    def test_each_subsystem_switch_is_independent(self):
+        expected = {"memory": {"episodic_memory", "semantic_memory"},
+                    "working": {"working"}, "procedural": {"procedural"},
+                    "curiosity": {"curiosity"}, "interests": {"observed_engagement"},
+                    "intentions": {"intention_steps"}, "learning": {"learning"}}
+        with TemporaryDirectory() as root:
+            sim, provider = self.make(Path(root) / "world.sqlite3")
+            self.drive(sim, provider, "awaken", title="Alder", body="I am beginning.")
+            with sim.store.lock:
+                state = sim.world(sim.store.db)
+                for switch, sections in expected.items():
+                    state["config"]["cognitive"] = {switch: True}
+                    self.assertEqual(set(cognitive.project(sim.store.db, state, {"idle": "Wait"}, "Hearth")),
+                                     sections)
+            with self.assertRaises(Rejected):
+                Simulation.configuration(state["config"], {"cognitive": {"unknown": True}})
+            sim.stop()
+
+    def test_frame_assembly_is_bounded_at_ten_thousand_events(self):
+        with TemporaryDirectory() as root:
+            with closing(Store(Path(root) / "large.sqlite3")) as store:
+                with store.transaction() as db:
+                    state = store.state(db)
+                    state["identity"] = {"id": store.resident_id, "name": "Alder"}
+                    state["config"]["cognitive"] = {key: True for key in cognitive.SWITCHES}
+                    for n in range(10_000):
+                        state["tick"] = n * 2
+                        store.event(db, state, "inhabitant", "idle", "Waited.", choice="idle")
+                    store.save(db, state)
+                start = perf_counter()
+                frame = cognitive.project(store.db, state,
+                                          {"idle": "Wait", "move:garden": "Garden"}, "Hearth")
+                self.assertLess((perf_counter() - start) * 1000, 100)
+                self.assertLessEqual(len(json.dumps(frame).encode()), 2400)
+
+    def make(self, path):
+        store = Store(path)
+        with store.transaction() as db:
+            state = store.state(db)
+            state["config"].update(paused=False, interval=2, retries=0)
+            store.save(db, state)
+        provider = MockProvider()
+        simulation = Simulation(store, provider, LocalArchive(), clock=VirtualClock(), controlled=True)
+        return simulation, provider
+
+    @staticmethod
+    def drive(simulation, provider, choice, **fields):
+        provider.outputs.append({"choice": choice, **fields})
+        simulation.advance_to_ready()
+        simulation.controlled_decision()
+        with simulation.store.lock:
+            return simulation.store.db.execute(
+                "SELECT id,kind FROM events WHERE origin='inhabitant' ORDER BY id DESC LIMIT 1").fetchone()
+
+    def test_disabled_defaults_and_validated_resident_project_steps(self):
+        with TemporaryDirectory() as root:
+            path = Path(root) / "world.sqlite3"
+            sim, provider = self.make(path)
+            self.drive(sim, provider, "awaken", title="Alder", body="I am beginning.")
+            intent = self.drive(sim, provider, "intent_start", title="Read and make", body="Begin with a note.")
+            with sim.store.lock:
+                state = sim.world(sim.store.db)
+                offered = offer(state, sim.store.db, sim.store, sim.archive, sim.habitat,
+                                sim.presence, sim.research, sim.ecology.animals)
+                self.assertNotIn(f"intent_step_add:{intent['id']}", offered)
+            with sim.store.transaction() as db:
+                state = sim.store.state(db)
+                state["config"]["cognitive"] = {"intentions": True}
+                sim.store.save(db, state)
+            with sim.store.lock:
+                state = sim.world(sim.store.db)
+                offered = offer(state, sim.store.db, sim.store, sim.archive, sim.habitat,
+                                sim.presence, sim.research, sim.ecology.animals)
+                self.assertIn(f"intent_step_add:{intent['id']}", offered)
+            self.drive(sim, provider, f"intent_step_add:{intent['id']}", body="Inspect the desk")
+            with sim.store.lock:
+                step = sim.store.db.execute("SELECT id,status FROM intention_steps").fetchone()
+            self.assertEqual(step["status"], "open")
+            inspection = self.drive(sim, provider, "inspect:desk")
+            self.drive(sim, provider, f"intent_step_update:{step['id']}",
+                       step_status="completed", evidence=inspection["id"])
+            with sim.store.lock:
+                row = sim.store.db.execute("SELECT status,evidence_event FROM intention_steps").fetchone()
+                self.assertEqual(tuple(row), ("completed", inspection["id"]))
+            self.drive(sim, provider, f"intent_step_add:{intent['id']}",
+                       body="Inspect the desk again", link="inspect:desk")
+            with sim.store.lock:
+                linked = sim.store.db.execute("SELECT max(id) FROM intention_steps").fetchone()[0]
+                count = sim.store.db.execute("SELECT count(*) FROM events").fetchone()[0]
+            with self.assertRaises(Rejected), sim.store.transaction() as db:
+                sim.actions.execute(db, sim.world(db),
+                                    {"choice": f"intent_step_update:{linked}",
+                                     "step_status": "completed", "evidence": intent["id"]},
+                                    "invalid-step-proof", {})
+            with sim.store.lock:
+                self.assertEqual(sim.store.db.execute("SELECT count(*) FROM events").fetchone()[0], count)
+            sim.stop()
+            with closing(Store(path, create=False)) as reopened:
+                row = reopened.db.execute("SELECT status,evidence_event FROM intention_steps").fetchone()
+                self.assertEqual(tuple(row), ("completed", inspection["id"]))
+
+    def test_index_rebuild_and_bounded_independent_projections(self):
+        with TemporaryDirectory() as root:
+            sim, provider = self.make(Path(root) / "world.sqlite3")
+            self.drive(sim, provider, "awaken", title="Alder", body="I am beginning.")
+            self.drive(sim, provider, "reflect", title="Wood", body="I considered wood and grain.")
+            self.drive(sim, provider, "reflect", title="Timber", body="I considered wood and grain again.")
+            with sim.store.transaction() as db:
+                state = sim.store.state(db)
+                state["config"]["cognitive"] = {key: True for key in cognitive.SWITCHES}
+                sim.store.save(db, state)
+                indexed = db.execute("SELECT count(*) FROM cognitive_memory_index").fetchone()[0]
+                self.assertGreater(indexed, 0)
+                self.assertEqual(cognitive.rebuild_memory_index(db), indexed)
+                journals = db.execute(
+                    "SELECT source_event,category,basis FROM cognitive_memory_index "
+                    "WHERE category='journal' ORDER BY source_event").fetchall()
+                self.assertEqual(len(journals), 2)
+                self.assertTrue(all(row["basis"] == "authored" for row in journals))
+            self.drive(sim, provider, "idle")
+            seen = provider.calls[-1]
+            self.assertLessEqual(len(json.dumps(seen["cognitive"]).encode()), 2400)
+            self.assertIn("reflect", seen["choices"])
+            self.assertLessEqual(sum(item["category"] == "journal"
+                                     for item in seen["cognitive"]["episodic_memory"]), 1)
+            self.assertIn("curiosity", seen["cognitive"])
+            self.assertGreaterEqual(seen["cognitive"]["curiosity"]["journal_topic_overlap_in_sample"], 1)
+            self.assertIn("observed_engagement", seen["cognitive"])
+            self.assertEqual(seen["recalled_memory"], [])
+            sim.stop()
+
+    def test_additive_staged_migration_retains_original_records(self):
+        with TemporaryDirectory() as root:
+            path = Path(root) / "staged.sqlite3"
+            sim, provider = self.make(path)
+            self.drive(sim, provider, "awaken", title="Alder", body="I am beginning.")
+            self.drive(sim, provider, "reflect", title="Journal", body="A first observation.")
+            sim.stop()
+            with closing(sqlite3.connect(path)) as db:
+                names = ("world", "events", "memories", "artifacts", "library_works",
+                         "reading_progress", "profile_history", "intentions")
+                before = {name: db.execute(f"SELECT * FROM {name}").fetchall() for name in names}
+                db.execute("DROP TABLE intention_steps")
+                db.execute("DROP TABLE cognitive_memory_index")
+                db.execute("DELETE FROM schema_migrations WHERE version=13")
+                db.execute("PRAGMA user_version=12")
+                db.commit()
+                self.assertEqual(migrations.upgrade(db), 12)
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 13)
+                self.assertEqual({name: db.execute(f"SELECT * FROM {name}").fetchall()
+                                  for name in names}, before)
+                self.assertGreater(db.execute("SELECT count(*) FROM cognitive_memory_index").fetchone()[0], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
