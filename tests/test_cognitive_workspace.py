@@ -174,7 +174,7 @@ class CognitiveWorkspaceTests(unittest.TestCase):
             self.drive(sim, provider, f"intent_step_update:{step_id}",
                        step_status="completed", evidence=inspection["id"])
             self.drive(sim, provider, f"intent_step_add:{intention['id']}",
-                       body="Maybe inspect again", prerequisite=step_id)
+                       body="Maybe inspect again", link="inspect:desk", prerequisite=step_id)
             with sim.store.lock:
                 dependent = cognitive.steps(sim.store.db, sim.store.resident_id)[0]
                 self.assertEqual(dependent["prerequisite_status"], "completed")
@@ -188,7 +188,10 @@ class CognitiveWorkspaceTests(unittest.TestCase):
                 self.assertEqual(len(cognitive.steps(sim.store.db, sim.store.resident_id)), 2)
             sim.stop()
             with closing(Store(path, create=False)) as reopened:
-                self.assertEqual(len(cognitive.steps(reopened.db, reopened.resident_id)), 2)
+                reopened_steps = cognitive.steps(reopened.db, reopened.resident_id)
+                self.assertEqual(len(reopened_steps), 2)
+                self.assertEqual(reopened_steps[0]["prerequisite_status"], "completed")
+                self.assertEqual(reopened_steps[0]["expected_choice"], "inspect:desk")
                 self.assertEqual(reopened.db.execute("SELECT evidence_event FROM intention_steps WHERE id=?",
                                                      (step_id,)).fetchone()[0], inspection["id"])
                 resumed_provider = MockProvider()
