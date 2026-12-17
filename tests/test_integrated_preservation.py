@@ -160,6 +160,21 @@ class IntegratedPreservationTests(unittest.TestCase):
             with closing(Store(migrated, create=False, expected_world=upgraded["world_id"])) as again:
                 with again.transaction() as db:
                     state = again.state(db)
+                    inspection = db.execute(
+                        "SELECT origin,kind,json_extract(details,'$.choice') "
+                        "FROM events WHERE id=?", (inspected,)).fetchone()
+                    self.assertEqual(tuple(inspection), ("inhabitant", "inspect", "inspect:desk"))
+                    self.assertIsNotNone(db.execute(
+                        "SELECT 1 FROM event_witnesses WHERE event_id=? AND actor=?",
+                        (inspected, resident)).fetchone())
+                    linked_memories = db.execute(
+                        "SELECT m.id,o.actor,i.source_event,i.actor FROM memories m "
+                        "JOIN memory_owners o ON o.memory_id=m.id "
+                        "JOIN cognitive_memory_index i ON i.memory_id=m.id "
+                        "WHERE m.event_id=?", (inspected,)).fetchall()
+                    self.assertTrue(linked_memories)
+                    self.assertTrue(all(tuple(row)[1:] == (resident, inspected, resident)
+                                        for row in linked_memories))
                     self.assertEqual(tuple(db.execute(
                         "SELECT status,evidence_event FROM intention_steps WHERE id=?", (step,)).fetchone()),
                         ("completed", inspected))
