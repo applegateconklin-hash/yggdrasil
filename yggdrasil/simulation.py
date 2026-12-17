@@ -52,6 +52,10 @@ RANGES = {"reply_grace": (10, 300), "interval": (2, 600), "timeout": (5, 300), "
           "context": (4096, 8192), "tokens": (192, 1600)}
 
 
+class ObservationBudgetExceeded(ValueError):
+    """The offered choices and authoritative context cannot fit the byte cap."""
+
+
 class Simulation:
     def __init__(self, store, provider, archive, *, clock=time.monotonic, sky_settings=None,
                  sky_factory=Sky, research_settings=None, research_factory=Research, held=False,
@@ -363,6 +367,21 @@ class Simulation:
                 plan["note"] = plan["note"][:80]
             observation["choices"] = {key: label[:52] for key, label in observation["choices"].items()}
             encoded = encode()
+        if len(encoded.encode()) > budget and "opportunities" in observation:
+            opportunities = observation["opportunities"]
+            for key in ("here", "routes"):
+                while len(encoded.encode()) > budget and opportunities.get(key):
+                    opportunities[key].pop()
+                    encoded = encode()
+            if len(encoded.encode()) > budget:
+                observation.pop("opportunities")
+                encoded = encode()
+        actual = len(encoded.encode("utf-8"))
+        if actual > budget:
+            pending = sum(bool(message.get("pending")) for message in observation["messages"])
+            raise ObservationBudgetExceeded(
+                f"Observation is {actual} UTF-8 bytes, above the {budget}-byte cap "
+                f"with {len(observation['choices'])} legal offers and {pending} pending messages.")
         return encoded
 
     def scheduler(self):
@@ -373,22 +392,40 @@ class Simulation:
                 if self.held:
                     self.condition.wait(timeout=.8)
                     continue
-                with self.store.transaction() as db:
-                    state = self.world(db)
-                    remaining = state["activity"]["until"] - state["tick"]
-                    waiting = self.next_due - self.clock()
-                    manual = self.step_pending
-                    ready = manual or (not self.paused and max(remaining, waiting) <= 0)
-                    if manual and remaining > 0:
-                        self.reanchor(state["activity"]["until"])
-                        state["tick"] = self.tick()
-                    self.finish_movement(db, state)
-                    if ready:
-                        self.step_pending = False
-                        prepared = self.prepare_decision(db, state)
-                    elif self.clock() - self.checkpoint >= 5 and not self.paused:
+                previous_perception, previous_seen = self.previous_perception, self.presence.seen
+                try:
+                    with self.store.transaction() as db:
+                        state = self.world(db)
+                        remaining = state["activity"]["until"] - state["tick"]
+                        waiting = self.next_due - self.clock()
+                        manual = self.step_pending
+                        ready = manual or (not self.paused and max(remaining, waiting) <= 0)
+                        if manual and remaining > 0:
+                            self.reanchor(state["activity"]["until"])
+                            state["tick"] = self.tick()
+                        self.finish_movement(db, state)
+                        if ready:
+                            self.step_pending = False
+                            prepared = self.prepare_decision(db, state)
+                        elif self.clock() - self.checkpoint >= 5 and not self.paused:
+                            self.store.save(db, state)
+                            self.checkpoint = self.clock()
+                except ObservationBudgetExceeded as exc:
+                    # Preparation is transactional. Restore the two
+                    # in-memory observations it may have advanced before
+                    # the byte guard rejected the frame.
+                    self.previous_perception, self.presence.seen = previous_perception, previous_seen
+                    self.busy = False
+                    self.phase, self.error = "error", str(exc)
+                    self.failures += 1
+                    with self.store.transaction() as db:
+                        state = self.world(db)
+                        self.store.event(db, state, "system", "observation_overflow", self.error)
                         self.store.save(db, state)
-                        self.checkpoint = self.clock()
+                    self.next_due = self.clock() + min(
+                        180, max(60, state["config"]["interval"]) * self.failures)
+                    self.condition.notify_all()
+                    continue
                 if not ready:
                     self.condition.wait(timeout=0.8 if self.paused else min(0.8, max(0.05, remaining, waiting)))
                     continue
@@ -396,7 +433,8 @@ class Simulation:
                 self.run_decision(*prepared)
             except Exception as exc:
                 with self.condition:
-                    self.error = f"Internal simulation error ({type(exc).__name__})."
+                    self.error = (str(exc) if isinstance(exc, ObservationBudgetExceeded)
+                                  else f"Internal simulation error ({type(exc).__name__}).")
                     self.phase = "error"
                     with self.store.transaction() as db:
                         state = self.world(db)
@@ -470,12 +508,17 @@ class Simulation:
         """Run one ordinary model-selected cycle after the controlled clock reaches its due time."""
         if not self.controlled or self.paused or self.busy:
             raise RuntimeError("The controlled resident must be running and idle.")
-        with self.condition, self.store.transaction() as db:
-            state = self.world(db)
-            if state["activity"]["until"] > state["tick"] or self.next_due > self.clock():
-                raise RuntimeError("Advance the controlled clock to the next decision boundary first.")
-            self.finish_movement(db, state)
-            prepared = self.prepare_decision(db, state)
+        previous_perception, previous_seen = self.previous_perception, self.presence.seen
+        try:
+            with self.condition, self.store.transaction() as db:
+                state = self.world(db)
+                if state["activity"]["until"] > state["tick"] or self.next_due > self.clock():
+                    raise RuntimeError("Advance the controlled clock to the next decision boundary first.")
+                self.finish_movement(db, state)
+                prepared = self.prepare_decision(db, state)
+        except ObservationBudgetExceeded:
+            self.previous_perception, self.presence.seen = previous_perception, previous_seen
+            raise
         try:
             self.run_decision(*prepared)
         finally:
