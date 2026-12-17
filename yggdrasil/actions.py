@@ -326,7 +326,7 @@ class Actions:
                 step = ("add", int(target), body, link, "open", None, prerequisite)
             else:
                 existing = db.execute(
-                    "SELECT s.intention,s.description,s.expected_choice FROM intention_steps s "
+                    "SELECT s.intention,s.description,s.expected_choice,s.created_event FROM intention_steps s "
                     "JOIN intentions i ON i.id=s.intention WHERE s.id=? AND s.actor=? "
                     "AND i.status IN ('active','paused')", (int(target), self.store.resident_id)).fetchone()
                 if existing is None:
@@ -341,9 +341,13 @@ class Actions:
                 if citation is not None and (type(citation) is not int or
                                              not known_evidence(db, citation, actor=self.store.resident_id)):
                     raise Rejected("Step evidence must identify an observed event.")
+                if status == "completed" and citation <= existing["created_event"]:
+                    raise Rejected("A completed step needs evidence recorded after it was authored.")
                 if status == "completed" and existing["expected_choice"]:
-                    proof = db.execute("SELECT origin,json_extract(details,'$.choice') FROM events WHERE id=?",
-                                       (citation,)).fetchone()
+                    proof = db.execute(
+                        "SELECT e.origin,json_extract(e.details,'$.choice') FROM events e "
+                        "JOIN event_witnesses w ON w.event_id=e.id AND w.actor=? WHERE e.id=?",
+                        (self.store.resident_id, citation)).fetchone()
                     if not proof or proof[0] != "inhabitant" or proof[1] != existing["expected_choice"]:
                         raise Rejected("This linked step needs the matching completed action as evidence.")
                 step = ("update", int(target), body or existing["description"],
