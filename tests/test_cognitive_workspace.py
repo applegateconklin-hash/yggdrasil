@@ -176,8 +176,9 @@ class CognitiveWorkspaceTests(unittest.TestCase):
             self.drive(sim, provider, f"intent_step_add:{intention['id']}",
                        body="Maybe inspect again", prerequisite=step_id)
             with sim.store.lock:
-                self.assertEqual(cognitive.steps(sim.store.db, sim.store.resident_id)[0]
-                                 ["prerequisite_status"], "completed")
+                dependent = cognitive.steps(sim.store.db, sim.store.resident_id)[0]
+                self.assertEqual(dependent["prerequisite_status"], "completed")
+                dependent_id = dependent["id"]
             self.drive(sim, provider, f"intent_update:{intention['id']}", status="abandoned")
             with sim.store.lock:
                 self.assertEqual(cognitive.steps(sim.store.db, sim.store.resident_id), [])
@@ -190,6 +191,20 @@ class CognitiveWorkspaceTests(unittest.TestCase):
                 self.assertEqual(len(cognitive.steps(reopened.db, reopened.resident_id)), 2)
                 self.assertEqual(reopened.db.execute("SELECT evidence_event FROM intention_steps WHERE id=?",
                                                      (step_id,)).fetchone()[0], inspection["id"])
+                resumed_provider = MockProvider()
+                resumed = Simulation(reopened, resumed_provider, LocalArchive(),
+                                     clock=VirtualClock(), controlled=True)
+                with self.assertRaises(Rejected), reopened.transaction() as db:
+                    resumed.actions.execute(db, resumed.world(db),
+                                            {"choice": f"intent_step_update:{dependent_id}",
+                                             "step_status": "completed", "evidence": inspection["id"]},
+                                            "post-restart-stale-proof", {})
+                new_inspection = self.drive(resumed, resumed_provider, "inspect:desk")
+                self.drive(resumed, resumed_provider, f"intent_step_update:{dependent_id}",
+                           step_status="completed", evidence=new_inspection["id"])
+                self.assertEqual(reopened.db.execute(
+                    "SELECT evidence_event FROM intention_steps WHERE id=?",
+                    (dependent_id,)).fetchone()[0], new_inspection["id"])
 
     def test_index_rebuild_and_bounded_independent_projections(self):
         with TemporaryDirectory() as root:

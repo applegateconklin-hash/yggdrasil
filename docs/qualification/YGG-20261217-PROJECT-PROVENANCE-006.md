@@ -15,3 +15,5 @@ The new fixture rejects an inspection before step authoring, a different actor's
 ## Results and protection
 
 Focused fixture: 1/1 PASS, 0.174 s. Full CPU suite: 124/124 PASS, 52.321 s, process exit 0. `git diff --check`: PASS. Full verbose output was display-truncated; the final test summary was captured. No owner world was opened, no GPU/model inference was used, and no production process or configuration was changed. No schema migration was needed.
+
+Coordinator acceptance supplement: after database restart, the dependent step rejects the earlier valid inspection as stale evidence, accepts a new resident-witnessed matching inspection, and persists the new citation. Focused rerun: 1/1 PASS, 0.222 s. Full quiet rerun: 124/124 PASS, 51.590 s, exit 0. Complete quiet log: D:\YGGDRASIL\data\qualification\project-provenance-006\full-cpu-tests.txt (private, not published).
