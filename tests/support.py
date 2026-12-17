@@ -51,7 +51,7 @@ class StalledChatHandler(BaseHTTPRequestHandler):
                     break
             except TimeoutError:
                 continue
-            except ConnectionResetError:
+            except (ConnectionResetError, ConnectionAbortedError):
                 self.server.peer_closed.set()
                 break
 

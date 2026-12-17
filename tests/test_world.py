@@ -13,7 +13,7 @@ from urllib.request import urlopen
 from yggdrasil.actions import Rejected
 from yggdrasil.inference import InferenceError, MalformedOutput, Ollama, decode, has_local_weights
 from yggdrasil.knowledge import LocalArchive
-from yggdrasil.server import LocalServer
+from yggdrasil.server import LocalHandler, LocalServer
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
 from yggdrasil.world import OBJECTS, PLACES, route, walkable
@@ -21,6 +21,55 @@ from tests.support import MockProvider, local_json, until
 
 WORK = Path(__file__).resolve().parents[1] / "evidence" / "runs"
 AWAKEN = {"choice": "awaken", "title": "Linden", "body": "I want to learn what is around this desk."}
+
+
+def http_fixture_case(label, server, action):
+    """Annotate the original client error with a redacted fixture case and server events."""
+    with server.diagnostic_lock:
+        before = len(server.diagnostic_events)
+    try:
+        return action()
+    except Exception as exc:
+        with server.diagnostic_lock:
+            events = tuple(server.diagnostic_events[before:])
+        exc.add_note(f"HTTP fixture case={label}; server events={events!r}")
+        raise
+
+
+class ObservedLocalHandler(LocalHandler):
+    """Test-only wire lifecycle observations; no request or response changes."""
+
+    def record(self, stage, value=None):
+        with self.server.diagnostic_lock:
+            self.server.diagnostic_events.append((stage, value))
+
+    def setup(self):
+        super().setup()
+        self.record("connection_open")
+
+    def finish(self):
+        try:
+            super().finish()
+        except BaseException as exc:
+            self.record("handler_exception", type(exc).__name__)
+            raise
+        finally:
+            self.record("connection_close")
+
+    def start_response(self, status, mime, length, cookies=(), *, filename=None):
+        self.record("response_start", status)
+        return super().start_response(status, mime, length, cookies, filename=filename)
+
+    def response(self, status, content, mime="application/json; charset=utf-8", cookies=()):
+        super().response(status, content, mime, cookies)
+        self.record("response_complete", status)
+
+    def dispatch(self, post):
+        try:
+            return super().dispatch(post)
+        except BaseException as exc:
+            self.record("handler_exception", type(exc).__name__)
+            raise
 
 
 class WorldTests(unittest.TestCase):
@@ -299,6 +348,9 @@ class WorldTests(unittest.TestCase):
     def test_browser_independent_http_and_origin_boundary(self):
         self.decide()
         with LocalServer(0, self.sim) as server:
+            server.diagnostic_lock = threading.Lock()
+            server.diagnostic_events = []
+            server.RequestHandlerClass = ObservedLocalHandler
             thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": .03})
             thread.start()
             try:
@@ -307,21 +359,50 @@ class WorldTests(unittest.TestCase):
                     self.assertIn("frame-ancestors 'none'", response.headers["Content-Security-Policy"])
                 initial = local_json(server.origin, "/api/state")
                 self.assertEqual(initial["identity"]["name"], "Linden")
-                for headers in ({"Origin": "http://example.invalid"}, {"Host": "redirect.example.invalid"},
-                                {"Sec-Fetch-Site": "cross-site"}):
+                for case, headers in (("denied_origin", {"Origin": "http://example.invalid"}),
+                                      ("denied_host", {"Host": "redirect.example.invalid"}),
+                                      ("denied_cross_site", {"Sec-Fetch-Site": "cross-site"})):
                     with self.assertRaises(HTTPError) as error:
-                        local_json(server.origin, "/api/admin/resume", {}, headers)
+                        http_fixture_case(case, server,
+                                          lambda: local_json(server.origin, "/api/admin/resume", {}, headers))
                     self.assertEqual(error.exception.code, 403)
                 with self.assertRaises(HTTPError) as error:
-                    local_json(server.origin, "/api/visitor/shell", {"cmd": "echo ignored"})
+                    http_fixture_case("denied_shell", server,
+                                      lambda: local_json(server.origin, "/api/visitor/shell", {"cmd": "echo ignored"}))
                 self.assertEqual(error.exception.code, 400)
                 self.provider.outputs.append({"choice": "move:library"})
-                local_json(server.origin, "/api/admin/resume", {})
+                http_fixture_case("allowed_resume", server,
+                                  lambda: local_json(server.origin, "/api/admin/resume", {}))
                 until(lambda: self.sim.snapshot()["place"] == "library")
                 self.assertTrue(thread.is_alive())
+                with server.diagnostic_lock:
+                    stages = tuple(server.diagnostic_events)
+                for observed in (("response_start", 403), ("response_complete", 403),
+                                 ("response_start", 400), ("response_complete", 400),
+                                 ("response_start", 200), ("response_complete", 200)):
+                    self.assertIn(observed, stages)
             finally:
                 server.shutdown()
                 thread.join(3)
+
+    def test_http_fixture_case_preserves_original_failure(self):
+        from types import SimpleNamespace
+
+        server = SimpleNamespace(diagnostic_lock=threading.Lock(),
+                                 diagnostic_events=[("response_start", 403)])
+        failure = ConnectionAbortedError(10053, "synthetic client abort")
+
+        def abort():
+            with server.diagnostic_lock:
+                server.diagnostic_events.append(("connection_close", None))
+            raise failure
+
+        with self.assertRaises(ConnectionAbortedError) as caught:
+            http_fixture_case("denied_host", server, abort)
+        self.assertIs(caught.exception, failure)
+        self.assertIn("case=denied_host", failure.__notes__[0])
+        self.assertIn("connection_close", failure.__notes__[0])
+        self.assertNotIn("response_start", failure.__notes__[0])
 
     def test_world_contains_required_places_and_objects(self):
         self.assertTrue({"home", "library", "crossroads", "garden", "workshop", "arrival"} <= PLACES.keys())
