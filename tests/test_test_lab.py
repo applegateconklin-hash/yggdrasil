@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import socket
 from tempfile import TemporaryDirectory
 from threading import RLock, Thread
 import time
@@ -19,7 +20,7 @@ from yggdrasil.test_lab import TestLab, validate_config
 from yggdrasil.server import LocalServer, WatchtowerServer
 from yggdrasil.knowledge import LocalArchive
 from yggdrasil.simulation import Simulation
-from yggdrasil.store import Store
+from yggdrasil.store import FileLease, Store
 from yggdrasil.watchtower import DeviceAccess
 from tests.support import MockProvider
 from tools.test_lab_worker import Control, append_bounded
@@ -285,6 +286,201 @@ class TestLabTests(unittest.TestCase):
         self.lab.process.wait(timeout=30)
         self.assertEqual(self.lab.status(run)["state"], "COMPLETE")
         self.assertEqual(sha256(source.read_bytes()).hexdigest(), before)
+
+    def _index_terminal_run(self, identifier, *, fixture="fresh", state="COMPLETE"):
+        folder = self.lab.root / "runs" / identifier
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "config.json").write_text(json.dumps({"fixture": fixture}), encoding="utf-8")
+        (folder / "status.json").write_text(json.dumps({"state": state}), encoding="utf-8")
+        with closing(self.lab.connect()) as db, db:
+            db.execute("INSERT INTO runs VALUES (?,?,?,?,?)",
+                       (identifier, identifier, "e" * 32,
+                        "2026-12-17T00:00:00Z", state))
+        return folder
+
+    def test_delete_terminal_run_removes_history_receipt_and_evidence_only(self):
+        run_id = "1" * 32
+        folder = self._index_terminal_run(run_id)
+        (folder / "arm-1").mkdir()
+        (folder / "arm-1" / "world.sqlite3").write_bytes(b"disposable")
+        (folder / "receipt.json").write_text("receipt", encoding="utf-8")
+        with closing(self.lab.connect()) as db, db:
+            db.execute("INSERT INTO clearances VALUES (?,?,?,?,?,1)",
+                       ("2" * 32, run_id, "3" * 32, "e" * 32, "{}"))
+        production = self.root / "production.sqlite3"
+        production.write_bytes(b"protected")
+        self.assertEqual(self.lab.delete_run(run_id), {"id": run_id, "deleted": True})
+        self.assertFalse(folder.exists())
+        with closing(self.lab.connect()) as db:
+            self.assertIsNone(db.execute("SELECT id FROM runs WHERE id=?", (run_id,)).fetchone())
+            self.assertIsNone(db.execute("SELECT id FROM clearances WHERE run_id=?", (run_id,)).fetchone())
+        self.assertEqual(production.read_bytes(), b"protected")
+
+    def test_delete_refuses_active_run_and_saved_fixture_dependency(self):
+        active = "4" * 32
+        active_folder = self._index_terminal_run(active, state="running")
+        self.lab.active = active
+        self.lab.process = SimpleNamespace(poll=lambda: None)
+        with self.assertRaisesRegex(ValueError, "active|worker"):
+            self.lab.delete_run(active)
+        self.lab.process = None
+        self.lab.active = None
+        self.assertTrue(active_folder.exists())
+        source = "5" * 32
+        source_folder = self._index_terminal_run(source)
+        (source_folder / "fixture.sqlite3").write_bytes(b"saved fixture")
+        dependent = "6" * 32
+        dependent_folder = self._index_terminal_run(dependent, fixture="saved:" + source)
+        with self.assertRaisesRegex(ValueError, "saved fixture"):
+            self.lab.delete_run(source)
+        self.assertTrue(source_folder.exists())
+        self.assertTrue(dependent_folder.exists())
+
+    def test_bulk_cleanup_deletes_terminal_runs_and_preserves_saved_fixture_chain(self):
+        source = "7" * 32
+        source_folder = self._index_terminal_run(source)
+        (source_folder / "fixture.sqlite3").write_bytes(b"saved")
+        dependent = "8" * 32
+        dependent_folder = self._index_terminal_run(dependent, fixture="saved:" + source)
+        unrelated = "9" * 32
+        unrelated_folder = self._index_terminal_run(unrelated)
+        result = self.lab.cleanup_runs()
+        self.assertCountEqual(result["deleted"], [source, dependent, unrelated])
+        self.assertEqual(result["retained"], [])
+        self.assertFalse(source_folder.exists())
+        self.assertFalse(dependent_folder.exists())
+        self.assertFalse(unrelated_folder.exists())
+
+    def test_delete_refuses_fixture_used_by_saved_configuration(self):
+        source = "b" * 32
+        folder = self._index_terminal_run(source)
+        (folder / "fixture.sqlite3").write_bytes(b"saved")
+        with closing(self.lab.connect()) as db, db:
+            config = json.dumps({"fixture": "saved:" + source})
+            db.execute("INSERT INTO configs VALUES (?,?,?,?,?)",
+                       ("c" * 32, "Uses saved fixture", config,
+                        "2026-12-17T00:00:00Z", "2026-12-17T00:00:00Z"))
+        with self.assertRaisesRegex(ValueError, "saved fixture"):
+            self.lab.delete_run(source)
+        self.assertTrue((folder / "fixture.sqlite3").is_file())
+
+    def test_delete_refuses_symlink_tree_and_target_escape(self):
+        run_id = "a" * 32
+        folder = self._index_terminal_run(run_id)
+        outside = self.root / "outside-evidence"
+        outside.mkdir()
+        (outside / "keep.txt").write_text("keep", encoding="utf-8")
+        try:
+            (folder / "linked").symlink_to(outside, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("This Windows account cannot create a test symlink.")
+        with self.assertRaisesRegex(ValueError, "symlink or junction"):
+            self.lab.delete_run(run_id)
+        self.assertTrue((outside / "keep.txt").is_file())
+        self.assertTrue(folder.exists())
+
+    def test_standalone_server_serves_dedicated_ui_without_world(self):
+        server = LocalServer(0, None, test_lab=self.lab)
+        server.test_lab_only = True
+        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": .05})
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(server.shutdown)
+        with closing(http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=3)) as connection:
+            connection.request("GET", "/")
+            with connection.getresponse() as response:
+                html = response.read().decode()
+                self.assertEqual(response.status, 200)
+                self.assertIn("WATCHTOWER Test Lab", html)
+                self.assertNotIn('<canvas id="map"', html)
+                self.assertNotIn("/app.js", html)
+        with closing(http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=3)) as connection:
+            connection.request("GET", "/api/test-lab/ready")
+            with connection.getresponse() as response:
+                ready = json.loads(response.read())
+                self.assertEqual(response.status, 200)
+                self.assertEqual(ready["mode"], "standalone-test-lab")
+        self.assertIsNone(server.sim)
+
+    def test_standalone_adapter_matches_shared_test_lab_route_contract(self):
+        source = (Path(__file__).resolve().parents[1] / "web" / "test-lab-standalone.js").read_text(
+            encoding="utf-8")
+        self.assertIn('fetch(`/api/${path}`, options)', source)
+        self.assertIn('api("test-lab/runs/cleanup", {})', source)
+        self.assertIn('api("test-lab/shutdown", {})', source)
+        self.assertNotIn('fetch(`/api/test-lab/${path}`, options)', source)
+
+    def test_standalone_initialization_surfaces_api_errors(self):
+        source = (Path(__file__).resolve().parents[1] / "web" / "test-lab-standalone.js").read_text(
+            encoding="utf-8")
+        self.assertIn('try { await lab.renew(); }', source)
+        self.assertIn('catch (error) { report(error.message); }', source)
+
+    def test_standalone_cli_launch_reconnect_and_graceful_shutdown(self):
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        data = self.root / "standalone-data" / "lab.sqlite3"
+        log = self.root / "standalone.log"
+        output = log.open("wb")
+        process = subprocess.Popen([sys.executable, "-m", "yggdrasil", "--test-lab-only",
+                                    "--data", str(data), "--port", str(port),
+                                    "--ollama-port", "18766"],
+                                   cwd=Path(__file__).resolve().parents[1], stdout=output,
+                                   stderr=subprocess.STDOUT)
+        self.addCleanup(lambda: process.poll() is None and process.terminate())
+        self.addCleanup(output.close)
+        origin = f"http://127.0.0.1:{port}"
+        deadline = time.monotonic() + 10
+        ready = None
+        while time.monotonic() < deadline:
+            try:
+                with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=1)) as connection:
+                    connection.request("GET", "/api/test-lab/ready")
+                    with connection.getresponse() as response:
+                        if response.status == 200:
+                            ready = json.loads(response.read())
+                            break
+            except OSError:
+                time.sleep(.05)
+        self.assertEqual(ready["mode"], "standalone-test-lab")
+        with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=2)) as connection:
+            connection.request("GET", "/")
+            with connection.getresponse() as response:
+                html = response.read().decode("utf-8")
+        self.assertIn("test-lab-standalone.js", html)
+        self.assertNotIn("/app.js", html)
+        self.assertNotIn('<canvas id="map"', html)
+        self.assertFalse(data.exists(), "Standalone startup must not initialize a resident database.")
+        with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=2)) as connection:
+            connection.request("POST", "/api/session", json.dumps({"mode": "admin"}),
+                                {"Origin": origin, "Content-Type": "application/json"})
+            with connection.getresponse() as response:
+                self.assertEqual(response.status, 200)
+                token = json.loads(response.read())["token"]
+        simulated_external_worker = FileLease(data.parent / ".test-lab" / "worker.lock")
+        try:
+            with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=2)) as connection:
+                connection.request("POST", "/api/test-lab/shutdown", "{}",
+                                    {"Origin": origin, "Content-Type": "application/json",
+                                     "Authorization": "Bearer " + token})
+                with connection.getresponse() as response:
+                    self.assertEqual(response.status, 400)
+                    self.assertIn("worker is still active", response.read().decode("utf-8"))
+            self.assertIsNone(process.poll(), "Shutdown must not terminate a separately leased worker.")
+        finally:
+            simulated_external_worker.close()
+        with closing(http.client.HTTPConnection("127.0.0.1", port, timeout=2)) as connection:
+            connection.request("POST", "/api/test-lab/shutdown", "{}",
+                                {"Origin": origin, "Content-Type": "application/json",
+                                 "Authorization": "Bearer " + token})
+            with connection.getresponse() as response:
+                self.assertEqual(response.status, 200)
+                self.assertTrue(json.loads(response.read())["stopping"])
+        process.wait(timeout=8)
+        self.assertEqual(process.returncode, 0)
+        self.assertFalse(data.exists())
 
     def test_http_access_requires_local_admin_or_separate_phone_grant(self):
         store = Store(self.root / "production-fixture.sqlite3")

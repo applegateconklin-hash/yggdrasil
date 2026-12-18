@@ -152,7 +152,8 @@ def gpu_snapshot(*, owned_pid=None, baseline_pids=None, baseline_names=None,
             raise RuntimeError("The owned GPU worker process cannot be verified.") from exc
     for pid, name in compute.items():
         if pid not in owned and any(term in Path(name).name.lower() for term in COMPUTE_NAMES):
-            raise RuntimeError("A competing GPU compute process is active.")
+            raise RuntimeError(f"A competing GPU compute process is active: PID {pid} ({name}); "
+                               f"GPU {utilization}%, VRAM free {total - used}/{total} MiB.")
     created = {}
     for pid in compute:
         try:
@@ -174,9 +175,12 @@ def gpu_snapshot(*, owned_pid=None, baseline_pids=None, baseline_names=None,
             if int(pid) not in owned and pid in baseline_created and stamp != baseline_created[pid]:
                 raise RuntimeError("A baseline GPU process was replaced during the experiment.")
     if owned_pid is None and (total - used < MIN_FREE_VRAM_MIB or utilization > 25):
-        raise RuntimeError("GPU or VRAM activity is too high for an isolated experiment.")
+        raise RuntimeError(f"GPU preflight refused: GPU utilization {utilization}% (limit 25%), "
+                           f"free VRAM {total - used}/{total} MiB (minimum {MIN_FREE_VRAM_MIB} MiB); "
+                           f"compute processes {compute}.")
     if owned_pid is not None and total - used < 600:
-        raise RuntimeError("GPU free VRAM fell below the 600 MiB runtime safety floor.")
+        raise RuntimeError(f"GPU runtime stopped: free VRAM {total - used}/{total} MiB "
+                           f"(minimum 600 MiB), GPU utilization {utilization}%, processes {compute}.")
     try:
         response = Ollama().request("/api/ps", timeout=3)
         if not isinstance(response, dict) or not isinstance(response.get("models"), list):

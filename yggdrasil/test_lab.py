@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -203,6 +204,109 @@ class TestLab:
         result["exports_available"] = [name for name in sorted(RUN_FILES)
                                        if (path.parent / name).is_file()]
         return result
+
+    def delete_run(self, identifier):
+        """Remove one sealed disposable run and its indexed history row."""
+        identifier = clean_id(identifier)
+        with self.lock:
+            return self._delete_run_locked(identifier)
+
+    @staticmethod
+    def _is_reparse(path):
+        info = path.lstat()
+        return path.is_symlink() or bool(getattr(info, "st_file_attributes", 0) & 0x400)
+
+    def _checked_run_directory(self, identifier):
+        root = self.root / "runs"
+        if self._is_reparse(root) or not root.is_dir():
+            raise ValueError("The designated experiment folder is unavailable or redirected.")
+        target = root / identifier
+        try:
+            if self._is_reparse(target) or not target.is_dir():
+                raise ValueError("The experiment folder is unavailable or redirected.")
+            if target.resolve(strict=True).parent != root.resolve(strict=True):
+                raise ValueError("The experiment path is outside its designated folder.")
+            for current, directories, files in os.walk(target, followlinks=False):
+                for name in directories + files:
+                    entry = Path(current) / name
+                    if self._is_reparse(entry):
+                        raise ValueError("Experiment cleanup refused a symlink or junction in its evidence tree.")
+        except OSError as exc:
+            raise ValueError("The experiment path could not be verified safely.") from exc
+        return target
+
+    def _run_referenced(self, db, identifier):
+        fixture = "saved:" + identifier
+        for row in db.execute("SELECT body FROM configs"):
+            try:
+                config = json.loads(row["body"])
+            except (TypeError, ValueError):
+                continue
+            if config.get("fixture") == fixture:
+                return True
+        for other in db.execute("SELECT id FROM runs WHERE id<>?", (identifier,)):
+            config_file = self._checked_run_directory(other["id"]) / "config.json"
+            try:
+                other_config = json.loads(config_file.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            if other_config.get("fixture") == fixture:
+                return True
+        return False
+
+    def _delete_run_locked(self, identifier):
+        if identifier == self.active and self.process is not None and self.process.poll() is None:
+            raise ValueError("Stop or cancel this experiment and wait for the worker before deleting it.")
+        if self.worker_busy():
+            raise ValueError("Wait until the Test Lab worker has released its run before deleting experiments.")
+        directory = self._checked_run_directory(identifier)
+        with closing(self.connect()) as db:
+            row = db.execute("SELECT state FROM runs WHERE id=?", (identifier,)).fetchone()
+            if row is None:
+                raise ValueError("The experiment is unavailable.")
+            state = self.status(identifier).get("state", row["state"])
+            if state in {"starting", "running", "paused"}:
+                raise ValueError("Only stopped experiments can be deleted.")
+            if self._run_referenced(db, identifier):
+                raise ValueError("This experiment is a saved fixture for another run; delete dependent runs first.")
+            runs_root = directory.parent
+            quarantine = runs_root / (".deleting-" + identifier + "-" + uuid4().hex)
+            directory.rename(quarantine)
+            try:
+                with db:
+                    db.execute("DELETE FROM clearances WHERE run_id=?", (identifier,))
+                    db.execute("DELETE FROM runs WHERE id=?", (identifier,))
+            except BaseException:
+                quarantine.rename(directory)
+                raise
+        try:
+            shutil.rmtree(quarantine)
+        except OSError as exc:
+            raise RuntimeError("History was removed, but quarantined evidence cleanup failed: " + str(quarantine)) from exc
+        return {"id": identifier, "deleted": True}
+
+    def cleanup_runs(self):
+        """Delete terminal unreferenced runs; preserve active and fixture dependencies."""
+        deleted, retained = [], []
+        with self.lock, closing(self.connect()) as db:
+            identifiers = [row[0] for row in db.execute("SELECT id FROM runs ORDER BY created")]
+        for identifier in identifiers:
+            try:
+                with self.lock:
+                    self._delete_run_locked(identifier)
+                deleted.append(identifier)
+            except ValueError as exc:
+                retained.append({"id": identifier, "reason": str(exc)})
+        for identifier in list(item["id"] for item in retained):
+            try:
+                with self.lock:
+                    self._delete_run_locked(identifier)
+                deleted.append(identifier)
+                retained = [item for item in retained if item["id"] != identifier]
+            except ValueError as exc:
+                retained = [item for item in retained if item["id"] != identifier]
+                retained.append({"id": identifier, "reason": str(exc)})
+        return {"deleted": deleted, "retained": retained}
 
     def actions(self, identifier, arm, after=0):
         identifier = clean_id(identifier)

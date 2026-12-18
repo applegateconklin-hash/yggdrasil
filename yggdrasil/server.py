@@ -65,6 +65,8 @@ ASSETS = {
     "/world.js": ("world.js", "text/javascript; charset=utf-8"),
     "/style.css": ("style.css", "text/css; charset=utf-8"),
     "/favicon.ico": ("yggdrasil.ico", "image/x-icon"),
+    "/test-lab-standalone.js": ("test-lab-standalone.js", "text/javascript; charset=utf-8"),
+    "/test-lab-standalone.css": ("test-lab-standalone.css", "text/css; charset=utf-8"),
 }
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
@@ -109,6 +111,7 @@ class LocalServer(ThreadingHTTPServer):
         self.ollama_port = ollama_port
         self.watchtower = None
         self.test_lab = test_lab
+        self.test_lab_only = False
         super().__init__(("127.0.0.1", port), LocalHandler)
         self.origin = f"http://127.0.0.1:{self.server_port}"
 
@@ -307,6 +310,13 @@ class LocalHandler(BaseHTTPRequestHandler):
 
     def handle_get(self, path, query):
         sim = self.server.sim
+        if path == "/api/test-lab/ready" and self.server.test_lab_only:
+            self.response(200, {"ready": True, "pid": os.getpid(), "mode": "standalone-test-lab"})
+            return
+        if path == "/" and self.server.test_lab_only:
+            self.response(200, (PROJECT / "web" / "test-lab-standalone.html").read_bytes(),
+                          "text/html; charset=utf-8")
+            return
         if path in ASSETS:
             file, mime = ASSETS[path]
             asset = PROJECT / "web" / file if file else None
@@ -513,11 +523,28 @@ class LocalHandler(BaseHTTPRequestHandler):
                 if "clearance_id" in data and (mode != "admin" or self.private_transport):
                     raise RequestDenied(403, "GPU Start requires the local Windows Administrator session.")
                 result = lab.start(data)
+            elif section == "runs/cleanup":
+                if mode != "admin" or self.private_transport or data:
+                    raise RequestDenied(403, "Bulk cleanup requires local Administrator confirmation.")
+                result = lab.cleanup_runs()
+            elif section == "shutdown":
+                if mode != "admin" or self.private_transport or data:
+                    raise RequestDenied(403, "Stop the standalone backend from its local controls.")
+                if ((lab.process is not None and lab.process.poll() is None)
+                        or lab.worker_busy()):
+                    raise Rejected("An experiment worker is still active. Cancel it and wait for its result before stopping Test Lab.")
+                threading.Thread(target=self.server.shutdown, name="test-lab-shutdown", daemon=True).start()
+                result = {"stopping": True}
             elif section.startswith("run/"):
                 identifier, separator, command = section.removeprefix("run/").partition("/")
                 if not separator or data:
                     raise Rejected("Choose a Test Lab run control without extra data.")
-                result = lab.control(identifier, command)
+                if command == "delete":
+                    if mode != "admin" or self.private_transport:
+                        raise RequestDenied(403, "Delete experiments from the local Windows Administrator session.")
+                    result = lab.delete_run(identifier)
+                else:
+                    result = lab.control(identifier, command)
             else:
                 self.response(404, {"error": "Unknown Test Lab operation."})
                 return
@@ -682,6 +709,7 @@ class WatchtowerServer(LocalServer):
         self.flow = flow or threading.RLock()
         self.manager = None
         self.test_lab = test_lab
+        self.test_lab_only = False
         ThreadingHTTPServer.__init__(self, ("127.0.0.1", port), WatchtowerHandler)
         self.origin = access.origin
 
@@ -702,6 +730,8 @@ def main():
     parser.add_argument("--sky-config", type=Path, help="Private optional Shared Sky reference settings.")
     parser.add_argument("--watchtower-origin", help="Enable the restricted listener for this preapproved HTTPS origin.")
     parser.add_argument("--watchtower-port", type=int, default=8777, help="Private proxy target on 127.0.0.1.")
+    parser.add_argument("--test-lab-only", action="store_true",
+                        help="Run the disposable Test Lab UI without starting an inhabitant simulation.")
     parser.add_argument("--open", action=argparse.BooleanOptionalAction, default=False,
                         help="Open the world in the default browser.")
     args = parser.parse_args()
@@ -733,12 +763,22 @@ def main():
             account_dir = Path(os.environ["LOCALAPPDATA"]) / "YGGDRASIL" / "leases" if (
                 os.name == "nt" and os.environ.get("LOCALAPPDATA")
             ) else Path.home() / ".local" / "state" / "yggdrasil" / "leases"
-            try:
-                for directory in (account_dir, lock_dir):
-                    directory.mkdir(parents=True, exist_ok=True)
-                    leases.append(FileLease(directory / f"ollama-{args.ollama_port}.lock"))
-            except OSError as exc:
-                raise RuntimeError("Another YGGDRASIL backend is using this Ollama endpoint.") from exc
+            if not args.test_lab_only:
+                try:
+                    for directory in (account_dir, lock_dir):
+                        directory.mkdir(parents=True, exist_ok=True)
+                        leases.append(FileLease(directory / f"ollama-{args.ollama_port}.lock"))
+                except OSError as exc:
+                    raise RuntimeError("Another YGGDRASIL backend is using this Ollama endpoint.") from exc
+            if args.test_lab_only:
+                server.test_lab_only = True
+                server.manager = None
+                server.sim = None
+                if args.open:
+                    threading.Thread(target=webbrowser.open, args=(server.origin,), daemon=True).start()
+                LOG.info("Standalone Test Lab at %s | disposable data %s", server.origin, args.data)
+                server.serve_forever(poll_interval=0.2)
+                return 0
             create = not args.require_existing and (
                 args.initialize_world or args.data.resolve() != DEFAULT_WORLD.resolve()
             )

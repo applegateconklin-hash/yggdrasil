@@ -193,11 +193,21 @@ export function createTestLab({api, report}) {
     history.append(field("Load configuration", chooser), el("h3", "Experiment history"));
     if (!runs.length) history.append(el("p", "No experiments yet.", "muted"));
     for (const row of runs.slice(0, 15)) {
-      const entry = act(`${row.created.slice(0, 16)} · ${row.status.state} · ${row.id.slice(0, 8)}`, async () => {
+      const entry = el("div", undefined, "lab-history-entry");
+      const open = act(`${row.created.slice(0, 16)} · ${row.status.state} · ${row.id.slice(0, 8)}`, async () => {
         runId = row.id; lastAction = 0; await pollRun();
       }, "subtle");
-      entry.dataset.runId = row.id;
-      entry.dataset.created = row.created.slice(0, 16);
+      open.dataset.runId = row.id;
+      open.dataset.created = row.created.slice(0, 16);
+      entry.append(open);
+      if (!["starting", "running", "paused"].includes(row.status.state)) {
+        entry.append(act("Delete", async () => {
+          if (!confirm(`Delete experiment ${row.id.slice(0, 8)} and all its saved evidence? This cannot be undone.`)) return;
+          await api(`test-lab/run/${row.id}/delete`, {});
+          if (runId === row.id) runId = undefined;
+          await renew();
+        }, "danger"));
+      }
       history.append(entry);
     }
   }

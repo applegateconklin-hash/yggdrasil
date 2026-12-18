@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#111714">
+  <title>YGGDRASIL · WATCHTOWER Test Lab</title>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/test-lab-standalone.css">
+  <script type="module" src="/test-lab-standalone.js"></script>
+</head>
+<body class="test-lab-standalone">
+  <header class="masthead"><div class="mast-inner">
+    <div class="wordmark"><span class="rune" aria-hidden="true">ᛉ</span><div>YGGDRASIL<small>WATCHTOWER TEST LAB</small></div></div>
+    <p id="connection" role="status">Connecting to the local Test Lab…</p>
+  </div></header>
+  <main class="standalone-shell">
+    <header class="standalone-title"><div><p class="eyebrow">ISOLATED EXPERIMENT ENVIRONMENT</p>
+      <h1>WATCHTOWER Test Lab</h1><p class="muted">Disposable fixtures and evidence. No resident world is loaded by this application.</p></div>
+      <div class="actions"><button id="cleanup" type="button" class="danger">Delete all stopped experiments…</button>
+        <button id="shutdown" type="button">Stop Test Lab backend…</button></div></header>
+    <p id="message" role="status" aria-live="polite" hidden></p>
+    <div id="lab"></div>
+  </main>
+</body>
+</html>
