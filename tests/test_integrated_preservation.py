@@ -46,7 +46,7 @@ class IntegratedPreservationTests(unittest.TestCase):
             drive(sim, provider, "profile", category="interest", title="Pond light",
                   body="I chose to examine reflections.", evidence=awakening)
             drive(sim, provider, "reflect", title="Pond notes", body="I saw a different edge at dusk.")
-            drive(sim, provider, "read:book-lever")
+            drive(sim, provider, "read:book-river-lines")
             with store.transaction() as db:
                 state = store.state(db)
                 actor = store.resident_id

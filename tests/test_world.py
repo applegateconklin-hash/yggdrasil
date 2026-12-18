@@ -131,14 +131,14 @@ class WorldTests(unittest.TestCase):
     def test_browsing_search_reading_and_terminal_document(self):
         self.decide()
         self.assertEqual(len(self.decide({"choice": "browse"})["activity"]["results"]), 8)
-        search = self.decide({"choice": "search", "body": "lever"})
-        self.assertEqual(search["activity"]["results"][0]["id"], "book-lever")
-        self.decide({"choice": "read:book-lever"})
+        search = self.decide({"choice": "search", "body": "riverbank"})
+        self.assertEqual(search["activity"]["results"][0]["id"], "book-river-lines")
+        self.decide({"choice": "read:book-river-lines"})
         writing = self.decide({"choice": "write", "title": "Mechanical notes", "body": "The longer arm trades distance.",
                                "shared": True, "folder": "Experiments"})
         memory = self.provider.calls[-1]["recalled_memory"]
-        self.assertTrue(any("A lever trades distance" in entry["content"] for entry in memory))
-        self.assertEqual(self.provider.calls[-1]["current_reading_or_document"]["id"], "book-lever")
+        self.assertTrue(any("bend in a river" in entry["content"] for entry in memory))
+        self.assertEqual(self.provider.calls[-1]["current_reading_or_document"]["id"], "book-river-lines")
         creation = writing["creations"][0]["id"]
         self.assertEqual(self.sim.creation(creation, visitor=True)["folder"], "Experiments")
         self.decide({"choice": f"organize:{creation}", "folder": "Engineering", "shared": False})
@@ -177,9 +177,9 @@ class WorldTests(unittest.TestCase):
         self.assertFalse(answer["messages"][0]["pending"])
         self.decide({"choice": "speak", "body": "Rigr, would you show me the trail to the pool?"})
         self.assertEqual(self.sim.snapshot()["messages"][-1]["speaker"], "inhabitant")
-        search = self.sim.visitor("object", {"id": "terminal", "verb": "search", "query": "moth"})
-        self.assertEqual(search["results"][0]["id"], "book-moth")
-        read = self.sim.visitor("object", {"id": "terminal", "verb": "read", "resource": "book-moth"})
+        search = self.sim.visitor("object", {"id": "terminal", "verb": "search", "query": "riverbank"})
+        self.assertEqual(search["results"][0]["id"], "book-river-lines")
+        read = self.sim.visitor("object", {"id": "terminal", "verb": "read", "resource": "book-river-lines"})
         self.assertTrue(read["reading"]["provenance"])
         with self.assertRaises(Rejected):
             self.sim.visitor("object", {"id": "shelves", "verb": "browse"})
