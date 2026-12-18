@@ -1,11 +1,9 @@
-import {createTestLabConsole} from "/test-lab-console.js";
-
 const message = document.querySelector("#message");
 const connection = document.querySelector("#connection");
 let token;
 function connectionState(value) {
   connection.textContent = value;
-  const state = value.toLowerCase().includes("disconnected") ? "disconnected" :
+  const state = /disconnected|unavailable/i.test(value) ? "disconnected" :
     value.toLowerCase().includes("connected") ? "connected" : "connecting";
   connection.dataset.state = state;
   connection.classList.toggle("connected", state === "connected");
@@ -61,6 +59,13 @@ if (identity.api_version !== 3) {
   throw new Error("Test Lab backend version mismatch.");
 }
 connectionState("Standalone Test Lab connected · localhost");
+let createTestLabConsole;
+try { ({createTestLabConsole} = await import("/test-lab-console.js")); }
+catch (error) {
+  connectionState("Test Lab interface unavailable");
+  report("The running Test Lab backend cannot serve this interface version. Finish any active experiment, stop the backend from Lab actions, then reopen the desktop shortcut.", "error");
+  throw error;
+}
 const lab = createTestLabConsole({api, report});
 document.querySelector("#lab").append(lab.root);
 try { await lab.renew(); }

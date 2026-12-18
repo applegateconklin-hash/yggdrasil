@@ -32,8 +32,14 @@ def ready():
     try:
         with urlopen(ORIGIN + "/api/test-lab/ready", timeout=1.2) as response:
             body = json.loads(response.read(4096))
-        return (body.get("ready") is True and body.get("mode") == "standalone-test-lab"
-                and body.get("api_version") == API_VERSION)
+        if not (body.get("ready") is True and body.get("mode") == "standalone-test-lab"
+                and body.get("api_version") == API_VERSION):
+            return False
+        # An already-running backend may have loaded its route table before a
+        # frontend update. The JSON identity alone cannot detect that state.
+        with urlopen(ORIGIN + "/test-lab-console.js", timeout=1.2) as response:
+            return (response.status == 200 and
+                    response.headers.get_content_type() == "text/javascript")
     except (OSError, ValueError, URLError):
         return False
 

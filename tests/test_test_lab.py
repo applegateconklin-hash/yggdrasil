@@ -6,6 +6,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import socket
@@ -493,10 +494,54 @@ class TestLabTests(unittest.TestCase):
         source = (Path(__file__).resolve().parents[1] / "web" / "test-lab-standalone.js").read_text(
             encoding="utf-8")
         self.assertIn('fetch(`/api/${path}`, options)', source)
-        self.assertIn('import {createTestLabConsole} from "/test-lab-console.js"', source)
+        self.assertIn('await import("/test-lab-console.js")', source)
+        self.assertIn('The running Test Lab backend cannot serve this interface version.', source)
         self.assertIn('api("test-lab/runs/cleanup", {})', source)
         self.assertIn('api("test-lab/shutdown", {})', source)
         self.assertNotIn('fetch(`/api/test-lab/${path}`, options)', source)
+
+    def test_launcher_rejects_stale_backend_without_console_asset(self):
+        launcher = runpy.run_path(str(Path(__file__).resolve().parents[1] /
+                                      "tools" / "launch_test_lab.pyw"))
+        ready = launcher["ready"]
+        identity = json.dumps({"ready": True, "mode": "standalone-test-lab",
+                               "api_version": TEST_LAB_API_VERSION}).encode()
+
+        class Reply:
+            status = 200
+            headers = SimpleNamespace(get_content_type=lambda: "text/javascript")
+
+            def __init__(self, body):
+                self.body = body
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                return False
+
+            def read(self, *_):
+                return self.body
+
+        calls = []
+
+        def available(url, **_):
+            calls.append(url)
+            return Reply(identity if url.endswith("/ready") else b"export {}")
+
+        with patch.dict(ready.__globals__, {"urlopen": available}):
+            self.assertTrue(ready())
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(calls[1].endswith("/test-lab-console.js"))
+
+        def stale(url, **_):
+            if url.endswith("/ready"):
+                return Reply(identity)
+            from urllib.error import HTTPError
+            raise HTTPError(url, 401, "Unauthorized", {}, None)
+
+        with patch.dict(ready.__globals__, {"urlopen": stale}):
+            self.assertFalse(ready())
 
     def test_console_separates_run_snapshot_from_editable_draft_and_has_four_workspaces(self):
         source = (Path(__file__).resolve().parents[1] / "web" / "test-lab-console.js").read_text(
