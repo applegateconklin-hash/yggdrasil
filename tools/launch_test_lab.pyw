@@ -14,6 +14,7 @@ import webbrowser
 
 
 PROJECT = Path(__file__).resolve().parents[1]
+API_VERSION = 2  # Match yggdrasil.test_lab.TEST_LAB_API_VERSION and the standalone browser.
 PORT = 18765
 OLLAMA_PORT = 18766
 ORIGIN = f"http://127.0.0.1:{PORT}"
@@ -31,14 +32,17 @@ def ready():
     try:
         with urlopen(ORIGIN + "/api/test-lab/ready", timeout=1.2) as response:
             body = json.loads(response.read(4096))
-        return body.get("ready") is True and body.get("mode") == "standalone-test-lab"
+        return (body.get("ready") is True and body.get("mode") == "standalone-test-lab"
+                and body.get("api_version") == API_VERSION)
     except (OSError, ValueError, URLError):
         return False
 
 
 def main():
+    open_window = "--no-open" not in sys.argv[1:]
     if ready():
-        webbrowser.open(ORIGIN)
+        if open_window:
+            webbrowser.open(ORIGIN)
         return 0
     with socket.socket() as probe:
         try:
@@ -49,10 +53,14 @@ def main():
             # chance to become ready before diagnosing an unrelated port owner.
             for _ in range(20):
                 if ready():
-                    webbrowser.open(ORIGIN)
+                    if open_window:
+                        webbrowser.open(ORIGIN)
                     return 0
                 time.sleep(.1)
-            notify(f"Port {PORT} is occupied by another service. Stop it or change PORT in tools\\launch_test_lab.pyw.")
+            notify(f"Port {PORT} is occupied by a Test Lab backend that is unavailable or has an older API. "
+                   "If no experiment worker is active, stop that backend from its local Test Lab controls, "
+                   "then reopen this launcher. Otherwise wait for the worker to finish. "
+                   "If the port belongs to another service, inspect its owner before changing PORT.")
             return 1
 
     local = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "YGGDRASIL" / "TestLab"
@@ -70,7 +78,8 @@ def main():
                          creationflags=flags, close_fds=True)
     for _ in range(100):
         if ready():
-            webbrowser.open(ORIGIN)
+            if open_window:
+                webbrowser.open(ORIGIN)
             return 0
         time.sleep(.1)
     try:

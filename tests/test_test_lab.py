@@ -16,7 +16,7 @@ import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
 
-from yggdrasil.test_lab import TestLab, validate_config
+from yggdrasil.test_lab import TEST_LAB_API_VERSION, TestLab, validate_config
 from yggdrasil.server import LocalServer, WatchtowerServer
 from yggdrasil.knowledge import LocalArchive
 from yggdrasil.simulation import Simulation
@@ -401,7 +401,55 @@ class TestLabTests(unittest.TestCase):
                 ready = json.loads(response.read())
                 self.assertEqual(response.status, 200)
                 self.assertEqual(ready["mode"], "standalone-test-lab")
+                self.assertEqual(ready["api_version"], TEST_LAB_API_VERSION)
         self.assertIsNone(server.sim)
+
+    def test_standalone_post_readiness_unknown_and_delete_routes(self):
+        server = LocalServer(0, None, test_lab=self.lab)
+        server.test_lab_only = True
+        thread = Thread(target=server.serve_forever, kwargs={"poll_interval": .05})
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(thread.join, 2)
+        self.addCleanup(server.shutdown)
+        origin = f"http://127.0.0.1:{server.server_port}"
+
+        def post(path, body, bearer=None, request_origin=origin):
+            headers = {"Origin": request_origin, "Content-Type": "application/json"}
+            if bearer:
+                headers["Authorization"] = "Bearer " + bearer
+            with closing(http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=5)) as connection:
+                connection.request("POST", path, json.dumps(body), headers)
+                with connection.getresponse() as response:
+                    return response.status, json.loads(response.read())
+
+        status, session = post("/api/session", {"mode": "admin"})
+        self.assertEqual(status, 200)
+        token = session["token"]
+        self.assertEqual(post("/api/test-lab/readiness", {"config": config(), "end_utc": None,
+                     "attestations": {}}, token, "http://unrelated.example")[0], 403)
+        status, ready = post("/api/test-lab/readiness", {"config": config(), "end_utc": None,
+                             "attestations": {}}, token)
+        self.assertEqual(status, 200)
+        self.assertEqual(ready["state"], "READY")
+        self.assertEqual(post("/api/test-lab/not-an-operation", {}, token)[0], 404)
+        saved = self.lab.save({"config": config()})
+        run_id = self.lab.start({"config_id": saved["id"], "request_id": "d" * 32})["id"]
+        self.lab.process.wait(timeout=30)
+        self.assertEqual(self.lab.status(run_id)["state"], "COMPLETE")
+        lease = FileLease(self.lab.root / "worker.lock")
+        try:
+            status, refused = post(f"/api/test-lab/run/{run_id}/delete", {}, token)
+            self.assertEqual(status, 400)
+            self.assertIn("worker", refused["error"])
+            self.assertTrue((self.lab.root / "runs" / run_id).exists())
+        finally:
+            lease.close()
+        status, deleted = post(f"/api/test-lab/run/{run_id}/delete", {}, token)
+        self.assertEqual(status, 200)
+        self.assertEqual(deleted, {"id": run_id, "deleted": True})
+        self.assertFalse((self.lab.root / "runs" / run_id).exists())
+        self.assertFalse(any(row["id"] == run_id for row in self.lab.runs()))
 
     def test_standalone_adapter_matches_shared_test_lab_route_contract(self):
         source = (Path(__file__).resolve().parents[1] / "web" / "test-lab-standalone.js").read_text(

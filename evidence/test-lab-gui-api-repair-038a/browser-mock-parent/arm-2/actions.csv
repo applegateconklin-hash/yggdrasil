@@ -1,0 +1,3 @@
+﻿event_id,tick,kind,summary,details
+27,7.001,idle,Chose to wait for a while.,"{""choice"": ""idle"", ""decision"": ""662dabfc77034cc4900949ecc80ac238"", ""model"": ""mock:fixture"", ""metrics"": {""prompt_eval_count"": 0, ""eval_count"": 0}}"
+28,29.002,idle,Chose to wait for a while.,"{""choice"": ""idle"", ""decision"": ""bf2bac986ca24b22a5c178da3001016c"", ""model"": ""mock:fixture"", ""metrics"": {""prompt_eval_count"": 0, ""eval_count"": 0}}"

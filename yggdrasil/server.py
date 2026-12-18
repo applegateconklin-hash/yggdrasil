@@ -30,7 +30,7 @@ from .migrations import CURRENT_VERSION, valid_world_id
 from .simulation import Simulation
 from .sky import SkySettings
 from .store import FileLease
-from .test_lab import TestLab
+from .test_lab import TEST_LAB_API_VERSION, TestLab
 from .terrain import CHUNK, SIZE
 from .world_manager import WorldManager
 from .watchtower import COOKIE, TOKEN, DeviceAccess, safe_origin
@@ -223,7 +223,7 @@ class LocalHandler(BaseHTTPRequestHandler):
                 self.response(503, {"error": "The simulation is stopping."})
                 return
             if post:
-                self.handle_post(path.path)
+                return self.handle_post(path.path)
             else:
                 return self.handle_get(path.path, parse_qs(path.query, max_num_fields=12))
         except RequestDenied as exc:
@@ -311,7 +311,8 @@ class LocalHandler(BaseHTTPRequestHandler):
     def handle_get(self, path, query):
         sim = self.server.sim
         if path == "/api/test-lab/ready" and self.server.test_lab_only:
-            self.response(200, {"ready": True, "pid": os.getpid(), "mode": "standalone-test-lab"})
+            self.response(200, {"ready": True, "pid": os.getpid(), "mode": "standalone-test-lab",
+                                "api_version": TEST_LAB_API_VERSION})
             return
         if path == "/" and self.server.test_lab_only:
             self.response(200, (PROJECT / "web" / "test-lab-standalone.html").read_bytes(),
@@ -520,6 +521,8 @@ class LocalHandler(BaseHTTPRequestHandler):
                 if (isinstance(requested_config, dict) and requested_config.get("device") == "gpu"
                         and (mode != "admin" or self.private_transport)):
                     raise RequestDenied(403, "GPU readiness details are available only in the local Windows Administrator session.")
+                # dispatch() executes this after releasing the shared flow lock;
+                # the stable GPU sample must not block run controls.
                 return lambda: self.response(200, lab.readiness(data))
             elif section == "gpu/clearance":
                 if mode != "admin" or self.private_transport:

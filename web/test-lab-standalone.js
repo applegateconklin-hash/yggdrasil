@@ -31,9 +31,20 @@ async function api(path, data, retry = true, download = false) {
 }
 
 const ready = await fetch("/api/test-lab/ready");
-if (!ready.ok || (await ready.json()).mode !== "standalone-test-lab") {
+const identity = ready.ok ? await ready.json() : {};
+if (!ready.ok || identity.mode !== "standalone-test-lab") {
   connection.textContent = "This is not the standalone Test Lab service.";
   throw new Error("Standalone Test Lab identity check failed.");
+}
+if (identity.api_version !== 2) {
+  connection.textContent = "Test Lab backend update required";
+  report("The Test Lab backend is older than this interface. Stop it after its worker finishes, then reopen the launcher.");
+  document.querySelector("#shutdown").addEventListener("click", async () => {
+    if (!confirm("Stop the older Test Lab backend? Active experiments must finish or be cancelled first.")) return;
+    try { await api("test-lab/shutdown", {}); connection.textContent = "Backend stopping. Reopen the launcher."; }
+    catch (error) { report(error.message); }
+  });
+  throw new Error("Test Lab backend version mismatch.");
 }
 connection.textContent = "Standalone Test Lab connected · localhost";
 const lab = createTestLab({api, report});

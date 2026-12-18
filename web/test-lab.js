@@ -257,8 +257,13 @@ export function createTestLab({api, report}) {
         entry.append(act("Delete", async () => {
           if (!confirm(`Delete experiment ${row.id.slice(0, 8)} and all its saved evidence? This cannot be undone.`)) return;
           await api(`test-lab/run/${row.id}/delete`, {});
-          if (runId === row.id) runId = undefined;
-          await renew();
+          if (runId === row.id) {
+            runId = undefined;
+            status.replaceChildren(el("p", `Deleted experiment ${row.id.slice(0, 8)}.`, "muted"));
+            log.replaceChildren(); comparison.replaceChildren(); downloads.replaceChildren();
+          }
+          await renew(false);
+          report(`Deleted experiment ${row.id.slice(0, 8)} and its disposable evidence.`);
         }, "danger"));
       }
       history.append(entry);
@@ -355,9 +360,14 @@ export function createTestLab({api, report}) {
     }
     drawDownloads(state);
     drawComparison(state);
+    const recorded = runs.find(row => row.id === runId);
+    if (recorded && recorded.status.state !== state.state) {
+      recorded.status = state;
+      drawHistory();
+    }
   }
 
-  async function renew() {
+  async function renew(autoSelect = true) {
     capabilities = await api("test-lab/capabilities");
     [{configs}, {runs}] = await Promise.all([api("test-lab/configs"), api("test-lab/runs")]);
     if (!root.firstChild) {
@@ -370,7 +380,7 @@ export function createTestLab({api, report}) {
       drawForm();
     } else { readForm(); drawForm(); }
     drawHistory();
-    if (!runId && runs.length) runId = runs[0].id;
+    if (autoSelect && !runId && runs.length) runId = runs[0].id;
     if (runId) await pollRun();
   }
   setInterval(() => {

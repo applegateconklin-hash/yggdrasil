@@ -25,6 +25,7 @@ from .test_lab_clearance import (make_receipt, stable_gpu_baseline, utc_value,
 
 
 FIXTURES = ("fresh", "journals", "reading", "projects", "intentions_v2")
+TEST_LAB_API_VERSION = 2
 KINDS = ("mock", "cpu", "gpu")
 RUN_FILES = frozenset({"status.json", "config.json", "report.md", "results.json", "sha256.json",
                        "source_receipt.json", "profile.json", "forecast.json",

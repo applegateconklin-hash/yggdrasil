@@ -1,0 +1,2 @@
+{"ordinal":1,"model":"mock:fixture","mock":true,"observation_sha256":"d32755bc3719ca684f1e63ed63d8079fd0479c22430e405315c2ca6adbce74fc","choice":{"choice":"idle"},"prompt_eval_count":0,"eval_count":0}
+{"ordinal":2,"model":"mock:fixture","mock":true,"observation_sha256":"928069e1f9b46804a80a7975b96ff1030b2b50acf0ff9a36db7a634618ded27d","choice":{"choice":"idle"},"prompt_eval_count":0,"eval_count":0}

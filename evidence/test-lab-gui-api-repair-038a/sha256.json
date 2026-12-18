@@ -1,0 +1,152 @@
+[
+  {
+    "path": "browser-mock-parent/arm-1/actions.csv",
+    "sha256": "ca65e422571dd58c006e8683726494d06ebe2f5ef93564d25a2e1b6672f101f7",
+    "bytes": 456
+  },
+  {
+    "path": "browser-mock-parent/arm-1/actions.jsonl",
+    "sha256": "0977c5c177ae5d27fd1d3ac8a4352dbd3ca023d826648ffbbd50f2c6f5099781",
+    "bytes": 459
+  },
+  {
+    "path": "browser-mock-parent/arm-1/inference.jsonl",
+    "sha256": "37dc22a4d6582bad8df198793bb4297e3777523da59b2982730a177c23b5619a",
+    "bytes": 404
+  },
+  {
+    "path": "browser-mock-parent/arm-1/result.json",
+    "sha256": "466968d0698609465b2673d9ff71797fbee96a82bf23cc356ecf0da914dcc694",
+    "bytes": 1552
+  },
+  {
+    "path": "browser-mock-parent/arm-1/world.sqlite3",
+    "sha256": "1a84d565ac6f0f03dbf74ab2a1e0770f49e7b2a471bcd25442068f13851bf3cd",
+    "bytes": 413696
+  },
+  {
+    "path": "browser-mock-parent/arm-1/world.sqlite3-shm",
+    "sha256": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+    "bytes": 32768
+  },
+  {
+    "path": "browser-mock-parent/arm-1/world.sqlite3-wal",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0
+  },
+  {
+    "path": "browser-mock-parent/arm-1/world.sqlite3.lock",
+    "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+    "bytes": 1
+  },
+  {
+    "path": "browser-mock-parent/arm-2/actions.csv",
+    "sha256": "2f249667c34228144062dbee70d8d272db55c3c13c59bad5cc064aaddf6d2a15",
+    "bytes": 456
+  },
+  {
+    "path": "browser-mock-parent/arm-2/actions.jsonl",
+    "sha256": "c47d59549e760fc5788c2b4fae61b05af104ef5fce1b9a780e40c52802f9f880",
+    "bytes": 459
+  },
+  {
+    "path": "browser-mock-parent/arm-2/inference.jsonl",
+    "sha256": "2d9891c227c4d9c04fb404c05f5e0fd35a8d4d1c3ade1d010e1d5ac97940974b",
+    "bytes": 404
+  },
+  {
+    "path": "browser-mock-parent/arm-2/result.json",
+    "sha256": "a98f4543ef959ee32c8571d80dabc875b15d891217d9c5a5436859784c15def5",
+    "bytes": 1549
+  },
+  {
+    "path": "browser-mock-parent/arm-2/world.sqlite3",
+    "sha256": "6a2865620b3561e4a624e9e1e56ede2184fb2c74eea77d2cb83cf89126f522e7",
+    "bytes": 413696
+  },
+  {
+    "path": "browser-mock-parent/arm-2/world.sqlite3-shm",
+    "sha256": "fd4c9fda9cd3f9ae7c962b0ddf37232294d55580e1aa165aa06129b8549389eb",
+    "bytes": 32768
+  },
+  {
+    "path": "browser-mock-parent/arm-2/world.sqlite3-wal",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0
+  },
+  {
+    "path": "browser-mock-parent/arm-2/world.sqlite3.lock",
+    "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+    "bytes": 1
+  },
+  {
+    "path": "browser-mock-parent/config.json",
+    "sha256": "1386f4f78802314f4abd4f2ca41b6eef40949d83b778135965d0dfefc74cf49a",
+    "bytes": 936
+  },
+  {
+    "path": "browser-mock-parent/fixture.sqlite3",
+    "sha256": "ebbb1629a2f0704af11e3888a2c875b210c1723df16ee47100071d2e324d6e0c",
+    "bytes": 405504
+  },
+  {
+    "path": "browser-mock-parent/fixture.sqlite3.lock",
+    "sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+    "bytes": 1
+  },
+  {
+    "path": "browser-mock-parent/profile.json",
+    "sha256": "ba3c2354e98b8de193aff3d75df0c9f79ff8b4f8e6f3ec3c092cc53e4cb3982e",
+    "bytes": 234
+  },
+  {
+    "path": "browser-mock-parent/report.md",
+    "sha256": "a8098e483433b596fd56a7079d14b8c20e08e9c90db7aab5c8dc545d85fa5173",
+    "bytes": 560
+  },
+  {
+    "path": "browser-mock-parent/results.json",
+    "sha256": "1ec911d4593918a56ecfe2263f527bfc21b918573edf03cae92b392206238984",
+    "bytes": 5687
+  },
+  {
+    "path": "browser-mock-parent/source_receipt.json",
+    "sha256": "ac9f3435fbe9ef97a2f8ac40f6bfbaeca1deb81cf23f83d7b04d85924590302a",
+    "bytes": 893
+  },
+  {
+    "path": "browser-mock-parent/status.json",
+    "sha256": "1ec911d4593918a56ecfe2263f527bfc21b918573edf03cae92b392206238984",
+    "bytes": 5687
+  },
+  {
+    "path": "browser-mock-parent/worker-ready",
+    "sha256": "83e24203f3532a5d379e2dfcab2a0bffa0b0d059eddc22ab04155ed229343ef3",
+    "bytes": 7
+  },
+  {
+    "path": "browser-mock-parent/worker.log",
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "bytes": 0
+  },
+  {
+    "path": "disposable-server.log",
+    "sha256": "5acd41874ace64f6a976db40ae2b14856ae2c1672d57e13088e9dbdb7899ab3e",
+    "bytes": 182
+  },
+  {
+    "path": "focused.log",
+    "sha256": "c3dfcf8f78355c32fa33fb2a17bdba99a7c2a53a8cd6fb6f0cbcaf1ca5892648",
+    "bytes": 6831
+  },
+  {
+    "path": "qualification-report.md",
+    "sha256": "80cca61954db9d19ebe826b49ff5595427799c2b3a27e8dbcb8469a85895e3a7",
+    "bytes": 4901
+  },
+  {
+    "path": "unittest.log",
+    "sha256": "d4db5c7993458fb96445b84fba1faeabc0c35397e9246a683e28e74b32b7c8a4",
+    "bytes": 41785
+  }
+]
