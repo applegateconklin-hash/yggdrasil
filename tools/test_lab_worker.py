@@ -159,8 +159,8 @@ class Control:
             value = None
         if value != self.last_command:
             self.last_command = value
-            if value in {"pause", "resume"}:
-                self.status["state"] = "paused" if value == "pause" else "running"
+            if value == "resume":
+                self.status["state"] = "running"
                 write_json(self.root / "status.json", self.status)
         return value
 

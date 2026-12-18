@@ -100,14 +100,16 @@ class TestLabTests(unittest.TestCase):
         self.assertTrue(gate.with_suffix(".ready").is_file())
         self.assertGreaterEqual(self.lab.status(run["id"]).get("completed", 0), 1)
         self.lab.control(run["id"], "pause")
+        self.assertEqual(self.lab.status(run["id"])["state"], "running")
         gate.with_suffix(".release").write_text("continue\n", encoding="ascii")
         while self.lab.status(run["id"])["state"] != "paused" and time.monotonic() < deadline:
             time.sleep(.05)
         self.assertEqual(self.lab.status(run["id"])["state"], "paused")
+        self.assertEqual(self.lab.status(run["id"])["completed"], 2)
         self.lab.control(run["id"], "cancel")
         self.lab.process.wait(timeout=8)
         self.assertEqual(self.lab.status(run["id"])["state"], "CANCELLED")
-        self.assertGreaterEqual(len(self.lab.actions(run["id"], 1)["actions"]), 1)
+        self.assertEqual(len(self.lab.actions(run["id"], 1)["actions"]), 2)
         self.assertTrue(self.lab.export(run["id"], "arm-1/actions.csv").is_file())
         self.assertFalse(self.lab.worker_busy())
 
