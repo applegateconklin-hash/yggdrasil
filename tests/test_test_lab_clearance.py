@@ -15,7 +15,8 @@ import psutil
 from tests.test_test_lab import config
 from yggdrasil.inference import InferenceError
 from yggdrasil.test_lab import TestLab
-from yggdrasil.test_lab_clearance import ACKS, gpu_snapshot, make_receipt, stable_gpu_baseline, verify_receipt
+from yggdrasil.test_lab_clearance import (ACKS, DAYTIME_OVERRIDE, gpu_snapshot, make_receipt,
+                                          stable_gpu_baseline, verify_receipt)
 from tools.test_lab_worker import Control, GpuMonitor, LabGuard, required_gpu_seconds
 
 
@@ -70,6 +71,29 @@ class TestLabClearanceTests(unittest.TestCase):
                          request_id="b" * 32, run_id="c" * 32,
                          end_utc=(self.now + timedelta(hours=9)).isoformat(),
                          acknowledgments=dict.fromkeys(ACKS, True), now=self.now)
+
+    def test_daytime_window_requires_explicit_owner_override(self):
+        daytime = datetime.now().astimezone().replace(hour=12, minute=0, second=0,
+                                                       microsecond=0).astimezone(timezone.utc)
+        end = daytime + timedelta(hours=2)
+        attestations = dict.fromkeys(ACKS, True)
+        with self.assertRaisesRegex(ValueError, "daytime override"):
+            make_receipt(self.root, config=self.sample, config_id="a" * 32,
+                         request_id="b" * 32, run_id="c" * 32,
+                         end_utc=end.isoformat(), acknowledgments=attestations, now=daytime)
+        daytime_attestations = attestations | {DAYTIME_OVERRIDE: True}
+        receipt = make_receipt(self.root, config=self.sample, config_id="a" * 32,
+                               request_id="b" * 32, run_id="c" * 32,
+                               end_utc=end.isoformat(), acknowledgments=daytime_attestations,
+                               now=daytime)
+        self.assertTrue(receipt["attestations"][DAYTIME_OVERRIDE])
+        self.assertTrue(verify_receipt(self.root, receipt, config=self.sample,
+                                       run_id="c" * 32, now=daytime))
+        tampered = json.loads(json.dumps(receipt))
+        tampered["attestations"][DAYTIME_OVERRIDE] = False
+        with self.assertRaisesRegex(ValueError, "signature"):
+            verify_receipt(self.root, tampered, config=self.sample,
+                           run_id="c" * 32, now=daytime)
 
     def test_synthetic_gpu_receipt_runs_mock_and_cannot_be_reused(self):
         environment = {"YGG_TEST_LAB_MOCK": "1", "YGG_TEST_LAB_SYNTHETIC_GPU": "1",

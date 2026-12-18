@@ -17,6 +17,7 @@ from .inference import InferenceError, Ollama
 
 
 ACKS = ("calendar_checked", "projects_released", "owner_activity_clear")
+DAYTIME_OVERRIDE = "after_hours_override"
 MAX_WINDOW = timedelta(hours=8)
 RESTORE_MARGIN = timedelta(seconds=120)
 
@@ -57,27 +58,37 @@ def utc_value(value):
     return parsed.astimezone(timezone.utc)
 
 
+def after_hours_window(start_utc, end_utc):
+    """Whether the complete owner window falls in the standard 18:00–08:00 period."""
+    start, end = start_utc.astimezone(), end_utc.astimezone()
+    starts_after_hours = start.hour >= 18 or start.hour < 8
+    ends_after_hours = (end.hour >= 18 or end.hour < 8 or
+                        (end.hour == 8 and end.minute == 0 and end.second == 0 and end.microsecond == 0))
+    return starts_after_hours and ends_after_hours
+
+
 def make_receipt(root, *, config, config_id, request_id, run_id, end_utc, acknowledgments,
                  now=None):
     now = now or datetime.now(timezone.utc)
     end = utc_value(end_utc)
-    if (not isinstance(acknowledgments, dict) or set(acknowledgments) != set(ACKS)
-            or any(acknowledgments[key] is not True for key in ACKS)):
+    if (not isinstance(acknowledgments, dict) or
+            set(acknowledgments) not in (set(ACKS), set(ACKS) | {DAYTIME_OVERRIDE}) or
+            any(acknowledgments[key] is not True for key in ACKS) or
+            (DAYTIME_OVERRIDE in acknowledgments and
+             type(acknowledgments[DAYTIME_OVERRIDE]) is not bool)):
         raise ValueError("Confirm calendars, competing-project release and owner activity.")
     if not timedelta(minutes=15) <= end - now <= MAX_WINDOW:
-        raise ValueError("Choose a current after-hours window between 15 minutes and eight hours.")
-    local_hour = now.astimezone().hour
-    if not (local_hour >= 18 or local_hour < 8):
-        raise ValueError("After-hours clearance opens only from 18:00 to 08:00 local host time.")
-    local_end = end.astimezone()
-    if local_end.hour >= 8 and local_end.hour < 18:
-        raise ValueError("The after-hours window must end by 08:00 local host time.")
+        raise ValueError("Choose a current GPU window between 15 minutes and eight hours.")
+    override = acknowledgments.get(DAYTIME_OVERRIDE, False)
+    if not override and not after_hours_window(now, end):
+        raise ValueError("This window is outside 18:00–08:00 local host time. Check the owner-authorized daytime override.")
     body = {"id": secrets.token_hex(16), "run_id": run_id, "config_id": config_id,
             "request_id": request_id, "config_sha256": config_hash(config), "device": "gpu",
             "issued_utc": now.isoformat(), "start_utc": now.isoformat(),
             "end_utc": end.isoformat(),
             "expires_utc": min(now + timedelta(minutes=5), end - RESTORE_MARGIN).isoformat(),
-            "attestations": {key: True for key in ACKS}, "calendar_source": "owner_attested"}
+            "attestations": {**{key: True for key in ACKS}, DAYTIME_OVERRIDE: override},
+            "calendar_source": "owner_attested"}
     body["signature"] = hmac.new(key_at(root, create=True), canonical(body), hashlib.sha256).hexdigest()
     return body
 
@@ -94,8 +105,18 @@ def verify_receipt(root, receipt, *, config, run_id, request_id=None, now=None):
             or body.get("config_sha256") != config_hash(config)
             or (request_id is not None and body.get("request_id") != request_id)):
         raise ValueError("GPU clearance does not match this run and exact configuration.")
-    if body.get("attestations") != {key: True for key in ACKS}:
+    attestations = body.get("attestations")
+    if not isinstance(attestations, dict) or set(attestations) not in (
+            set(ACKS), set(ACKS) | {DAYTIME_OVERRIDE}):
         raise ValueError("GPU clearance attestations are incomplete.")
+    if any(attestations.get(key) is not True for key in ACKS):
+        raise ValueError("GPU clearance attestations are incomplete.")
+    override = attestations.get(DAYTIME_OVERRIDE, False)
+    if type(override) is not bool:
+        raise ValueError("GPU daytime override must be an explicit Boolean value.")
+    if not override and not after_hours_window(utc_value(body.get("issued_utc")),
+                                               utc_value(body.get("end_utc"))):
+        raise ValueError("This GPU receipt does not authorize a daytime window.")
     if (now < utc_value(body.get("start_utc")) or now > utc_value(body.get("expires_utc"))
             or now >= utc_value(body.get("end_utc")) - RESTORE_MARGIN):
         raise ValueError("GPU clearance has expired or the restoration margin is unavailable.")

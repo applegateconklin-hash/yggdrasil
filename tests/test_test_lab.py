@@ -417,6 +417,14 @@ class TestLabTests(unittest.TestCase):
         self.assertIn('try { await lab.renew(); }', source)
         self.assertIn('catch (error) { report(error.message); }', source)
 
+    def test_gpu_ui_time_override_does_not_replace_resource_attestations(self):
+        source = (Path(__file__).resolve().parents[1] / "web" / "test-lab.js").read_text(
+            encoding="utf-8")
+        self.assertIn('"after_hours_override"', source)
+        for check in ("calendar_checked", "projects_released", "owner_activity_clear"):
+            self.assertIn(f'"{check}"', source)
+        self.assertIn("daytime override changes only the time-of-day rule", source)
+
     def test_standalone_cli_launch_reconnect_and_graceful_shutdown(self):
         with socket.socket() as probe:
             probe.bind(("127.0.0.1", 0))

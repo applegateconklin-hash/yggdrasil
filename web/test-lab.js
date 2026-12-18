@@ -96,12 +96,13 @@ export function createTestLab({api, report}) {
     if (gpu.disabled) form.append(el("p", "GPU Start requires a local Windows Administrator clearance. Phone grants may monitor and cancel.", "muted"));
     if (config.device === "gpu" && capabilities?.can_clear_gpu) {
       const clearance = el("fieldset", undefined, "lab-clearance");
-      clearance.append(el("legend", "Owner-attested after-hours GPU window"),
-        el("p", "The app checks local GPU processes and deadlines. Calendar availability and competing-project release are your explicit attestations; they are not automatically verified.", "muted"),
+      clearance.append(el("legend", "Owner-attested GPU resource window"),
+        el("p", "Calendar availability and competing-project release are owner attestations; the app still checks GPU processes, VRAM, model residency and deadlines. The daytime override changes only the time-of-day rule.", "muted"),
         field("Window ends (this computer's local time)", input("datetime-local", localDateTime(new Date(Date.now() + 2 * 3600000)), "gpu_end")),
         field("I checked relevant calendars for this window", input("checkbox", false, "calendar_checked")),
         field("Competing projects released the GPU", input("checkbox", false, "projects_released")),
-        field("My own GPU activity is clear", input("checkbox", false, "owner_activity_clear")));
+        field("My own GPU activity is clear", input("checkbox", false, "owner_activity_clear")),
+        field("I authorize this run outside the standard 18:00–08:00 hours", input("checkbox", false, "after_hours_override")));
       form.append(clearance);
     }
     form.elements.device.addEventListener("change", () => { readForm(); drawForm(); });
@@ -166,9 +167,11 @@ export function createTestLab({api, report}) {
     if (gpuInputs) {
       const end = new Date(String(gpuInputs.get("gpu_end")));
       if (Number.isNaN(end.getTime())) throw new Error("Choose a valid local window end time.");
-      const attestations = Object.fromEntries(["calendar_checked", "projects_released", "owner_activity_clear"]
+      const attestations = Object.fromEntries(["calendar_checked", "projects_released", "owner_activity_clear",
+        "after_hours_override"]
         .map(key => [key, gpuInputs.has(key)]));
-      if (Object.values(attestations).some(value => !value)) throw new Error("Confirm all three resource checks before GPU Start.");
+      if (["calendar_checked", "projects_released", "owner_activity_clear"]
+          .some(key => !attestations[key])) throw new Error("Confirm all three resource checks before GPU Start.");
       gpuRequest = {end_utc: end.toISOString(), attestations};
     }
     await save();
