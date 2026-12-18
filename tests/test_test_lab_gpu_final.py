@@ -17,7 +17,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 from tests.test_test_lab import config
-from tools.test_lab_worker import (LabOllama, gpu_release_receipt, main,
+from tools.test_lab_worker import (LabOllama, gpu_release_receipt, main, preload_gpu_model,
                                    verify_gpu_residency)
 from yggdrasil.inference import Ollama
 from yggdrasil.test_lab import TestLab
@@ -86,6 +86,37 @@ class GpuFinalTests(unittest.TestCase):
         client.models = []
         with self.assertRaisesRegex(RuntimeError, "exactly one"):
             verify_gpu_residency(client, self.sample, DIGEST, self.root, "arm-start")
+
+    def test_empty_model_load_precedes_residency_without_a_decision(self):
+        class Client:
+            loaded = False
+            calls = []
+
+            def request(self, path, payload=None, timeout=3, inference=False):
+                self.calls.append((path, payload, timeout, inference))
+                if path == "/api/ps":
+                    return {"models": [resident()] if self.loaded else []}
+                if path == "/api/generate":
+                    self.loaded = True
+                    return {"done": True, "model": self_model, "load_duration": 1000}
+                raise AssertionError(path)
+
+        self_model = self.sample["model"]
+        client = Client()
+        with self.assertRaisesRegex(RuntimeError, "exactly one"):
+            verify_gpu_residency(client, self.sample, DIGEST, self.root, "before-load")
+        preload_gpu_model(client, self.sample, self.root)
+        verify_gpu_residency(client, self.sample, DIGEST, self.root, "preflight")
+        path, payload, timeout, inference = client.calls[1]
+        self.assertEqual(path, "/api/generate")
+        self.assertEqual(payload, {"model": self_model, "stream": False,
+                                   "keep_alive": "2m", "options": {
+                                       "num_ctx": 4096, "num_predict": 640,
+                                       "temperature": .65}})
+        self.assertEqual(timeout, 300)
+        self.assertTrue(inference)
+        self.assertNotIn("prompt", payload)
+        self.assertEqual(json.loads((self.root / "model-load.json").read_text())["model"], self_model)
 
     def test_actual_gpu_request_checks_profile_and_rejects_seed(self):
         wire = io.StringIO()
@@ -189,6 +220,7 @@ class GpuFinalTests(unittest.TestCase):
         service = FakeService()
         service.stopped = False
         calls = []
+        load_calls = []
 
         def fake_request(instance, path, payload=None, timeout=3, inference=False):
             if path == "/api/tags":
@@ -197,7 +229,10 @@ class GpuFinalTests(unittest.TestCase):
                 return {"model_info": {"general.architecture": "qwen3"},
                         "modelfile": "FROM C:/ollama/blobs/sha256-" + DIGEST}
             if path == "/api/ps":
-                return {"models": [resident()]}
+                return {"models": [resident()] if load_calls else []}
+            if path == "/api/generate":
+                load_calls.append(payload)
+                return {"done": True, "model": self.sample["model"], "load_duration": 1000}
             if path == "/api/chat":
                 calls.append(payload)
                 time.sleep(.005)
@@ -236,6 +271,8 @@ class GpuFinalTests(unittest.TestCase):
         self.assertEqual(result["gpu_release"]["mode"], "owner_started")
         self.assertTrue(result["gpu_release"]["owned_process_stopped"])
         self.assertTrue((run / "gpu-started").is_file())
+        self.assertEqual(len(load_calls), 1)
+        self.assertTrue((run / "model-load.json").is_file())
         self.assertEqual([json.loads(line)["stage"] for line in
                           (run / "residency.jsonl").read_text().splitlines()],
                          ["preflight", "arm-1-start", "arm-1-end", "arm-2-start",

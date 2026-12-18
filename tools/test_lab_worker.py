@@ -368,6 +368,29 @@ def verify_gpu_residency(client, config, model_digest, root, stage):
     return record
 
 
+def preload_gpu_model(client, config, root):
+    """Load the configured local model before asking /api/ps about residency.
+
+    An empty Ollama generate request loads weights without making a resident
+    decision. The saved context and generation options are supplied so the
+    subsequent /api/ps check inspects the configuration this run will use.
+    """
+    request = {"model": config["model"], "stream": False, "keep_alive": "2m",
+               "options": {"num_ctx": config["context"], "num_predict": config["tokens"],
+                           "temperature": config["temperature"]}}
+    started = time.perf_counter()
+    response = client.request("/api/generate", request, timeout=300, inference=True)
+    if not isinstance(response, dict) or response.get("done") is not True:
+        raise RuntimeError("Owned Ollama did not confirm that the configured model loaded.")
+    if response.get("model") not in (None, config["model"]):
+        raise RuntimeError("Owned Ollama loaded a different model than the saved profile.")
+    record = {"utc": datetime.now(timezone.utc).isoformat(), "model": config["model"],
+              "options": request["options"], "elapsed_seconds": round(time.perf_counter() - started, 3),
+              "load_duration_ns": response.get("load_duration")}
+    write_json(root / "model-load.json", record)
+    return record
+
+
 def gpu_release_receipt(clearance, *, stopped, lease_released, error=None, now=None,
                         synthetic=False):
     when = time.time() if now is None else now
@@ -639,6 +662,10 @@ def main():
                     if config["device"] == "gpu" and not synthetic_gpu else nullcontext()):
                 control.guard = guard
                 if config["device"] == "gpu" and not synthetic_gpu:
+                    guard.add(client)
+                    control.update(activity="Loading configured local model")
+                    control.update(model_load=preload_gpu_model(client, config, root))
+                    guard.check()
                     control.update(gpu_residency=verify_gpu_residency(
                         client, config, model_digest, root, "preflight"))
                 for index, arm in enumerate(config["arms"], 1):
