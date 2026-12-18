@@ -40,7 +40,11 @@ def key_at(root, *, create=False):
         else:
             with os.fdopen(descriptor, "wb") as target:
                 target.write(secrets.token_bytes(32))
-    key = path.read_bytes()
+    try:
+        key = path.read_bytes()
+    except OSError as exc:
+        raise ValueError(f"The private Test Lab clearance key is missing or unreadable at {path}; "
+                         "restore the configured Test Lab data root and key permissions before retrying.") from exc
     if len(key) != 32:
         raise ValueError("The private Test Lab clearance key is invalid.")
     return key

@@ -520,6 +520,9 @@ def report(root, config, status):
 
 def main():
     root = Path(sys.argv[1]).resolve()
+    configured_root = os.environ.get("YGG_TEST_LAB_ROOT")
+    if configured_root is not None and Path(configured_root).resolve() != root.parent.parent.resolve():
+        raise ValueError("Test Lab worker root does not match the backend-configured root; refusing clearance verification.")
     synthetic_gpu = (os.environ.get("YGG_TEST_LAB_SYNTHETIC_GPU") == "1" and
                      os.environ.get("YGG_TEST_LAB_MOCK") == "1")
     config = validate_config(json.loads((root / "config.json").read_text(encoding="utf-8")),

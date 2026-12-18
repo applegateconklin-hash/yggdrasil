@@ -564,6 +564,7 @@ class TestLab:
             db.commit()
             flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
             worker_env = os.environ.copy()
+            worker_env["YGG_TEST_LAB_ROOT"] = str(self.root.resolve())
             if self.mock_enabled:
                 worker_env["YGG_TEST_LAB_MOCK"] = "1"
             try:
