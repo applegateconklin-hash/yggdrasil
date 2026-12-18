@@ -165,6 +165,11 @@ class GpuFinalTests(unittest.TestCase):
                        (receipt["id"], receipt["run_id"], request_id, saved["id"], json.dumps(receipt)))
             db.execute("INSERT INTO runs VALUES (?,?,?,?,?)",
                        (receipt["run_id"], request_id, saved["id"], self.fake_now.isoformat(), "running"))
+        with closing(sqlite3.connect(lab.root / "lab.sqlite3")) as check:
+            persisted = check.execute("SELECT body,used FROM clearances WHERE id=?",
+                                      (receipt["id"],)).fetchone()
+            self.assertEqual(json.loads(persisted[0]), receipt)
+            self.assertEqual(persisted[1], 1)
         return run
 
     def test_consumed_receipt_is_claimed_before_failed_probe_and_cannot_retry(self):
