@@ -30,7 +30,7 @@ KINDS = ("mock", "cpu", "gpu")
 RUN_FILES = frozenset({"status.json", "config.json", "report.md", "results.json", "sha256.json",
                        "source_receipt.json", "profile.json", "forecast.json",
                        "clearance_receipt.json", "release.json", "resources.jsonl",
-                       "gpu_baseline.json",
+                       "gpu_baseline.json", "model-load.json",
                        "residency.jsonl",
                        "preflight-inference.jsonl"})
 ARM_FILES = frozenset({"actions.csv", "actions.jsonl", "inference.jsonl", "result.json"})
@@ -293,6 +293,7 @@ class TestLab:
                 "models": models["models"], "ollama_reachable": models["reachable"],
                 "mock_available": self.mock_enabled, "gpu_calendar_bridge": False,
                 "can_start_gpu": owner_gpu,
+                "run_root": str(self.root / "runs") if owner_gpu else None,
                 "limits": {"arms": 4, "decisions": 1000, "total_decisions": 2000,
                            "context": 32768, "tokens": 4096}}
 
@@ -334,6 +335,17 @@ class TestLab:
         body = json.loads(row[0])
         body["name"] = (body["name"][:74] + " copy")[:80]
         return self.save({"config": body})
+
+    def delete_config(self, identifier):
+        """Remove an editable preset while retaining every recorded run snapshot."""
+        identifier = clean_id(identifier)
+        with self.lock, closing(self.connect()) as db, db:
+            row = db.execute("SELECT id FROM configs WHERE id=?", (identifier,)).fetchone()
+            if row is None:
+                raise ValueError("The saved configuration is unavailable.")
+            retained = db.execute("SELECT COUNT(*) FROM runs WHERE config_id=?", (identifier,)).fetchone()[0]
+            db.execute("DELETE FROM configs WHERE id=?", (identifier,))
+        return {"id": identifier, "deleted": True, "runs_retained": retained}
 
     def runs(self):
         with closing(self.connect()) as db:

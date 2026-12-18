@@ -476,6 +476,16 @@ class TestLabTests(unittest.TestCase):
         run_id = self.lab.start({"config_id": saved["id"], "request_id": "d" * 32})["id"]
         self.lab.process.wait(timeout=30)
         self.assertEqual(self.lab.status(run_id)["state"], "COMPLETE")
+        self.assertEqual(post(f"/api/test-lab/config/{saved['id']}/delete", {}, token,
+                              "http://unrelated.example")[0], 403)
+        self.assertEqual(post(f"/api/test-lab/config/{saved['id']}/delete", {"extra": True}, token)[0], 403)
+        status, removed_config = post(f"/api/test-lab/config/{saved['id']}/delete", {}, token)
+        self.assertEqual(status, 200)
+        self.assertEqual(removed_config, {"id": saved["id"], "deleted": True, "runs_retained": 1})
+        self.assertFalse(any(item["id"] == saved["id"] for item in self.lab.configs()))
+        self.assertEqual(self.lab.status(run_id)["state"], "COMPLETE")
+        self.assertTrue(self.lab.export(run_id, "results.json").is_file())
+        self.assertEqual(post(f"/api/test-lab/config/{saved['id']}/delete", {}, token)[0], 400)
         lease = FileLease(self.lab.root / "worker.lock")
         try:
             status, refused = post(f"/api/test-lab/run/{run_id}/delete", {}, token)
@@ -499,6 +509,17 @@ class TestLabTests(unittest.TestCase):
         self.assertIn('api("test-lab/runs/cleanup", {})', source)
         self.assertIn('api("test-lab/shutdown", {})', source)
         self.assertNotIn('fetch(`/api/test-lab/${path}`, options)', source)
+
+    def test_console_keeps_advanced_controls_and_run_file_location(self):
+        source = (Path(__file__).resolve().parents[1] / "web" / "test-lab-console.js").read_text(
+            encoding="utf-8")
+        self.assertIn('node("strong", "Advanced")', source)
+        self.assertIn('advanced.append(features)', source)
+        self.assertIn('advanced.append(settingsSection)', source)
+        self.assertIn('"Where the files go"', source)
+        self.assertIn('test-lab/config/${id}/delete', source)
+        self.assertEqual(self.lab.capabilities(owner_gpu=True)["run_root"], str(self.lab.root / "runs"))
+        self.assertIsNone(self.lab.capabilities(owner_gpu=False)["run_root"])
 
     def test_launcher_rejects_stale_backend_without_console_asset(self):
         launcher = runpy.run_path(str(Path(__file__).resolve().parents[1] /

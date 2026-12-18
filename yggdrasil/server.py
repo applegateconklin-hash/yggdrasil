@@ -517,6 +517,10 @@ class LocalHandler(BaseHTTPRequestHandler):
                 result = lab.save(data)
             elif section == "config/duplicate":
                 result = lab.duplicate(data)
+            elif section.startswith("config/") and section.endswith("/delete"):
+                if mode != "admin" or self.private_transport or data:
+                    raise RequestDenied(403, "Delete saved configurations from the local Windows Administrator session.")
+                result = lab.delete_config(section[len("config/"):-len("/delete")])
             elif section == "readiness":
                 requested_config = data.get("config") if isinstance(data, dict) else None
                 if (isinstance(requested_config, dict) and requested_config.get("device") == "gpu"

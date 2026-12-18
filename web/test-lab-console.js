@@ -64,7 +64,7 @@ export function createTestLabConsole({api, report, onNavigate}) {
   let configs = [], runs = [], caps, runId, statusData, currentTab = "overview";
   let draftId, draft = initial(), savedDraft = JSON.stringify(draft), readiness;
   let armForActivity = 1, afterEvent = 0, followLatest = true, activityRows = [];
-  let polling = false, refreshError = "", tabNodes = {}, viewNodes = {}, draftForm;
+  let polling = false, refreshError = "", tabNodes = {}, viewNodes = {}, draftForm, advancedOpen = false;
 
   const changed = () => JSON.stringify(draft) !== savedDraft;
   const selectedRun = () => runs.find(run => run.id === runId);
@@ -151,6 +151,13 @@ export function createTestLabConsole({api, report, onNavigate}) {
       row.append(pick);
       if (cfg.id === draftId && changed()) row.append(node("span", "Draft · unsaved", "draft-mark"));
       if (cfg.id === draftId && !changed()) row.append(node("span", "Editable configuration", "draft-mark"));
+      if (caps?.can_start_gpu) {
+        const menu = node("details", undefined, "row-menu config-menu");
+        const summary = node("summary", "More"); summary.setAttribute("aria-label", `More actions for saved configuration ${cfg.name}, ${cfg.id.slice(0, 8)}`);
+        const menuBox = node("div", undefined, "row-menu-popover");
+        menuBox.append(button("Delete configuration…", () => deleteConfig(cfg.id), "menu-danger"));
+        menu.append(summary, menuBox); row.append(menu);
+      }
       configsBox.append(row);
     }
     runsBox.replaceChildren();
@@ -444,6 +451,12 @@ export function createTestLabConsole({api, report, onNavigate}) {
     }, "secondary"));
     experiment.append(presetRow); form.append(experiment);
 
+    const advanced = node("details", undefined, "form-section advanced-settings");
+    advanced.open = advancedOpen;
+    advanced.addEventListener("toggle", () => { advancedOpen = advanced.open; });
+    const advancedSummary = node("summary", undefined, "advanced-summary");
+    advancedSummary.append(node("strong", "Advanced"), node("span", undefined, "advanced-summary-values"));
+    advanced.append(advancedSummary);
     const features = node("section", undefined, "form-section feature-section");
     features.append(node("h2", "Arm features"), node("p", "Select each capability independently for each arm.", "muted"));
     const featureNote = node("p", "Habituation is unavailable in this candidate.", "feature-unavailable"); features.append(featureNote);
@@ -455,6 +468,7 @@ export function createTestLabConsole({api, report, onNavigate}) {
       th.append(field(`Arm ${index + 1} name`, textInput(`arm_${index}_name`, arm.name), "Distinct name, up to 32 characters."));
       const allCognition = button("All cognition features: " + (SWITCHES.every(key => arm.cognitive[key]) ? "On" : "Off"),
         () => {
+          readDraftForm();
           const allOn = !SWITCHES.every(key => draft.arms[index].cognitive[key]);
           draft.arms[index].cognitive = Object.fromEntries(SWITCHES.map(key => [key, allOn]));
           renderConfigure(true);
@@ -480,12 +494,9 @@ export function createTestLabConsole({api, report, onNavigate}) {
           (feature === "opportunities" ? draft.arms[0].opportunities : draft.arms[0].cognitive[feature]))) tr.classList.add("different");
       body.append(tr);
     }
-    matrix.append(body); tableWrap.append(matrix); features.append(tableWrap); form.append(features);
-
-    const details = node("details", undefined, "form-section advanced-settings");
-    const advancedSummary = node("summary", undefined, "advanced-summary");
-    advancedSummary.append(node("strong", "Model and execution settings"), node("span", undefined, "advanced-summary-values"));
-    details.append(advancedSummary);
+    matrix.append(body); tableWrap.append(matrix); features.append(tableWrap); advanced.append(features);
+    const settingsSection = node("section", undefined, "form-section advanced-model-settings");
+    settingsSection.append(node("h2", "Model and execution settings"));
     const settings = node("div", undefined, "field-grid advanced-grid");
     settings.append(field("CPU threads", textInput("cpu_threads", draft.cpu_threads, "number"), "1–32."),
       field("Context window", textInput("context", draft.context, "number"), "1,024–32,768 tokens."),
@@ -495,7 +506,7 @@ export function createTestLabConsole({api, report, onNavigate}) {
       field("Disposable fixture", selectInput("fixture", (caps?.fixtures || ["fresh"]).map(f => [f,
         f.startsWith("saved:") ? `Saved fixture · ${f.slice(6, 14)}` : f.replaceAll("_", " ")]), draft.fixture)),
       field("Simulation pace", selectInput("speed", [["fast", "Fastest valid"], ["normal", "Normal activity pace"]], draft.speed)));
-    details.append(settings); form.append(details);
+    settingsSection.append(settings); advanced.append(settingsSection); form.append(advanced);
     const validation = node("div", undefined, "draft-validation"); validation.setAttribute("aria-live", "polite");
     form.append(validation);
     const readinessBox = node("section", undefined, "config-readiness"); readinessBox.dataset.role = "readiness";
@@ -549,7 +560,7 @@ export function createTestLabConsole({api, report, onNavigate}) {
     const total = root.querySelector('[data-role="draft-total"]');
     if (total) total.textContent = `${draft.arms.length} arms × ${formatNum(draft.decisions)} = ${formatNum(draft.arms.length * draft.decisions)} accepted decisions`;
     const advanced = root.querySelector(".advanced-summary-values");
-    if (advanced) advanced.textContent = `Context ${formatNum(draft.context)} · output ${formatNum(draft.tokens)} · temp ${formatNum(draft.temperature)} · thinking ${draft.thinking || "off"} · ${formatNum(draft.cpu_threads)} CPU threads · ${draft.fixture} · ${draft.speed === "fast" ? "fastest valid" : "normal pace"}`;
+    if (advanced) advanced.textContent = `Arm features · context ${formatNum(draft.context)} · output ${formatNum(draft.tokens)} · ${draft.fixture}`;
     renderHeading();
     if (draftForm) {
       const errors = validateDraft(draft);
@@ -602,6 +613,16 @@ export function createTestLabConsole({api, report, onNavigate}) {
     const result = await api("test-lab/config/duplicate", {id: draftId});
     draftId = result.id; draft = result.config; savedDraft = JSON.stringify(draft); readiness = undefined;
     await loadData(); renderConfigure(true); setMessage("Configuration duplicated.", "success");
+  }
+  async function deleteConfig(id) {
+    const cfg = configs.find(item => item.id === id); if (!cfg) return;
+    const editing = draftId === id;
+    const unsaved = editing && changed() ? " Unsaved edits to this draft will also be discarded." : "";
+    if (!confirm(`Permanently delete saved configuration “${cfg.name}” (${id.slice(0, 8)})? Recorded runs and their files will remain.${unsaved}`)) return;
+    const result = await api(`test-lab/config/${id}/delete`, {});
+    if (editing) { draftId = undefined; draft = initial(); savedDraft = JSON.stringify(draft); readiness = undefined; }
+    await loadData(); renderRail(); renderConfigure(true);
+    setMessage(`Deleted saved configuration. ${result.runs_retained} recorded run${result.runs_retained === 1 ? "" : "s"} retained.`, "success");
   }
   function confirmDiscard() { return !changed() || confirm("Discard the unsaved configuration changes?"); }
   function loadConfig(id) {
@@ -723,12 +744,25 @@ export function createTestLabConsole({api, report, onNavigate}) {
     panel.replaceChildren();
     if (!runId || !statusData) { panel.append(node("p", "Select a run to inspect its evidence.", "empty-note")); return; }
     panel.append(node("p", `Evidence for ${statusData.config?.name || "recorded run"} · full run ID ${runId}`, "evidence-intro"));
+    const location = node("div", undefined, "evidence-location");
+    location.append(node("strong", "Where the files go"),
+      node("p", "Use Download below to save a copy to your browser's Downloads folder. Original run files stay on the Windows host."));
+    if (caps?.run_root) {
+      const path = `${caps.run_root}\\${runId}`;
+      location.append(node("code", path));
+      location.append(button("Copy folder path", async () => {
+        await navigator.clipboard.writeText(path); setMessage("Run folder path copied.", "success");
+      }, "secondary"));
+    }
+    panel.append(location);
     const available = new Set(statusData.exports_available || []);
     const groups = [
       ["Results", [["results.json", "JSON results"], ["report.md", "Comparison report"], ["status.json", "Recorded status"]]],
-      ["Provenance", [["sha256.json", "Evidence hashes"], ["source_receipt.json", "Source receipt"], ["profile.json", "Model profile"]]],
+      ["Provenance", [["config.json", "Recorded configuration"], ["sha256.json", "Evidence hashes"],
+        ["source_receipt.json", "Source receipt"], ["profile.json", "Model profile"]]],
       ["GPU and diagnostics", [["clearance_receipt.json", "Legacy owner-clearance record"], ["forecast.json", "Measured forecast"],
         ["gpu_baseline.json", "GPU desktop baseline"], ["resources.jsonl", "Resource trace"],
+        ["model-load.json", "Local model load"], ["residency.jsonl", "GPU model residency"],
         ["release.json", "GPU release receipt"], ["preflight-inference.jsonl", "Preflight inference trace"]]],
     ];
     for (const [title, entries] of groups) {

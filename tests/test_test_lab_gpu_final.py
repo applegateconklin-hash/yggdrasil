@@ -273,6 +273,8 @@ class GpuFinalTests(unittest.TestCase):
         self.assertTrue((run / "gpu-started").is_file())
         self.assertEqual(len(load_calls), 1)
         self.assertTrue((run / "model-load.json").is_file())
+        self.assertEqual(TestLab(self.root / "lab", mock_enabled=True).export(run.name, "model-load.json"),
+                         run / "model-load.json")
         self.assertEqual([json.loads(line)["stage"] for line in
                           (run / "residency.jsonl").read_text().splitlines()],
                          ["preflight", "arm-1-start", "arm-1-end", "arm-2-start",
