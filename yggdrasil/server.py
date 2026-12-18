@@ -525,12 +525,11 @@ class LocalHandler(BaseHTTPRequestHandler):
                 # the stable GPU sample must not block run controls.
                 return lambda: self.response(200, lab.readiness(data))
             elif section == "gpu/clearance":
-                if mode != "admin" or self.private_transport:
-                    raise RequestDenied(403, "GPU clearance requires the local Windows Administrator session.")
-                result = lab.authorize_gpu(data)
+                raise RequestDenied(410, "Owner clearance is retired; choose GPU and start the run from the local owner session.")
             elif section == "run/start":
-                if "clearance_id" in data and (mode != "admin" or self.private_transport):
-                    raise RequestDenied(403, "GPU Start requires the local Windows Administrator session.")
+                if (isinstance(data, dict) and (mode != "admin" or self.private_transport)
+                        and lab.config_device(data.get("config_id", "")) == "gpu"):
+                    raise RequestDenied(403, "GPU experiments can be started from the local owner session only.")
                 result = lab.start(data)
             elif section == "runs/cleanup":
                 if mode != "admin" or self.private_transport or data:

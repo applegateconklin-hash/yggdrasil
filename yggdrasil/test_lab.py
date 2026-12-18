@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import sqlite3
 import subprocess
@@ -20,12 +21,11 @@ import psutil
 from .cognitive import SWITCHES
 from .inference import Ollama, permitted_model
 from .store import FileLease
-from .test_lab_clearance import (make_receipt, stable_gpu_baseline, utc_value,
-                                validate_owner_window, verify_receipt)
+from .test_lab_clearance import stable_gpu_baseline
 
 
 FIXTURES = ("fresh", "journals", "reading", "projects", "intentions_v2")
-TEST_LAB_API_VERSION = 2
+TEST_LAB_API_VERSION = 3
 KINDS = ("mock", "cpu", "gpu")
 RUN_FILES = frozenset({"status.json", "config.json", "report.md", "results.json", "sha256.json",
                        "source_receipt.json", "profile.json", "forecast.json",
@@ -155,8 +155,8 @@ class TestLab:
         checks = []
         config = None
         try:
-            if not isinstance(data, dict) or set(data) != {"config", "end_utc", "attestations"}:
-                raise ValueError("Supply the current unsaved experiment settings and owner window fields.")
+            if not isinstance(data, dict) or set(data) != {"config"}:
+                raise ValueError("Supply the current unsaved experiment settings.")
             config = validate_config(data["config"], mock_enabled=self.mock_enabled)
             checks.append(self._check("Configuration", "READY", "Experiment settings pass validation."))
         except (ValueError, TypeError) as exc:
@@ -259,32 +259,20 @@ class TestLab:
                 checks.append(self._check("GPU baseline and workloads", "BLOCKED",
                                           "The existing fail-closed GPU preflight refused this sample. Resolve the reported condition and recheck.",
                                           {"reason": f"{type(exc).__name__}: {exc}", **latest}))
-            try:
-                if data["end_utc"] is None:
-                    raise ValueError("Choose a GPU window end time and confirm the owner attestations.")
-                validate_owner_window(data["end_utc"], data["attestations"], now=observed)
-                checks.append(self._check("Owner window and attestations", "READY",
-                                          "The supplied owner attestations and window satisfy receipt rules. This preview did not issue or reserve a receipt.",
-                                          {"end_utc": data["end_utc"], "attestations": data["attestations"]}))
-            except (ValueError, TypeError) as exc:
-                checks.append(self._check("Owner window and attestations", "BLOCKED",
-                                          str(exc), "Set a valid current window and affirm all required owner checks before Start."))
         else:
             checks.append(self._check("GPU preflight", "UNKNOWN", "Not applicable to this CPU/mock configuration."))
-            checks.append(self._check("Owner window and attestations", "UNKNOWN",
-                                      "Not required for this CPU/mock configuration."))
         return self._readiness_result(observed, expires, checks, model_profile)
 
     @staticmethod
     def _readiness_result(observed, expires, checks, profile):
         blockers = [check for check in checks if check["state"] == "BLOCKED" and not check.get("start_only")]
         unknown = [check for check in checks if check["state"] == "UNKNOWN" and not check.get("start_only")
-                   and check["name"] not in {"GPU preflight", "Owner window and attestations"}]
+                   and check["name"] != "GPU preflight"]
         aggregate = "BLOCKED" if blockers else "UNKNOWN" if unknown else "READY"
         return {"state": aggregate, "observed_utc": observed.isoformat(),
                 "expires_utc": datetime.fromtimestamp(expires, timezone.utc).isoformat(),
                 "model_profile": profile, "checks": checks,
-                "summary": ("Recheck required conditions at Start; this preview is not authorization."
+                "summary": ("Preview only; GPU telemetry, model and lease are revalidated at Start."
                             if aggregate == "READY" else "Resolve BLOCKED checks before Start."
                             if aggregate == "BLOCKED" else "Some checks could not be verified; Start remains fail-closed.")}
 
@@ -304,7 +292,7 @@ class TestLab:
                     "opportunities": True, "habituation": False},
                 "models": models["models"], "ollama_reachable": models["reachable"],
                 "mock_available": self.mock_enabled, "gpu_calendar_bridge": False,
-                "gpu_owner_attested": True, "can_clear_gpu": owner_gpu,
+                "can_start_gpu": owner_gpu,
                 "limits": {"arms": 4, "decisions": 1000, "total_decisions": 2000,
                            "context": 32768, "tokens": 4096}}
 
@@ -312,6 +300,14 @@ class TestLab:
         with closing(self.connect()) as db:
             return [{"id": row["id"], **json.loads(row["body"])} for row in db.execute(
                 "SELECT id,body FROM configs ORDER BY updated DESC LIMIT 100")]
+
+    def config_device(self, identifier):
+        identifier = clean_id(identifier)
+        with closing(self.connect()) as db:
+            row = db.execute("SELECT body FROM configs WHERE id=?", (identifier,)).fetchone()
+        if row is None:
+            raise ValueError("Save the experiment configuration first.")
+        return validate_config(json.loads(row[0]), mock_enabled=self.mock_enabled)["device"]
 
     def save(self, data):
         body = validate_config(data.get("config"), mock_enabled=self.mock_enabled)
@@ -481,28 +477,6 @@ class TestLab:
             rows = [json.loads(line) for line in source if line.strip()]
         return {"actions": [row for row in rows if row["event_id"] > after][-50:]}
 
-    def authorize_gpu(self, data):
-        if not isinstance(data, dict) or set(data) != {"config_id", "request_id", "end_utc", "attestations"}:
-            raise ValueError("A GPU clearance needs the exact saved configuration and owner confirmations.")
-        config_id, request_id = clean_id(data["config_id"]), clean_id(data["request_id"])
-        with self.lock, closing(self.connect()) as db, db:
-            row = db.execute("SELECT body FROM configs WHERE id=?", (config_id,)).fetchone()
-            if row is None:
-                raise ValueError("Save the GPU experiment configuration first.")
-            config = validate_config(json.loads(row[0]), mock_enabled=self.mock_enabled)
-            if config["device"] != "gpu":
-                raise ValueError("Owner clearance applies only to an exact GPU configuration.")
-            if db.execute("SELECT 1 FROM clearances WHERE request_id=?", (request_id,)).fetchone():
-                raise ValueError("This GPU clearance request has already been issued.")
-            receipt = make_receipt(self.root, config=config, config_id=config_id,
-                                   request_id=request_id, run_id=uuid4().hex,
-                                   end_utc=data["end_utc"], acknowledgments=data["attestations"],
-                                   now=utc_value(os.environ["YGG_TEST_LAB_SYNTHETIC_NOW"])
-                                   if self.synthetic_gpu else None)
-            db.execute("INSERT INTO clearances VALUES (?,?,?,?,?,0)",
-                       (receipt["id"], receipt["run_id"], request_id, config_id, json.dumps(receipt)))
-        return {key: value for key, value in receipt.items() if key != "signature"}
-
     def start(self, data):
         request_id = clean_id(data.get("request_id"))
         config_id = clean_id(data.get("config_id"))
@@ -520,51 +494,38 @@ class TestLab:
             config = validate_config(json.loads(row[0]), mock_enabled=self.mock_enabled)
             receipt = None
             if config["device"] == "gpu":
-                if "clearance_id" not in data:
-                    raise ValueError("GPU clearance is required before Start.")
-                clearance_id = clean_id(data.get("clearance_id"))
-                clearance = db.execute("SELECT body,used FROM clearances WHERE id=?", (clearance_id,)).fetchone()
-                if clearance is None or clearance["used"]:
-                    raise ValueError("GPU clearance is unavailable or was already used.")
-                receipt = json.loads(clearance["body"])
-                verify_receipt(self.root, receipt, config=config, run_id=receipt["run_id"],
-                               request_id=request_id,
-                               now=utc_value(os.environ["YGG_TEST_LAB_SYNTHETIC_NOW"])
-                               if self.synthetic_gpu else None)
-                if receipt["config_id"] != config_id:
-                    raise ValueError("GPU clearance belongs to a different saved configuration.")
                 if not self.synthetic_gpu:
                     try:
                         stable_gpu_baseline()
                     except RuntimeError as exc:
                         raise ValueError(f"GPU Start refused: {exc}") from exc
-            elif set(data) != {"config_id", "request_id"}:
-                raise ValueError("CPU and mock experiments do not accept GPU clearance data.")
+            if set(data) != {"config_id", "request_id"}:
+                raise ValueError("Experiment Start accepts only its saved configuration and request ID.")
             if config["device"] != "mock" and not self.synthetic_gpu:
                 inventory = Ollama().status()
                 if not inventory["reachable"]:
                     raise ValueError("Local Ollama is unavailable. Start Ollama, then retry Test Lab.")
                 if config["model"] not in inventory["models"]:
                     raise ValueError("The selected model is not installed locally. No model will be downloaded.")
-            identifier = receipt["run_id"] if receipt else uuid4().hex
+            identifier = uuid4().hex
             directory = self.root / "runs" / identifier
             directory.mkdir()
             (directory / "config.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
-            if receipt:
-                (directory / "clearance.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
-                (directory / "clearance_receipt.json").write_text(json.dumps(
-                    {key: value for key, value in receipt.items() if key != "signature"}, indent=2) + "\n",
-                    encoding="utf-8")
-                db.execute("UPDATE clearances SET used=1 WHERE id=? AND used=0", (receipt["id"],))
             now = datetime.now(timezone.utc).isoformat()
             db.execute("INSERT INTO runs VALUES (?,?,?,?,?)", (identifier, request_id, config_id, now, "running"))
-            # The worker independently verifies the consumed receipt. Publish
-            # both records before it starts; waiting for ready inside an open
-            # SQLite transaction would make this run invisible to that check.
+            # Publish the run before the worker starts so history and control
+            # endpoints can observe it during readiness.
             db.commit()
             flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
             worker_env = os.environ.copy()
             worker_env["YGG_TEST_LAB_ROOT"] = str(self.root.resolve())
+            launch_token = secrets.token_urlsafe(32)
+            (directory / "launch.json").write_text(json.dumps({
+                "token_sha256": hashlib.sha256(launch_token.encode("utf-8")).hexdigest(),
+                "run_id": identifier, "config_sha256": hashlib.sha256(
+                    json.dumps(config, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest(),
+            }), encoding="utf-8")
+            worker_env["YGG_TEST_LAB_LAUNCH_TOKEN"] = launch_token
             if self.mock_enabled:
                 worker_env["YGG_TEST_LAB_MOCK"] = "1"
             try:
@@ -580,7 +541,7 @@ class TestLab:
                 raise ValueError(message) from exc
             self.active = identifier
             ready = directory / "worker-ready"
-            deadline = time.monotonic() + (15 if receipt else 3)
+            deadline = time.monotonic() + 15
             while not ready.is_file() and self.process.poll() is None and time.monotonic() < deadline:
                 time.sleep(.02)
             if not ready.is_file():

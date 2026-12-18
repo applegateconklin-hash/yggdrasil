@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import secrets
 import shutil
 import sqlite3
 import subprocess
@@ -361,11 +362,13 @@ def verify_gpu_residency(client, config, model_digest, root, stage):
 def gpu_release_receipt(clearance, *, stopped, lease_released, error=None, now=None,
                         synthetic=False):
     when = time.time() if now is None else now
-    remaining = None if synthetic else utc_value(clearance["end_utc"]).timestamp() - when
+    remaining = (None if synthetic or not clearance else
+                 utc_value(clearance["end_utc"]).timestamp() - when)
     return {"owned_process_stopped": stopped, "host_lease_released": lease_released,
             "error": error, "seconds_before_window_end": round(remaining, 3)
             if remaining is not None else None,
             "within_approved_window": remaining > 0 if remaining is not None else None,
+            "mode": "legacy_clearance" if clearance else "owner_started",
             "utc": datetime.fromtimestamp(when, timezone.utc).isoformat()}
 
 
@@ -455,8 +458,6 @@ def run_arm(root, index, arm, source, source_hash, config, control, guard, provi
                         forecast = round(max(1.88, (time.monotonic() - control.started_wall) / total_done)
                                          * 1.25 * remaining, 2)
                         control.update(forecast_remaining_seconds=forecast)
-                        if forecast > control.cutoff - time.time():
-                            raise TimeoutError("Remaining decisions no longer fit the GPU clearance window.")
             on_action.count = 0
             completed = run_until_actions(sim, target=config["decisions"], lab_target=True,
                                           wall_limit=max(1, control.cutoff - time.time()),
@@ -522,11 +523,22 @@ def main():
     root = Path(sys.argv[1]).resolve()
     configured_root = os.environ.get("YGG_TEST_LAB_ROOT")
     if configured_root is not None and Path(configured_root).resolve() != root.parent.parent.resolve():
-        raise ValueError("Test Lab worker root does not match the backend-configured root; refusing clearance verification.")
+        raise ValueError("Test Lab worker root does not match the backend-configured root.")
     synthetic_gpu = (os.environ.get("YGG_TEST_LAB_SYNTHETIC_GPU") == "1" and
                      os.environ.get("YGG_TEST_LAB_MOCK") == "1")
     config = validate_config(json.loads((root / "config.json").read_text(encoding="utf-8")),
                              mock_enabled=os.environ.get("YGG_TEST_LAB_MOCK") == "1")
+    launch_path = root / "launch.json"
+    if not launch_path.is_file():
+        raise ValueError("Test Lab worker must be launched by the backend for this exact run and configuration.")
+    launch = json.loads(launch_path.read_text(encoding="utf-8"))
+    token = os.environ.get("YGG_TEST_LAB_LAUNCH_TOKEN", "")
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    expected_config_hash = hashlib.sha256(json.dumps(
+        config, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    if (not token or not secrets.compare_digest(token_hash, launch.get("token_sha256", ""))
+            or launch.get("run_id") != root.name or launch.get("config_sha256") != expected_config_hash):
+        raise ValueError("Test Lab worker must be launched by the backend for this exact run and configuration.")
     gpu_lease = None
     gpu_baseline = None
     clearance = None
@@ -535,25 +547,17 @@ def main():
     if synthetic_gpu:
         status["synthetic_gpu_mock_transport"] = True
     if config["device"] == "gpu":
-        if not (root / "clearance.json").is_file():
-            raise ValueError("GPU Test Lab execution requires an owner clearance receipt.")
-        clearance = json.loads((root / "clearance.json").read_text(encoding="utf-8"))
-        verify_receipt(root.parent.parent, clearance, config=config, run_id=root.name,
-                       now=utc_value(os.environ["YGG_TEST_LAB_SYNTHETIC_NOW"]) if synthetic_gpu else None)
-        with closing(sqlite3.connect(root.parent.parent / "lab.sqlite3")) as db:
-            row = db.execute("SELECT body,used FROM clearances WHERE id=?", (clearance["id"],)).fetchone()
-        if row is None or row[1] != 1 or json.loads(row[0]) != clearance:
-            raise ValueError("GPU clearance has not been consumed for this run.")
-        # Claim the receipt before *any* resource probe. A failed first probe
-        # must never leave a direct-worker retry path for a consumed receipt.
+        # Direct owner Start: no calendar receipt or time-window attestation.
+        # Machine-level contention checks and the worker lease still apply.
+        # A per-run marker prevents a second invocation from replaying one
+        # already-started experiment after its worker lease has been released.
         with (root / "gpu-started").open("x", encoding="ascii") as started:
-            started.write("single use\n")
-    cutoff = (utc_value(clearance["end_utc"]).timestamp() - 120 if clearance and not synthetic_gpu else
-              time.time() + (600 if config["device"] == "mock" else 4 * 3600))
+            started.write("owner start\n")
+    cutoff = time.time() + (600 if config["device"] == "mock" else 4 * 3600)
     control = Control(root, status, cutoff)
     lease = None
     try:
-        if clearance:
+        if config["device"] == "gpu":
             gpu_lease = FileLease(Path(tempfile.gettempdir()) / "brokkr-yggdrasil-gpu.lock")
             if not synthetic_gpu:
                 gpu_baseline = stable_gpu_baseline()
@@ -567,7 +571,7 @@ def main():
             lease.close()
         if gpu_lease is not None:
             gpu_lease.close()
-        if clearance:
+        if config["device"] == "gpu":
             status["gpu_release"] = gpu_release_receipt(
                 clearance, stopped=True, lease_released=True, synthetic=synthetic_gpu)
             write_json(root / "release.json", status["gpu_release"])
@@ -587,8 +591,7 @@ def main():
         write_json(root / "source_receipt.json", {str(path.relative_to(Path(__file__).resolve().parents[1])):
                                                    digest(path) for path in source_files})
         control.update(config_sha256=config_hash(config), source_sha256=digest(Path(__file__)))
-        if clearance:
-            control.update(clearance={key: value for key, value in clearance.items() if key != "signature"})
+        control.update(gpu_start_mode="owner_started" if config["device"] == "gpu" else None)
         source, source_hash = prepare(root, config)
         control.update(fixture_sha256=source_hash)
         @contextmanager
@@ -623,18 +626,15 @@ def main():
             with LabGuard(cutoff, control, owned_process=service) as guard, (
                     GpuMonitor(root, service, guard, gpu_baseline["compute_pids"],
                                gpu_baseline["compute_names"], gpu_baseline["compute_created"])
-                    if clearance and not synthetic_gpu else nullcontext()):
+                    if config["device"] == "gpu" and not synthetic_gpu else nullcontext()):
                 control.guard = guard
-                if clearance and not synthetic_gpu:
-                    forecast = measured_gpu_forecast(root, source, config, client.port, cutoff)
-                    control.update(preflight_forecast_seconds=forecast["forecast_seconds"])
-                    guard.check()
+                if config["device"] == "gpu" and not synthetic_gpu:
                     control.update(gpu_residency=verify_gpu_residency(
                         client, config, model_digest, root, "preflight"))
                 for index, arm in enumerate(config["arms"], 1):
                     control.check_cancel()
                     guard.check()
-                    if clearance and not synthetic_gpu:
+                    if config["device"] == "gpu" and not synthetic_gpu:
                         present = next((item for item in client.request("/api/tags", timeout=3)["models"]
                                         if item.get("name") == config["model"]), None)
                         if present is None or present.get("digest") != model_digest:
@@ -649,7 +649,7 @@ def main():
                                 root / f"arm-{index}" / "inference.jsonl")
                     status["arms"].append(result)
                     guard.check()
-                    if clearance and not synthetic_gpu:
+                    if config["device"] == "gpu" and not synthetic_gpu:
                         control.update(gpu_residency=verify_gpu_residency(
                             client, config, model_digest, root, f"arm-{index}-end"))
                     if index < len(config["arms"]):
@@ -659,7 +659,7 @@ def main():
                             raise LabStopped(result.get("error", "An arm was cancelled."))
                         raise RuntimeError(result.get("error", "An arm failed validation or missed its target."))
                 guard.check()
-                if clearance and not synthetic_gpu:
+                if config["device"] == "gpu" and not synthetic_gpu:
                     control.update(gpu_residency=verify_gpu_residency(
                         client, config, model_digest, root, "final"))
         status["state"] = "COMPLETE"
@@ -692,9 +692,9 @@ def main():
             status["gpu_release"] = gpu_release_receipt(
                 clearance, stopped=stopped, lease_released=lease_released,
                 error=release_error, synthetic=synthetic_gpu)
-            if not stopped or not lease_released or status["gpu_release"]["within_approved_window"] is False:
+            if not stopped or not lease_released:
                 status["state"] = "BLOCKED"
-                status["error"] = "GPU release was late or could not be verified."
+                status["error"] = "GPU process release or shared lease release could not be verified."
             write_json(root / "release.json", status["gpu_release"])
         status["wall_seconds"] = round(time.monotonic() - control.started_wall, 3)
         status["simulated_seconds"] = round(sum(a.get("simulated_seconds") or 0 for a in status["arms"]), 3)

@@ -16,7 +16,7 @@ from uuid import uuid4
 from tests.test_test_lab import config
 from yggdrasil.inference import Ollama
 from yggdrasil.test_lab import TestLab
-from yggdrasil.test_lab_clearance import ACKS, stable_gpu_baseline
+from yggdrasil.test_lab_clearance import stable_gpu_baseline
 
 
 class ReadinessTests(unittest.TestCase):
@@ -27,7 +27,7 @@ class ReadinessTests(unittest.TestCase):
         self.lab = TestLab(self.root, mock_enabled=True)
 
     def payload(self, value=None):
-        return {"config": value or config(), "end_utc": None, "attestations": {}}
+        return {"config": value or config()}
 
     def test_mock_readiness_is_read_only_and_has_expiring_timestamp(self):
         db_before = (self.root / "lab.sqlite3").read_bytes()
@@ -103,10 +103,7 @@ class ReadinessTests(unittest.TestCase):
     def _gpu_payload(self):
         sample = config()
         sample.update(device="gpu", model="qwen3.8:27b")
-        now = datetime.now(timezone.utc)
-        end = (now + timedelta(hours=2)).isoformat()
-        attestations = dict.fromkeys(ACKS, True) | {"after_hours_override": True}
-        return {"config": sample, "end_utc": end, "attestations": attestations}
+        return {"config": sample}
 
     def _patch_gpu(self, utilization):
         return (patch("yggdrasil.test_lab.Ollama.status", return_value={"reachable": True,
@@ -125,9 +122,8 @@ class ReadinessTests(unittest.TestCase):
         self.assertEqual(gpu["detail"]["gpu_percent"], 33)
         self.assertIn("limit 25%", gpu["detail"]["reason"])
         self.assertIn("free VRAM", gpu["detail"]["reason"])
-        window = next(check for check in result["checks"] if check["name"] == "Owner window and attestations")
-        self.assertEqual(window["state"], "READY")
-        self.assertIn("did not issue or reserve", window["summary"])
+        self.assertFalse(any("window" in check["name"].lower() or "attestation" in check["name"].lower()
+                             for check in result["checks"]))
 
     def test_clear_gpu_snapshot_reports_release_safe_ready_state(self):
         patches = self._patch_gpu(10)
@@ -196,7 +192,7 @@ class ReadinessTests(unittest.TestCase):
             def terminate(self): self.terminated = True
             def wait(self, timeout=None): return 0
         with patch("yggdrasil.test_lab.subprocess.Popen", return_value=Hanging()), \
-                patch("yggdrasil.test_lab.time.monotonic", side_effect=[0, 4]), \
+                patch("yggdrasil.test_lab.time.monotonic", side_effect=[0, 16]), \
                 patch("yggdrasil.test_lab.time.sleep"):
             with self.assertRaisesRegex(ValueError, "timed out before readiness"):
                 other.start({"config_id": other_config, "request_id": uuid4().hex})
@@ -214,9 +210,6 @@ class ReadinessTests(unittest.TestCase):
                                      "YGG_TEST_LAB_SYNTHETIC_NOW": now.isoformat()}):
             lab.synthetic_gpu = True
             request_id = uuid4().hex
-            receipt = lab.authorize_gpu({"config_id": saved["id"], "request_id": request_id,
-                "end_utc": (now + timedelta(hours=2)).isoformat(),
-                "attestations": dict.fromkeys(ACKS, True) | {"after_hours_override": True}})
             blocked = {"state": "BLOCKED", "error": "RuntimeError: GPU preflight refused: GPU utilization 33% (limit 25%), free VRAM 14564/24564 MiB."}
             release = {"owned_process_stopped": True, "host_lease_released": True,
                        "within_approved_window": True}
@@ -234,9 +227,8 @@ class ReadinessTests(unittest.TestCase):
 
             with patch("yggdrasil.test_lab.subprocess.Popen", side_effect=spawn):
                 with self.assertRaisesRegex(ValueError, "GPU utilization 33%"):
-                    lab.start({"config_id": saved["id"], "request_id": request_id,
-                               "clearance_id": receipt["id"]})
-        run = lab.root / "runs" / receipt["run_id"]
+                    lab.start({"config_id": saved["id"], "request_id": request_id})
+        run = next((lab.root / "runs").iterdir())
         status_bytes = (run / "status.json").read_bytes()
         self.assertEqual(json.loads(status_bytes), blocked)
         self.assertEqual(json.loads((run / "results.json").read_text()), blocked)
@@ -244,7 +236,7 @@ class ReadinessTests(unittest.TestCase):
         self.assertEqual((run / "worker.log").read_text(), "")
         self.assertEqual((run / "status.json").read_bytes(), status_bytes)
         with closing(sqlite3.connect(lab.root / "lab.sqlite3")) as db:
-            self.assertEqual(db.execute("SELECT state FROM runs WHERE id=?", (receipt["run_id"],)).fetchone()[0],
+            self.assertEqual(db.execute("SELECT state FROM runs WHERE id=?", (run.name,)).fetchone()[0],
                              "BLOCKED")
 
 

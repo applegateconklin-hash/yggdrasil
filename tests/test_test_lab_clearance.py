@@ -95,34 +95,25 @@ class TestLabClearanceTests(unittest.TestCase):
             verify_receipt(self.root, tampered, config=self.sample,
                            run_id="c" * 32, now=daytime)
 
-    def test_synthetic_gpu_receipt_runs_mock_and_cannot_be_reused(self):
+    def test_synthetic_gpu_runs_directly_without_owner_clearance(self):
         environment = {"YGG_TEST_LAB_MOCK": "1", "YGG_TEST_LAB_SYNTHETIC_GPU": "1",
                        "YGG_TEST_LAB_SYNTHETIC_NOW": self.now.isoformat()}
         with patch.dict(os.environ, environment):
             lab = TestLab(self.root / "lab", mock_enabled=True)
-            saved = lab.save({"config": self.sample})
+            gpu_sample = dict(self.sample, device="gpu", model="qwen3.8:27b")
+            saved = lab.save({"config": gpu_sample})
             request = "f" * 32
-            clearance = lab.authorize_gpu({"config_id": saved["id"], "request_id": request,
-                                           "end_utc": (self.now + timedelta(hours=2)).isoformat(),
-                                           "attestations": dict.fromkeys(ACKS, True)})
-            with self.assertRaisesRegex(ValueError, "clearance"):
-                lab.start({"config_id": saved["id"], "request_id": request})
-            run = lab.start({"config_id": saved["id"], "request_id": request,
-                             "clearance_id": clearance["id"]})
+            run = lab.start({"config_id": saved["id"], "request_id": request})
             lab.process.wait(timeout=20)
             result = lab.status(run["id"])
             self.assertEqual(result["state"], "COMPLETE")
             self.assertTrue(result["synthetic_gpu_mock_transport"])
             self.assertEqual([arm["qualified"] for arm in result["arms"]], [3, 3])
-            self.assertEqual(lab.start({"config_id": saved["id"], "request_id": request,
-                                        "clearance_id": clearance["id"]}),
+            self.assertEqual(lab.start({"config_id": saved["id"], "request_id": request}),
                              {"id": run["id"], "duplicate": True})
-            with self.assertRaisesRegex(ValueError, "already used"):
-                lab.start({"config_id": saved["id"], "request_id": "e" * 32,
-                           "clearance_id": clearance["id"]})
             self.assertTrue((lab.root / "runs" / run["id"] / "release.json").is_file())
-            self.assertEqual(json.loads((lab.root / "runs" / run["id"] / "clearance_receipt.json")
-                                        .read_text(encoding="utf-8"))["calendar_source"], "owner_attested")
+            release = json.loads((lab.root / "runs" / run["id"] / "release.json").read_text(encoding="utf-8"))
+            self.assertEqual(release["mode"], "owner_started")
             self.assertTrue(lab.export(run["id"], "source_receipt.json").is_file())
             self.assertTrue(lab.export(run["id"], "profile.json").is_file())
             folder = lab.root / "runs" / run["id"]
@@ -130,16 +121,7 @@ class TestLabClearanceTests(unittest.TestCase):
                                     cwd=Path(__file__).resolve().parents[1], capture_output=True,
                                     text=True, timeout=8, env=os.environ.copy())
             self.assertNotEqual(direct.returncode, 0)
-            self.assertIn("gpu-started", direct.stderr + direct.stdout)
-            receipt_path = folder / "clearance.json"
-            altered = json.loads(receipt_path.read_text(encoding="utf-8"))
-            altered["end_utc"] = (self.now + timedelta(hours=3)).isoformat()
-            receipt_path.write_text(json.dumps(altered), encoding="utf-8")
-            direct = subprocess.run([sys.executable, "-m", "tools.test_lab_worker", str(folder)],
-                                    cwd=Path(__file__).resolve().parents[1], capture_output=True,
-                                    text=True, timeout=8, env=os.environ.copy())
-            self.assertNotEqual(direct.returncode, 0)
-            self.assertIn("signature", direct.stderr + direct.stdout)
+            self.assertIn("must be launched by the backend", direct.stderr + direct.stdout)
 
     def test_gpu_probe_rejects_competing_compute_and_missing_telemetry(self):
         processes = "43210, C:\\Program Files\\Ollama\\ollama.exe\n"

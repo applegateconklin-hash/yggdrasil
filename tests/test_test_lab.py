@@ -56,7 +56,7 @@ class TestLabTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "installed local"):
             validate_config(sample, mock_enabled=True)
 
-    def test_direct_worker_refuses_gpu_before_creating_a_fixture(self):
+    def test_direct_worker_requires_backend_launch_before_creating_a_fixture(self):
         run = self.root / "lab" / "runs" / ("a" * 32)
         run.mkdir(parents=True)
         sample = config()
@@ -66,7 +66,7 @@ class TestLabTests(unittest.TestCase):
                                 cwd=Path(__file__).resolve().parents[1], capture_output=True,
                                 text=True, timeout=8)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("GPU", result.stderr + result.stdout)
+        self.assertIn("must be launched by the backend", result.stderr + result.stdout)
         self.assertFalse((run / "fixture.sqlite3").exists())
 
     def test_1000_decision_limit_and_total_budget(self):
@@ -426,10 +426,9 @@ class TestLabTests(unittest.TestCase):
         status, session = post("/api/session", {"mode": "admin"})
         self.assertEqual(status, 200)
         token = session["token"]
-        self.assertEqual(post("/api/test-lab/readiness", {"config": config(), "end_utc": None,
-                     "attestations": {}}, token, "http://unrelated.example")[0], 403)
-        status, ready = post("/api/test-lab/readiness", {"config": config(), "end_utc": None,
-                             "attestations": {}}, token)
+        self.assertEqual(post("/api/test-lab/readiness", {"config": config()}, token,
+                              "http://unrelated.example")[0], 403)
+        status, ready = post("/api/test-lab/readiness", {"config": config()}, token)
         self.assertEqual(status, 200)
         self.assertEqual(ready["state"], "READY")
         self.assertEqual(post("/api/test-lab/not-an-operation", {}, token)[0], 404)
@@ -465,13 +464,14 @@ class TestLabTests(unittest.TestCase):
         self.assertIn('try { await lab.renew(); }', source)
         self.assertIn('catch (error) { report(error.message); }', source)
 
-    def test_gpu_ui_time_override_does_not_replace_resource_attestations(self):
+    def test_gpu_ui_starts_without_owner_window_attestations(self):
         source = (Path(__file__).resolve().parents[1] / "web" / "test-lab.js").read_text(
             encoding="utf-8")
-        self.assertIn('"after_hours_override"', source)
-        for check in ("calendar_checked", "projects_released", "owner_activity_clear"):
-            self.assertIn(f'"{check}"', source)
-        self.assertIn("daytime override changes only the time-of-day rule", source)
+        self.assertNotIn("after_hours_override", source)
+        for check in ("calendar_checked", "projects_released", "owner_activity_clear", "gpu_end"):
+            self.assertNotIn(check, source)
+        self.assertIn("Start runs immediately", source)
+        self.assertIn("GPU load", source)
 
     def test_standalone_cli_launch_reconnect_and_graceful_shutdown(self):
         with socket.socket() as probe:

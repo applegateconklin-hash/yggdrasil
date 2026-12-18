@@ -93,19 +93,8 @@ export function createTestLab({api, report}) {
     form.append(el("h3", "Configure experiment"), grid,
       el("p", "Choose 1–1,000 accepted decisions per arm, with at most 2,000 across all arms.", "muted"));
     const gpu = form.querySelector('select[name="device"] option[value="gpu"]');
-    gpu.disabled = !capabilities?.can_clear_gpu;
-    if (gpu.disabled) form.append(el("p", "GPU Start requires a local Windows Administrator clearance. Phone grants may monitor and cancel.", "muted"));
-    if (config.device === "gpu" && capabilities?.can_clear_gpu) {
-      const clearance = el("fieldset", undefined, "lab-clearance");
-      clearance.append(el("legend", "Owner-attested GPU resource window"),
-        el("p", "Calendar availability and competing-project release are owner attestations; the app still checks GPU processes, VRAM, model residency and deadlines. The daytime override changes only the time-of-day rule.", "muted"),
-        field("Window ends (this computer's local time)", input("datetime-local", localDateTime(new Date(Date.now() + 2 * 3600000)), "gpu_end")),
-        field("I checked relevant calendars for this window", input("checkbox", false, "calendar_checked")),
-        field("Competing projects released the GPU", input("checkbox", false, "projects_released")),
-        field("My own GPU activity is clear", input("checkbox", false, "owner_activity_clear")),
-        field("I authorize this run outside the standard 18:00–08:00 hours", input("checkbox", false, "after_hours_override")));
-      form.append(clearance);
-    }
+    gpu.disabled = !capabilities?.can_start_gpu;
+    if (config.device === "gpu") form.append(el("p", "Start runs immediately. GPU load, competing workloads, VRAM, model profile and active Test Lab lease are checked at Start and monitored during the run.", "muted"));
     form.elements.device.addEventListener("change", () => { readForm(); drawForm(); });
     const arms = el("div", undefined, "lab-arms");
     config.arms.forEach((arm, index) => {
@@ -140,7 +129,7 @@ export function createTestLab({api, report}) {
     controls.append(act("Check readiness", checkReadiness),
       act("Save configuration", save, "primary"), act("Duplicate saved", duplicate),
       act("Preset: 1,000 memory OFF / ON", () => {
-        readForm(); config.device = capabilities?.can_clear_gpu ? "gpu" : "cpu";
+        readForm(); config.device = capabilities?.can_start_gpu ? "gpu" : "cpu";
         config.decisions = 1000; config.speed = "fast";
         config.arms = [blankArm("Memory OFF"), blankArm("Memory ON", true)];
         selected = undefined; drawForm();
@@ -152,7 +141,7 @@ export function createTestLab({api, report}) {
     if (readinessSnapshot) renderReadiness();
     form.addEventListener("submit", event => event.preventDefault());
     form.addEventListener("change", () => {
-      start.pending = undefined; start.clearance = undefined;
+      start.pending = undefined;
       readinessSnapshot = undefined;
       clearTimeout(readinessTimer);
       if (readinessPanel) readinessPanel.replaceChildren(el("p", "Settings changed. Check readiness again.", "muted"));
@@ -184,18 +173,12 @@ export function createTestLab({api, report}) {
       list.append(row);
     }
     readinessPanel.append(list);
-    if (snapshot.state === "READY") readinessPanel.append(el("p", "Preview only: no GPU clearance was issued, no resource reserved and no inference started. All checks are revalidated at Start.", "muted"));
+    if (snapshot.state === "READY") readinessPanel.append(el("p", "Preview only: no resource was reserved and no inference started. GPU and model conditions are checked again at Start.", "muted"));
   }
 
   async function checkReadiness() {
     readForm();
-    const values = form ? new FormData(form) : new FormData();
-    const endValue = values.get("gpu_end");
-    const end = endValue ? new Date(String(endValue)) : null;
-    const attestations = Object.fromEntries(["calendar_checked", "projects_released", "owner_activity_clear", "after_hours_override"]
-      .map(key => [key, values.has(key)]));
-    readinessSnapshot = await api("test-lab/readiness", {config,
-      end_utc: end && !Number.isNaN(end.getTime()) ? end.toISOString() : null, attestations});
+    readinessSnapshot = await api("test-lab/readiness", {config});
     renderReadiness();
   }
 
@@ -211,26 +194,10 @@ export function createTestLab({api, report}) {
     selected = result.id; config = result.config; await renew();
   }
   async function start() {
-    const gpuInputs = config.device === "gpu" ? new FormData(form) : null;
-    let gpuRequest;
-    if (gpuInputs) {
-      const end = new Date(String(gpuInputs.get("gpu_end")));
-      if (Number.isNaN(end.getTime())) throw new Error("Choose a valid local window end time.");
-      const attestations = Object.fromEntries(["calendar_checked", "projects_released", "owner_activity_clear",
-        "after_hours_override"]
-        .map(key => [key, gpuInputs.has(key)]));
-      if (["calendar_checked", "projects_released", "owner_activity_clear"]
-          .some(key => !attestations[key])) throw new Error("Confirm all three resource checks before GPU Start.");
-      gpuRequest = {end_utc: end.toISOString(), attestations};
-    }
     await save();
     const requestId = start.pending ?? (start.pending = crypto.randomUUID().replaceAll("-", ""));
-    if (gpuRequest && !start.clearance) start.clearance = await api("test-lab/gpu/clearance",
-      {config_id: selected, request_id: requestId, ...gpuRequest});
-    const result = await api("test-lab/run/start", {config_id: selected, request_id: requestId,
-      ...(start.clearance ? {clearance_id: start.clearance.id} : {})});
+    const result = await api("test-lab/run/start", {config_id: selected, request_id: requestId});
     start.pending = undefined;
-    start.clearance = undefined;
     runId = result.id; lastAction = 0;
     readinessSnapshot = undefined;
     await renew(); await pollRun();
@@ -281,7 +248,7 @@ export function createTestLab({api, report}) {
     for (const [path, label] of [["results.json", "JSON results"], ["report.md", "Comparison report"],
       ["status.json", "Live status"], ["sha256.json", "Evidence hashes"],
       ["source_receipt.json", "Source receipt"], ["profile.json", "Model profile"],
-      ["clearance_receipt.json", "Owner clearance"], ["forecast.json", "Measured forecast"],
+      ["clearance_receipt.json", "Legacy clearance record"], ["forecast.json", "Measured forecast"],
       ["gpu_baseline.json", "GPU desktop baseline"],
       ["resources.jsonl", "Resource trace"], ["release.json", "GPU release receipt"],
       ["preflight-inference.jsonl", "Preflight inference trace"]]) {
@@ -342,7 +309,7 @@ export function createTestLab({api, report}) {
           `(${Math.round(state.estimated_remaining_seconds)}s remaining)` : "finished")),
       el("p", `Inference ${state.last_latency_seconds ?? "—"}s · ${state.tokens_per_second ?? "—"} tokens/s`),
       el("p", `CPU ${state.resources?.cpu_percent ?? "—"}% · RAM ${state.resources?.ram_percent ?? "—"}% · GPU ${state.resources?.gpu_percent ?? "—"}% · VRAM ${state.resources?.vram_used_mib ?? "—"} MiB`),
-      el("p", `Source ${state.source_sha256?.slice(0, 12) ?? "—"} · fixture ${state.fixture_sha256?.slice(0, 12) ?? "—"} · config ${state.config_sha256?.slice(0, 12) ?? "—"} · GPU receipt ${state.clearance?.id?.slice(0, 12) ?? "none"}`),
+      el("p", `Source ${state.source_sha256?.slice(0, 12) ?? "—"} · fixture ${state.fixture_sha256?.slice(0, 12) ?? "—"} · config ${state.config_sha256?.slice(0, 12) ?? "—"} · GPU start ${state.gpu_start_mode ?? "—"}`),
       state.error ? el("p", state.error, "diagnostic") : el("p", "Disposable world only.", "muted"));
     const controls = el("div", undefined, "actions");
     if (["running", "paused", "starting"].includes(state.state)) controls.append(

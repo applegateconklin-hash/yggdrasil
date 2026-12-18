@@ -6,6 +6,7 @@ import io
 import json
 import os
 from pathlib import Path
+import hashlib
 import sqlite3
 import subprocess
 import sys
@@ -20,7 +21,7 @@ from tools.test_lab_worker import (LabOllama, gpu_release_receipt, main,
                                    verify_gpu_residency)
 from yggdrasil.inference import Ollama
 from yggdrasil.test_lab import TestLab
-from yggdrasil.test_lab_clearance import ACKS, gpu_snapshot, make_receipt, verify_receipt
+from yggdrasil.test_lab_clearance import gpu_snapshot
 
 
 DIGEST = "a" * 64
@@ -150,34 +151,30 @@ class GpuFinalTests(unittest.TestCase):
 
     def setup_run(self):
         lab = TestLab(self.root / "lab", mock_enabled=True)
-        saved = lab.save({"config": self.sample})
+        sample = gpu_config()
+        saved = lab.save({"config": sample})
         request_id = uuid4().hex
-        receipt = make_receipt(lab.root, config=self.sample, config_id=saved["id"],
-                               request_id=request_id, run_id=uuid4().hex,
-                               end_utc=(self.fake_now + timedelta(hours=2)).isoformat(),
-                               acknowledgments=dict.fromkeys(ACKS, True), now=self.fake_now)
-        run = lab.root / "runs" / receipt["run_id"]
+        run_id = uuid4().hex
+        run = lab.root / "runs" / run_id
         run.mkdir()
-        (run / "config.json").write_text(json.dumps(self.sample), encoding="utf-8")
-        (run / "clearance.json").write_text(json.dumps(receipt), encoding="utf-8")
+        (run / "config.json").write_text(json.dumps(sample), encoding="utf-8")
+        token = "fixture-launch-token"
+        self.launch_token = token
+        expected_config = hashlib.sha256(json.dumps(
+            sample, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        (run / "launch.json").write_text(json.dumps({
+            "token_sha256": hashlib.sha256(token.encode()).hexdigest(),
+            "run_id": run_id, "config_sha256": expected_config}), encoding="utf-8")
         with closing(sqlite3.connect(lab.root / "lab.sqlite3")) as db, db:
-            db.execute("INSERT INTO clearances VALUES (?,?,?,?,?,1)",
-                       (receipt["id"], receipt["run_id"], request_id, saved["id"], json.dumps(receipt)))
             db.execute("INSERT INTO runs VALUES (?,?,?,?,?)",
-                       (receipt["run_id"], request_id, saved["id"], self.fake_now.isoformat(), "running"))
-        with closing(sqlite3.connect(lab.root / "lab.sqlite3")) as check:
-            persisted = check.execute("SELECT body,used FROM clearances WHERE id=?",
-                                      (receipt["id"],)).fetchone()
-            self.assertEqual(json.loads(persisted[0]), receipt)
-            self.assertEqual(persisted[1], 1)
+                       (run_id, request_id, saved["id"], self.fake_now.isoformat(), "running"))
         return run
 
-    def test_consumed_receipt_is_claimed_before_failed_probe_and_cannot_retry(self):
+    def test_direct_owner_run_claimed_before_failed_probe_and_cannot_retry(self):
         run = self.setup_run()
-        with patch.dict(os.environ, {"YGG_TEST_LAB_MOCK": "1"}), patch.object(
+        with patch.dict(os.environ, {"YGG_TEST_LAB_MOCK": "1",
+                                     "YGG_TEST_LAB_LAUNCH_TOKEN": self.launch_token}), patch.object(
                 sys, "argv", ["test_lab_worker", str(run)]), patch(
-                "tools.test_lab_worker.verify_receipt", side_effect=lambda root, receipt, **kw:
-                verify_receipt(root, receipt, now=self.fake_now, **{k: v for k, v in kw.items() if k != "now"})), patch(
                 "tools.test_lab_worker.stable_gpu_baseline", side_effect=RuntimeError("busy GPU")):
             self.assertEqual(main(), 1)
             self.assertEqual(json.loads((run / "status.json").read_text())["state"], "BLOCKED")
@@ -187,7 +184,7 @@ class GpuFinalTests(unittest.TestCase):
                 main()
 
     def test_no_socket_owned_gpu_path_completes_both_arms_and_releases(self):
-        """Run the real clearance/preflight/arm path with only transport and OS mocked."""
+        """Run the direct-start/preflight/arm path with only transport and OS mocked."""
         run = self.setup_run()
         service = FakeService()
         service.stopped = False
@@ -221,10 +218,9 @@ class GpuFinalTests(unittest.TestCase):
         sample = {"gpu_utilization_percent": 10, "gpu_memory_used_mib": 21000,
                   "gpu_memory_total_mib": 24564, "compute_pids": [],
                   "compute_names": {}, "compute_created": {}}
-        with patch.dict(os.environ, {"YGG_TEST_LAB_MOCK": "1"}), patch.object(
+        with patch.dict(os.environ, {"YGG_TEST_LAB_MOCK": "1",
+                                     "YGG_TEST_LAB_LAUNCH_TOKEN": self.launch_token}), patch.object(
                 sys, "argv", ["test_lab_worker", str(run)]), patch(
-                "tools.test_lab_worker.verify_receipt", side_effect=lambda root, receipt, **kw:
-                verify_receipt(root, receipt, now=self.fake_now, **{k: v for k, v in kw.items() if k != "now"})), patch(
                 "tools.test_lab_worker.stable_gpu_baseline", return_value=baseline), patch(
                 "tools.test_lab_worker.gpu_snapshot", return_value=sample), patch(
                 "tools.test_lab_worker.QualificationJob", fake_job), patch(
@@ -237,14 +233,14 @@ class GpuFinalTests(unittest.TestCase):
         result = json.loads((run / "results.json").read_text())
         self.assertEqual(result["state"], "COMPLETE")
         self.assertEqual([arm["qualified"] for arm in result["arms"]], [2, 2])
-        self.assertTrue(result["gpu_release"]["within_approved_window"])
+        self.assertEqual(result["gpu_release"]["mode"], "owner_started")
         self.assertTrue(result["gpu_release"]["owned_process_stopped"])
         self.assertTrue((run / "gpu-started").is_file())
         self.assertEqual([json.loads(line)["stage"] for line in
                           (run / "residency.jsonl").read_text().splitlines()],
                          ["preflight", "arm-1-start", "arm-1-end", "arm-2-start",
                           "arm-2-end", "final"])
-        self.assertGreaterEqual(len(calls), 5)
+        self.assertGreaterEqual(len(calls), 4)
         for payload in calls:
             self.assertEqual(payload["model"], self.sample["model"])
             self.assertEqual(payload["think"], False)

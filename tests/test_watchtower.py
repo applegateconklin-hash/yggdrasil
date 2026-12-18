@@ -10,6 +10,7 @@ from threading import Thread
 import unittest
 
 from tests.support import MockProvider, until
+from tests.test_test_lab import config as test_lab_config
 from tools.local_api import local_request
 from yggdrasil.knowledge import LocalArchive
 from yggdrasil.server import LocalServer, WatchtowerServer
@@ -91,7 +92,14 @@ class WatchtowerTests(unittest.TestCase):
         self.assertEqual(self.request("/api/test-lab/readiness", {"config": {"device": "gpu"}},
                                       allowed)[0], 403,
                          "GPU process diagnostics remain local to the Windows Administrator session.")
-        self.assertEqual(self.request("/api/test-lab/gpu/clearance", {}, allowed)[0], 403)
+        self.assertEqual(self.request("/api/test-lab/gpu/clearance", {}, allowed)[0], 410)
+        gpu_config = test_lab_config()
+        gpu_config.update(device="gpu", model="qwen3.8:27b")
+        status, saved, _ = self.request("/api/test-lab/config/save", {"config": gpu_config}, allowed)
+        self.assertEqual(status, 200)
+        self.assertEqual(self.request("/api/test-lab/run/start",
+                                      {"config_id": saved["id"], "request_id": "a" * 32}, allowed)[0], 403,
+                         "Remote lab grants cannot start GPU work.")
         self.access.revoke(device)
         self.assertEqual(self.request("/api/test-lab/configs", headers=allowed)[0], 401)
 
