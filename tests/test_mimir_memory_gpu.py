@@ -13,8 +13,10 @@ from tempfile import TemporaryDirectory
 import time
 import threading
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
+import tools.mimir_memory_gpu as gpu
 from tests.support import MockProvider, stalled_ollama
 from tools.mimir_accelerated import VirtualClock
 from tools.mimir_cpu_opportunity import fixture
@@ -32,6 +34,110 @@ from yggdrasil.store import Store
 
 
 class MemoryHarnessTests(unittest.TestCase):
+    def test_launcher_preflight_and_shared_deadline_attribute_exact_arm_receipts(self):
+        """Exercise main(), not just arm(), without a socket or owned model child."""
+        class FakeService:
+            pid = 12345
+            returncode = None
+
+            def poll(self):
+                return self.returncode
+
+            def wait(self, timeout):
+                self.returncode = 0
+                return 0
+
+        class FakeJob:
+            def __init__(self, **_):
+                self.service = FakeService()
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_):
+                self.service.returncode = 0
+
+        class FakeClient:
+            port = 1
+
+            def request(self, path, timeout=3):
+                if path == "/api/ps":
+                    return {"models": [{"size": 20, "size_vram": 20, "context_length": 4096}]}
+                raise AssertionError(path)
+
+        @contextmanager
+        def fake_isolated(job, *_args, **_kwargs):
+            yield FakeClient(), job.service, "test-version"
+
+        def no_socket(_client, path, payload=None, timeout=3, inference=False):
+            if path == "/api/ps":
+                return {"models": []}
+            if path == "/api/tags":
+                return {"models": [{"name": gpu.MODEL}]}
+            if path == "/api/show":
+                return {"model_info": {"fixture": True},
+                        "modelfile": "FROM C:/synthetic/blobs/sha256-" + "a" * 64,
+                        "thinking": {"values": [False]}}
+            if path == "/api/chat":
+                return {"done": True, "message": {"content": '{"choice":"idle"}'}}
+            raise AssertionError(path)
+
+        def fake_git(args, **_kwargs):
+            return SimpleNamespace(stdout="" if args[1] == "status" else "a" * 40)
+
+        with TemporaryDirectory() as root:
+            output = Path(root) / "combined"
+            patches = (
+                patch.object(gpu, "validate_hour_cutoff", return_value=time.time() + 1800),
+                patch.object(gpu, "QualificationJob", FakeJob),
+                patch.object(gpu, "isolated_ollama", fake_isolated),
+                patch.object(gpu, "tag_digest", return_value=gpu.EXPECTED_DIGEST),
+                patch.object(gpu, "port", return_value=1),
+                patch.object(gpu.subprocess, "run", side_effect=fake_git),
+                patch.object(Ollama, "request", new=no_socket),
+                patch.object(sys, "argv", ["mimir_memory_gpu", str(output),
+                                                "--cutoff-utc", "2026-12-18T00:00:00+00:00"]),
+            )
+            from contextlib import ExitStack
+            with ExitStack() as stack:
+                for item in patches:
+                    stack.enter_context(item)
+                gpu.main()
+            status = json.loads((output / "status.json").read_text(encoding="utf-8"))
+            self.assertEqual(status["disposition"], "COMPLETE")
+            self.assertEqual(status["profile_receipt"]["owned_ollama_pid"], 12345)
+            self.assertEqual(status["profile_receipt"]["digest"], gpu.EXPECTED_DIGEST)
+            self.assertEqual(status["release_receipt"]["exit_code"], 0)
+            self.assertGreater(status["release_receipt"]["seconds_before_resource_boundary"], 0)
+            self.assertEqual([arm["accepted"] for arm in status["arms"]], [200, 200])
+            for label, arm_result in zip(("memory-off", "memory-on"), status["arms"]):
+                traced = [json.loads(line) for line in (output / label / "actions.jsonl").read_text(
+                    encoding="utf-8").splitlines()]
+                pairs = {(row["event_id"], row["details"]["decision"]) for row in traced}
+                observed = {(row["event_id"], row["decision_id"])
+                            for row in arm_result["commit_observations"]}
+                self.assertEqual(len(arm_result["commit_observations"]), 200)
+                self.assertEqual(observed, pairs)
+                self.assertEqual(arm_result["late_commit_events"], [])
+
+    def test_foreign_late_receipt_with_recycled_event_id_is_excluded(self):
+        with TemporaryDirectory() as root:
+            path = Path(root)
+            source, digest = fixture(path, "journals")
+            with closing(Store(source, create=False)) as store:
+                next_event = store.db.execute("SELECT max(id) + 1 FROM events").fetchone()[0]
+            with AbsoluteDeadline(time.time() + 60) as guard:
+                guard.late_commit_pairs.append((next_event, "another-arm-decision"))
+                guard.late_commit_events.append(next_event)
+                guard.commit_observations.append({"event_id": next_event,
+                                                  "decision_id": "another-arm-decision",
+                                                  "seconds_from_cutoff": 0.1, "late": True})
+                result = arm(MockProvider(), source, digest, path / "current", False,
+                             time.time() + 60, target=50, commit_guard=guard)
+            self.assertEqual(result["accepted"], 50)
+            self.assertEqual(len(result["commit_observations"]), 50)
+            self.assertEqual(result["late_commit_events"], [])
+
     @staticmethod
     def controlled_case(root, provider, guard, store_type=Store):
         source, _ = fixture(root, "journals")

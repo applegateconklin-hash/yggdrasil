@@ -74,6 +74,7 @@ class AbsoluteDeadline:
         self.precommit_checks = []
         self.commit_observations = []
         self.late_commit_events = []
+        self.late_commit_pairs = []
         self.lock = threading.Lock()
         self.thread = threading.Thread(target=self._watch, name="qualification-deadline", daemon=True)
 
@@ -136,6 +137,7 @@ class AbsoluteDeadline:
                                          "late": late})
         if late:
             self.late_commit_events.append(event_id)
+            self.late_commit_pairs.append((event_id, decision_id))
             raise TimeoutError("A disposable action committed after the qualification cutoff.")
 
     def __exit__(self, *_):
@@ -367,11 +369,12 @@ def arm(provider, source, source_hash, directory, enabled, cutoff, *, target=50,
         result["disposition"] = "COMPLETE"
     actual, traced, recovered = reconcile_action_trace(clone, directory / "actions.jsonl", after)
     measured = measure(clone, after=after)
-    events = dict(actual)
+    actual_pairs = set(actual)
     ids = {decision for _, decision in actual}
     admissions = [item for item in commit_guard.admissions if item["decision_id"] in ids]
     precommits = [item for item in commit_guard.precommit_checks if item["decision_id"] in ids]
-    observations = [item for item in commit_guard.commit_observations if item["event_id"] in events]
+    observations = [item for item in commit_guard.commit_observations
+                    if (item["event_id"], item["decision_id"]) in actual_pairs]
     admitted = {item["decision_id"] for item in admissions if item["seconds_from_cutoff"] < 0}
     prechecked = {item["decision_id"] for item in precommits if item["seconds_from_cutoff"] < 0}
     observed = {(item["event_id"], item["decision_id"])
@@ -401,7 +404,8 @@ def arm(provider, source, source_hash, directory, enabled, cutoff, *, target=50,
                                               if commit_guard is not None else None),
                   admissions=admissions, precommit_checks=precommits,
                   commit_observations=observations,
-                  late_commit_events=[event for event in commit_guard.late_commit_events if event in events])
+                  late_commit_events=[event for event, decision in commit_guard.late_commit_pairs
+                                      if (event, decision) in actual_pairs])
     if (not identity_match or qualified != len(actual) or len(actual) > target or
             in_flight or (attempts is not None and attempts > target * 2) or
             (problem is None and qualified != target)):
