@@ -25,10 +25,22 @@ from yggdrasil.inference import Ollama
 from yggdrasil.knowledge import LocalArchive
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import FileLease, Store
+from yggdrasil.test_lab import validate_config
 
 
 class LabStopped(RuntimeError):
     pass
+
+
+MAX_INFERENCE_TRACE_BYTES = 256 * 1024 * 1024
+MAX_ACTION_TRACE_BYTES = 64 * 1024 * 1024
+
+
+def append_bounded(wire, row, limit, label):
+    wire.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
+    wire.flush()
+    if wire.tell() > limit:
+        raise RuntimeError(f"{label} exceeded its {limit} byte limit; partial evidence was retained.")
 
 
 def write_json(path, value):
@@ -82,10 +94,10 @@ class FixtureInference:
             action = {"choice": "awaken", "title": "Mock resident", "body": "A disposable test fixture."}
         else:
             action = {"choice": "idle"}
-        self.wire.write(json.dumps({"ordinal": self.calls, "model": "mock:fixture", "mock": True,
-                                    "observation_sha256": hashlib.sha256(observation.encode()).hexdigest(),
-                                    "choice": action, "prompt_eval_count": 0, "eval_count": 0}) + "\n")
-        self.wire.flush()
+        append_bounded(self.wire, {"ordinal": self.calls, "model": "mock:fixture", "mock": True,
+                                   "observation_sha256": hashlib.sha256(observation.encode()).hexdigest(),
+                                   "choice": action, "prompt_eval_count": 0, "eval_count": 0},
+                       MAX_INFERENCE_TRACE_BYTES, "Inference trace")
         return action, {"prompt_eval_count": 0, "eval_count": 0}
 
     def cancel(self):
@@ -131,8 +143,7 @@ class LabOllama(Ollama):
             if "output" in row and row["elapsed_seconds"]:
                 self.tokens_per_second = round(row["output"].get("eval_count", 0) /
                                                row["elapsed_seconds"], 2)
-            self.wire.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
-            self.wire.flush()
+            append_bounded(self.wire, row, MAX_INFERENCE_TRACE_BYTES, "Inference trace")
 
 
 class LabGuard(AbsoluteDeadline):
@@ -168,7 +179,7 @@ class Control:
         if self.command() == "cancel":
             raise LabStopped("The owner cancelled the experiment.")
 
-    def before_cycle(self, sim, speed):
+    def wait_if_paused(self):
         self.check_cancel()
         while self.command() == "pause":
             if self.status.get("state") != "paused":
@@ -176,6 +187,13 @@ class Control:
             if time.time() >= self.cutoff:
                 raise TimeoutError("The run deadline passed while paused.")
             time.sleep(.15)
+            self.check_cancel()
+        self.check_cancel()
+
+    def before_cycle(self, sim, speed):
+        self.wait_if_paused()
+        if time.time() >= self.cutoff:
+            raise TimeoutError("The run deadline passed before the next decision.")
         if speed == "normal":
             with sim.store.lock:
                 state = sim.world(sim.store.db)
@@ -184,13 +202,15 @@ class Control:
             while time.monotonic() < until:
                 self.check_cancel()
                 if self.command() == "pause":
-                    while self.command() == "pause":
-                        self.check_cancel()
-                        time.sleep(.15)
-                    until = time.monotonic() + remaining
+                    still_due = max(0, until - time.monotonic())
+                    self.wait_if_paused()
+                    until = time.monotonic() + still_due
                 if time.time() >= self.cutoff:
                     raise TimeoutError("The normal-speed run exceeded its deadline.")
                 time.sleep(min(.15, max(0, until - time.monotonic())))
+            self.wait_if_paused()
+            if time.time() >= self.cutoff:
+                raise TimeoutError("The normal-speed run exceeded its deadline.")
 
     def update(self, **fields):
         self.status.update(fields)
@@ -259,8 +279,7 @@ def run_arm(root, index, arm, source, source_hash, config, control, guard, provi
         start_tick = sim.tick()
         try:
             def on_action(row):
-                trace.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
-                trace.flush()
+                append_bounded(trace, row, MAX_ACTION_TRACE_BYTES, "Action trace")
                 count = on_action.count = on_action.count + 1
                 elapsed = time.monotonic() - started
                 remaining_actions = config["decisions"] - count + (len(config["arms"]) - index) * config["decisions"]
@@ -275,9 +294,10 @@ def run_arm(root, index, arm, source, source_hash, config, control, guard, provi
                                tokens_per_second=getattr(provider, "tokens_per_second", None),
                                last_action={key: row[key] for key in ("event_id", "kind", "summary")})
             on_action.count = 0
-            completed = run_until_actions(sim, target=config["decisions"], allow_small=True,
+            completed = run_until_actions(sim, target=config["decisions"], lab_target=True,
                                           wall_limit=max(1, control.cutoff - time.time()),
-                                          simulated_limit=86400, max_cycles=config["decisions"] * 3,
+                                          simulated_limit=config["decisions"] * 3600,
+                                          max_cycles=config["decisions"] * 3,
                                           before_cycle=lambda current: control.before_cycle(current, config["speed"]),
                                           on_action=on_action)
         except BaseException as exc:
@@ -336,9 +356,12 @@ def report(root, config, status):
 
 def main():
     root = Path(sys.argv[1]).resolve()
+    config = validate_config(json.loads((root / "config.json").read_text(encoding="utf-8")),
+                             mock_enabled=os.environ.get("YGG_TEST_LAB_MOCK") == "1")
+    if config["device"] == "gpu":
+        raise ValueError("GPU Test Lab execution is disabled until worker-level clearance is approved.")
     lease = FileLease(root.parent.parent / "worker.lock")
     (root / "worker-ready").write_text("ready\n", encoding="ascii")
-    config = json.loads((root / "config.json").read_text(encoding="utf-8"))
     status = {"state": "starting", "began_utc": datetime.now(timezone.utc).isoformat(),
               "config": config, "arms": [], "completed": 0, "requested": config["decisions"]}
     cutoff = time.time() + (600 if config["device"] == "mock" else 4 * 3600)

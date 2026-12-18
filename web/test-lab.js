@@ -83,12 +83,13 @@ export function createTestLab({api, report}) {
       field("Temperature", input("number", config.temperature, "temperature", 0, 2, .01)),
       field("Thinking", select("thinking", [["false", "Off"], ["low", "Low"],
         ["medium", "Medium"], ["high", "High"]], config.thinking)),
-      field("Accepted decisions per arm", input("number", config.decisions, "decisions", 1, 200, 1)),
+      field("Accepted decisions per arm", input("number", config.decisions, "decisions", 1, 1000, 1)),
       field("Fixture", select("fixture", (capabilities?.fixtures ?? ["fresh"]).map(v =>
         [v, v.startsWith("saved:") ? `Saved disposable ${v.slice(6, 14)}` : v.replaceAll("_", " ")]), config.fixture)),
       field("Pace", select("speed", [["fast", "Fastest valid"], ["normal", "Normal activity pace"]], config.speed)),
       field("Arms", select("arm_count", [1, 2, 3, 4].map(n => [String(n), String(n)]), config.arms.length)));
-    form.append(el("h3", "Configure experiment"), grid);
+    form.append(el("h3", "Configure experiment"), grid,
+      el("p", "Choose 1–1,000 accepted decisions per arm, with at most 2,000 across all arms.", "muted"));
     const gpu = form.querySelector('select[name="device"] option[value="gpu"]');
     gpu.disabled = !capabilities?.gpu_calendar_bridge;
     if (gpu.disabled) form.append(el("p", "GPU runs require a verified shared-resource clearance bridge; CPU and mock runs remain available.", "muted"));

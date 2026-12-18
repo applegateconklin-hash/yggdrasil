@@ -55,7 +55,7 @@ def validate_config(value, *, mock_enabled=False):
     if not model_valid:
         raise ValueError("Choose an installed local model.")
     bounds = (("cpu_threads", 1, 32), ("context", 1024, 32768), ("tokens", 64, 4096),
-              ("decisions", 1, 200))
+              ("decisions", 1, 1000))
     for key, low, high in bounds:
         if type(value[key]) is not int or not low <= value[key] <= high:
             raise ValueError(f"{key} must be between {low} and {high}.")
@@ -70,6 +70,8 @@ def validate_config(value, *, mock_enabled=False):
     arms = value["arms"]
     if not isinstance(arms, list) or not 1 <= len(arms) <= 4:
         raise ValueError("Use one to four comparison arms.")
+    if len(arms) * value["decisions"] > 2000:
+        raise ValueError("The total run budget is 2,000 accepted decisions.")
     seen = set()
     for arm in arms:
         if not isinstance(arm, dict) or set(arm) != {"name", "opportunities", "cognitive", "habituation"}:
@@ -128,7 +130,8 @@ class TestLab:
                     "opportunities": True, "habituation": False},
                 "models": models["models"], "ollama_reachable": models["reachable"],
                 "mock_available": self.mock_enabled, "gpu_calendar_bridge": False,
-                "limits": {"arms": 4, "decisions": 200, "context": 32768, "tokens": 4096}}
+                "limits": {"arms": 4, "decisions": 1000, "total_decisions": 2000,
+                           "context": 32768, "tokens": 4096}}
 
     def configs(self):
         with closing(self.connect()) as db:
@@ -228,10 +231,13 @@ class TestLab:
             now = datetime.now(timezone.utc).isoformat()
             db.execute("INSERT INTO runs VALUES (?,?,?,?,?)", (identifier, request_id, config_id, now, "running"))
             flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+            worker_env = os.environ.copy()
+            if self.mock_enabled:
+                worker_env["YGG_TEST_LAB_MOCK"] = "1"
             with (directory / "worker.log").open("wb") as output:
                 self.process = subprocess.Popen([sys.executable, "-m", "tools.test_lab_worker", str(directory)],
                                                 cwd=self.project, stdout=output, stderr=subprocess.STDOUT,
-                                                creationflags=flags)
+                                                creationflags=flags, env=worker_env)
             self.active = identifier
             ready = directory / "worker-ready"
             deadline = time.monotonic() + 3

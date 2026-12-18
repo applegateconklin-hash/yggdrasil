@@ -6,11 +6,14 @@ import http.client
 import json
 import os
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
-from threading import Thread
+from threading import RLock, Thread
 import time
 import unittest
 from unittest.mock import patch
+from types import SimpleNamespace
 
 from yggdrasil.test_lab import TestLab, validate_config
 from yggdrasil.server import LocalServer, WatchtowerServer
@@ -19,7 +22,8 @@ from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
 from yggdrasil.watchtower import DeviceAccess
 from tests.support import MockProvider
-from tools.test_lab_worker import Control
+from tools.test_lab_worker import Control, append_bounded
+from tools.mimir_accelerated import run_until_actions
 
 
 def config():
@@ -50,6 +54,53 @@ class TestLabTests(unittest.TestCase):
         sample["model"] = "https://remote.example/model"
         with self.assertRaisesRegex(ValueError, "installed local"):
             validate_config(sample, mock_enabled=True)
+
+    def test_direct_worker_refuses_gpu_before_creating_a_fixture(self):
+        run = self.root / "lab" / "runs" / ("a" * 32)
+        run.mkdir(parents=True)
+        sample = config()
+        sample["model"], sample["device"] = "qwen3.8:27b", "gpu"
+        (run / "config.json").write_text(json.dumps(sample), encoding="utf-8")
+        result = subprocess.run([sys.executable, "-m", "tools.test_lab_worker", str(run)],
+                                cwd=Path(__file__).resolve().parents[1], capture_output=True,
+                                text=True, timeout=8)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("GPU", result.stderr + result.stdout)
+        self.assertFalse((run / "fixture.sqlite3").exists())
+
+    def test_1000_decision_limit_and_total_budget(self):
+        sample = config()
+        sample["decisions"] = 1000
+        self.assertEqual(validate_config(sample, mock_enabled=True)["decisions"], 1000)
+        sample["arms"].append({**sample["arms"][0], "name": "C"})
+        with self.assertRaisesRegex(ValueError, "total"):
+            validate_config(sample, mock_enabled=True)
+        sample["decisions"] = 1001
+        with self.assertRaisesRegex(ValueError, "decisions"):
+            validate_config(sample, mock_enabled=True)
+        with self.assertRaisesRegex(ValueError, "controlled disposable"):
+            run_until_actions(SimpleNamespace(controlled=True), target=201, allow_small=True)
+
+    def test_direct_worker_rejects_untyped_configuration(self):
+        run = self.root / "lab" / "runs" / ("b" * 32)
+        run.mkdir(parents=True)
+        sample = config()
+        sample["context"] = "4096"
+        (run / "config.json").write_text(json.dumps(sample), encoding="utf-8")
+        result = subprocess.run([sys.executable, "-m", "tools.test_lab_worker", str(run)],
+                                cwd=Path(__file__).resolve().parents[1], capture_output=True,
+                                text=True, timeout=8,
+                                env=os.environ | {"YGG_TEST_LAB_MOCK": "1"})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("context", result.stderr + result.stdout)
+        self.assertFalse((run / "fixture.sqlite3").exists())
+
+    def test_output_ceiling_keeps_the_complete_last_record(self):
+        path = self.root / "trace.jsonl"
+        with path.open("w", encoding="utf-8") as wire:
+            with self.assertRaisesRegex(RuntimeError, "partial evidence was retained"):
+                append_bounded(wire, {"action": "complete"}, 4, "Trace")
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"action": "complete"})
 
     def test_two_arm_mock_run_replay_exports_and_fixture_preservation(self):
         saved = self.lab.save({"config": config()})
@@ -131,6 +182,69 @@ class TestLabTests(unittest.TestCase):
         worker.join(timeout=3)
         self.assertFalse(worker.is_alive())
         self.assertEqual(control.status["state"], "running")
+
+    def test_normal_wait_pause_and_deadline(self):
+        run = self.root / "normal-control"
+        run.mkdir()
+        command = run / "control.json"
+        sim = SimpleNamespace(store=SimpleNamespace(lock=RLock()),
+                              world=lambda db: {"activity": {"until": .5}, "tick": 0},
+                              next_due=.5, clock=lambda: 0)
+        sim.store.db = object()
+        control = Control(run, {"state": "running"}, time.time() + .5)
+        failures = []
+        worker = Thread(target=lambda: self._capture_control(control, sim, failures))
+        worker.start()
+        self.addCleanup(worker.join, 2)
+        self.addCleanup(command.write_text, '{"command":"resume"}', encoding="utf-8")
+        time.sleep(.05)
+        command.write_text('{"command":"pause"}', encoding="utf-8")
+        deadline = time.monotonic() + 2
+        while control.status["state"] != "paused" and time.monotonic() < deadline:
+            time.sleep(.01)
+        self.assertEqual(control.status["state"], "paused")
+        self.assertTrue(worker.is_alive())
+        worker.join(timeout=1.5)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(failures, ["TimeoutError"])
+
+    def test_normal_wait_pause_resume_and_cancel(self):
+        sim = SimpleNamespace(store=SimpleNamespace(lock=RLock()),
+                              world=lambda db: {"activity": {"until": .3}, "tick": 0},
+                              next_due=.3, clock=lambda: 0)
+        sim.store.db = object()
+        for command_after, expected in (("resume", []), ("cancel", ["LabStopped"])):
+            with self.subTest(command=command_after):
+                run = self.root / f"normal-{command_after}"
+                run.mkdir()
+                command = run / "control.json"
+                control = Control(run, {"state": "running"}, time.time() + 4)
+                failures = []
+                worker = Thread(target=lambda: self._capture_control(control, sim, failures))
+                worker.start()
+                self.addCleanup(worker.join, 2)
+                self.addCleanup(command.write_text, '{"command":"resume"}', encoding="utf-8")
+                time.sleep(.04)
+                command.write_text('{"command":"pause"}', encoding="utf-8")
+                deadline = time.monotonic() + 2
+                while control.status["state"] != "paused" and time.monotonic() < deadline:
+                    time.sleep(.01)
+                self.assertEqual(control.status["state"], "paused")
+                time.sleep(.3)
+                self.assertTrue(worker.is_alive(), "Pause must prevent the next inference boundary.")
+                command.write_text(json.dumps({"command": command_after}), encoding="utf-8")
+                worker.join(timeout=2)
+                self.assertFalse(worker.is_alive())
+                self.assertEqual(failures, expected)
+                if command_after == "resume":
+                    self.assertEqual(control.status["state"], "running")
+
+    @staticmethod
+    def _capture_control(control, sim, failures):
+        try:
+            control.before_cycle(sim, "normal")
+        except Exception as exc:
+            failures.append(type(exc).__name__)
 
     def test_emergency_stop_retains_flushed_partial_trace(self):
         sample = config()

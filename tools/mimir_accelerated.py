@@ -24,14 +24,17 @@ class VirtualClock:
 
 
 def run_until_actions(simulation, *, target=50, wall_limit=3600, simulated_limit=7200,
-                      max_cycles=None, on_action=None, before_cycle=None, allow_small=False):
+                      max_cycles=None, on_action=None, before_cycle=None, allow_small=False,
+                      lab_target=False):
     """Run serialized autonomous cycles and retain each committed action.
 
     The caller supplies a controlled Simulation and must independently enforce
     any live GPU window. Inference takes real wall time; activity and ecology
     advance on the virtual clock through the ordinary simulation methods.
     """
-    allowed = (type(target) is int and 1 <= target <= 200) if allow_small else target in (50, 100, 200)
+    allowed = ((type(target) is int and 1 <= target <= 1000) if lab_target else
+               (type(target) is int and 1 <= target <= 200) if allow_small else
+               target in (50, 100, 200))
     if not simulation.controlled or not allowed or wall_limit <= 0 or simulated_limit <= 0:
         raise ValueError("Use a controlled disposable simulation and a 50, 100 or 200 action target.")
     start_wall = time.monotonic()
