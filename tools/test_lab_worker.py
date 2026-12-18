@@ -1,15 +1,18 @@
 """One isolated Test Lab run; all actions come from the controlled simulation."""
 
 import csv
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from datetime import datetime, timezone
 import hashlib
 import json
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import subprocess
 import sys
+import tempfile
+import threading
 import time
 
 import psutil
@@ -23,9 +26,11 @@ from tools.qualify_cpu_ollama import QualificationJob, isolated_ollama
 from tools.release_switch_qualify import port
 from yggdrasil.inference import Ollama
 from yggdrasil.knowledge import LocalArchive
-from yggdrasil.simulation import Simulation
+from yggdrasil.actions import schema
+from yggdrasil.simulation import SYSTEM, Simulation
 from yggdrasil.store import FileLease, Store
 from yggdrasil.test_lab import validate_config
+from yggdrasil.test_lab_clearance import config_hash, gpu_snapshot, stable_gpu_baseline, utc_value, verify_receipt
 
 
 class LabStopped(RuntimeError):
@@ -150,10 +155,62 @@ class LabGuard(AbsoluteDeadline):
     def __init__(self, cutoff, control, *, owned_process=None):
         super().__init__(cutoff, owned_process=owned_process)
         self.control = control
+        self.resource_failure = None
+
+    def abort_resource(self, reason):
+        if self.resource_failure is not None:
+            return
+        self.resource_failure = reason
+        self.cancelled.set()
+        with self.lock:
+            providers = tuple(self.providers)
+        for provider in providers:
+            try:
+                provider.cancel()
+            except Exception as exc:
+                self.cleanup_errors.append(f"provider cancel: {type(exc).__name__}")
+        if self.owned_process is not None and self.owned_process.poll() is None:
+            try:
+                self.owned_process.terminate()
+            except Exception as exc:
+                self.cleanup_errors.append(f"owned process: {type(exc).__name__}")
 
     def check(self):
+        if self.resource_failure is not None:
+            raise RuntimeError("GPU resource conflict: " + self.resource_failure)
         self.control.check_cancel()
         return super().check()
+
+
+class GpuMonitor:
+    def __init__(self, root, service, guard, baseline_pids=(), baseline_names=None):
+        self.root, self.service, self.guard = root, service, guard
+        self.baseline_pids = frozenset(baseline_pids)
+        self.baseline_names = baseline_names or {}
+        self.finished = threading.Event()
+        self.thread = threading.Thread(target=self.watch, name="test-lab-gpu-monitor", daemon=True)
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def watch(self):
+        with (self.root / "resources.jsonl").open("w", encoding="utf-8") as wire:
+            while not self.finished.is_set():
+                try:
+                    sample = gpu_snapshot(owned_pid=self.service.pid,
+                                          baseline_pids=self.baseline_pids,
+                                          baseline_names=self.baseline_names)
+                    sample["utc"] = datetime.now(timezone.utc).isoformat()
+                    append_bounded(wire, sample, 8 * 1024 * 1024, "Resource trace")
+                except BaseException as exc:
+                    self.guard.abort_resource(f"{type(exc).__name__}: {exc}")
+                    return
+                self.finished.wait(3)
+
+    def __exit__(self, *_):
+        self.finished.set()
+        self.thread.join(timeout=10)
 
 
 class Control:
@@ -162,6 +219,7 @@ class Control:
         self.started_wall = time.monotonic()
         self.last_sample = 0
         self.last_command = None
+        self.guard = None
 
     def command(self):
         try:
@@ -182,6 +240,8 @@ class Control:
     def wait_if_paused(self):
         self.check_cancel()
         while self.command() == "pause":
+            if self.guard is not None:
+                self.guard.check()
             if self.status.get("state") != "paused":
                 self.update(state="paused")
             if time.time() >= self.cutoff:
@@ -189,6 +249,8 @@ class Control:
             time.sleep(.15)
             self.check_cancel()
         self.check_cancel()
+        if self.guard is not None:
+            self.guard.check()
 
     def before_cycle(self, sim, speed):
         self.wait_if_paused()
@@ -201,6 +263,8 @@ class Control:
             until = time.monotonic() + remaining
             while time.monotonic() < until:
                 self.check_cancel()
+                if self.guard is not None:
+                    self.guard.check()
                 if self.command() == "pause":
                     still_due = max(0, until - time.monotonic())
                     self.wait_if_paused()
@@ -257,6 +321,55 @@ def export_csv(trace_path, output):
                              safe(json.dumps(row["details"], ensure_ascii=False))))
 
 
+def required_gpu_seconds(measured_probe_seconds, requested_decisions):
+    if measured_probe_seconds <= 0 or not 1 <= requested_decisions <= 2000:
+        raise ValueError("A measured positive latency and bounded decision count are required.")
+    return round(max(1.88, measured_probe_seconds) * 1.5 * requested_decisions, 2)
+
+
+def measured_gpu_forecast(root, source, config, listen_port, cutoff):
+    """Sample the exact first-arm observation on a throwaway copy without committing its choice."""
+    probe_world = root / "preflight.sqlite3"
+    shutil.copy2(source, probe_world)
+    with closing(Store(probe_world, create=False)) as store, store.transaction() as db:
+        state = store.state(db)
+        state["config"]["cognitive"] = config["arms"][0]["cognitive"]
+        store.save(db, state)
+    try:
+        with closing(Store(probe_world, create=False)) as store, (root / "preflight-inference.jsonl").open(
+                "w", encoding="utf-8") as wire:
+            provider = LabOllama(listen_port, config, wire)
+            sim = Simulation(store, provider, LocalArchive(), clock=VirtualClock(), controlled=True,
+                             opportunities_enabled=config["arms"][0]["opportunities"])
+            try:
+                sim.advance_to_ready()
+                with sim.condition, store.transaction() as db:
+                    state = sim.world(db)
+                    model_config, choices, observation, *_ = sim.prepare_decision(db, state)
+                provider.complete(SYSTEM, observation, schema(choices), model_config)
+                latency = provider.last_latency_seconds
+            finally:
+                sim.busy = False
+                sim.stop()
+        if latency is None or latency <= 0:
+            raise RuntimeError("The model preflight returned no measurable inference latency.")
+        # 1.88 s/action is the prior 400-decision matched GPU observation.
+        # A 50% margin covers this single probe's short fresh-awakening answer.
+        total = len(config["arms"]) * config["decisions"]
+        forecast = required_gpu_seconds(latency, total)
+        result = {"measured_probe_seconds": latency, "historical_floor_seconds": 1.88,
+                  "margin_factor": 1.5, "requested_decisions": total,
+                  "forecast_seconds": forecast, "remaining_before_cutoff_seconds": round(cutoff - time.time(), 2),
+                  "probe_choice_not_committed": True}
+        write_json(root / "forecast.json", result)
+        if forecast > cutoff - time.time():
+            raise TimeoutError("Measured GPU forecast cannot finish with the 120-second restoration margin.")
+        return result
+    finally:
+        probe_world.unlink(missing_ok=True)
+        probe_world.with_suffix(".sqlite3.lock").unlink(missing_ok=True)
+
+
 def run_arm(root, index, arm, source, source_hash, config, control, guard, provider):
     folder = root / f"arm-{index}"
     folder.mkdir()
@@ -293,6 +406,15 @@ def run_arm(root, index, arm, source, source_hash, config, control, guard, provi
                                last_latency_seconds=getattr(provider, "last_latency_seconds", None),
                                tokens_per_second=getattr(provider, "tokens_per_second", None),
                                last_action={key: row[key] for key in ("event_id", "kind", "summary")})
+                if config["device"] == "gpu" and not control.status.get("synthetic_gpu_mock_transport"):
+                    total_done = sum(a["qualified"] for a in control.status["arms"]) + count
+                    remaining = len(config["arms"]) * config["decisions"] - total_done
+                    if total_done >= 10 and remaining:
+                        forecast = round(max(1.88, (time.monotonic() - control.started_wall) / total_done)
+                                         * 1.25 * remaining, 2)
+                        control.update(forecast_remaining_seconds=forecast)
+                        if forecast > control.cutoff - time.time():
+                            raise TimeoutError("Remaining decisions no longer fit the GPU clearance window.")
             on_action.count = 0
             completed = run_until_actions(sim, target=config["decisions"], lab_target=True,
                                           wall_limit=max(1, control.cutoff - time.time()),
@@ -349,39 +471,77 @@ def report(root, config, status):
                      f"{metric['kinds'].get('reflect', 0)} | {metric['kinds'].get('move', 0)} | "
                      f"{metric['distinct_local_passages']} | {metric['unique_environment_interactions']} |")
     lines.extend(("", "Mock inference is a functional fixture, not evidence of autonomous behavior."
-                  if config["device"] == "mock" else
+                  if config["device"] == "mock" or status.get("synthetic_gpu_mock_transport") else
                   "A single comparison is diagnostic evidence, not production qualification.", ""))
     (root / "report.md").write_text("\n".join(lines), encoding="utf-8")
 
 
 def main():
     root = Path(sys.argv[1]).resolve()
+    synthetic_gpu = (os.environ.get("YGG_TEST_LAB_SYNTHETIC_GPU") == "1" and
+                     os.environ.get("YGG_TEST_LAB_MOCK") == "1")
     config = validate_config(json.loads((root / "config.json").read_text(encoding="utf-8")),
                              mock_enabled=os.environ.get("YGG_TEST_LAB_MOCK") == "1")
+    gpu_lease = None
+    gpu_baseline = None
+    clearance = None
     if config["device"] == "gpu":
-        raise ValueError("GPU Test Lab execution is disabled until worker-level clearance is approved.")
+        if not (root / "clearance.json").is_file():
+            raise ValueError("GPU Test Lab execution requires an owner clearance receipt.")
+        clearance = json.loads((root / "clearance.json").read_text(encoding="utf-8"))
+        verify_receipt(root.parent.parent, clearance, config=config, run_id=root.name,
+                       now=utc_value(os.environ["YGG_TEST_LAB_SYNTHETIC_NOW"]) if synthetic_gpu else None)
+        with sqlite3.connect(root.parent.parent / "lab.sqlite3") as db:
+            row = db.execute("SELECT body,used FROM clearances WHERE id=?", (clearance["id"],)).fetchone()
+        if row is None or row[1] != 1 or json.loads(row[0]) != clearance:
+            raise ValueError("GPU clearance has not been consumed for this run.")
+        gpu_lease = FileLease(Path(tempfile.gettempdir()) / "brokkr-yggdrasil-gpu.lock")
+        try:
+            if not synthetic_gpu:
+                gpu_baseline = stable_gpu_baseline()
+                write_json(root / "gpu_baseline.json", gpu_baseline)
+            marker = root / "gpu-started"
+            with marker.open("x", encoding="ascii") as started:
+                started.write("single use\n")
+        except BaseException:
+            gpu_lease.close()
+            raise
     lease = FileLease(root.parent.parent / "worker.lock")
     (root / "worker-ready").write_text("ready\n", encoding="ascii")
     status = {"state": "starting", "began_utc": datetime.now(timezone.utc).isoformat(),
               "config": config, "arms": [], "completed": 0, "requested": config["decisions"]}
-    cutoff = time.time() + (600 if config["device"] == "mock" else 4 * 3600)
+    if synthetic_gpu:
+        status["synthetic_gpu_mock_transport"] = True
+    cutoff = (utc_value(clearance["end_utc"]).timestamp() - 120 if clearance and not synthetic_gpu else
+              time.time() + (600 if config["device"] == "mock" else 4 * 3600))
     control = Control(root, status, cutoff)
     source = None
+    owned_service = None
     try:
+        project = Path(__file__).resolve().parents[1]
+        source_files = [Path(__file__), *(project / "yggdrasil" / name for name in (
+            "simulation.py", "test_lab.py", "test_lab_clearance.py", "inference.py",
+            "actions.py", "cognitive.py")),
+            Path(__file__).resolve().parent / "mimir_accelerated.py", project / "web" / "test-lab.js"]
+        write_json(root / "source_receipt.json", {str(path.relative_to(Path(__file__).resolve().parents[1])):
+                                                   digest(path) for path in source_files})
+        control.update(config_sha256=config_hash(config), source_sha256=digest(Path(__file__)))
+        if clearance:
+            control.update(clearance={key: value for key, value in clearance.items() if key != "signature"})
         source, source_hash = prepare(root, config)
         control.update(fixture_sha256=source_hash)
         @contextmanager
         def inference_service():
-            if config["device"] == "mock":
+            if config["device"] == "mock" or synthetic_gpu:
                 yield None, None, "mock"
             else:
-                if config["device"] == "gpu" and Ollama().request("/api/ps", timeout=3)["models"]:
-                    raise RuntimeError("The primary Ollama endpoint has a loaded model.")
                 if psutil.virtual_memory().available < 24 * 1024**3:
                     raise RuntimeError("Available RAM is below the 24 GiB safety floor.")
                 with QualificationJob(cpu_limit_percent=25 if config["device"] == "cpu" else None) as job:
                     with isolated_ollama(job, root, port(), cpu_only=config["device"] == "cpu",
                                          model=config["model"]) as (client, service, version):
+                        nonlocal owned_service
+                        owned_service = service
                         yield client, service, version
         with inference_service() as (client, service, version):
             model_digest = None
@@ -391,12 +551,30 @@ def main():
                 if selected is None or not selected.get("digest"):
                     raise RuntimeError("The selected local model digest could not be verified.")
                 model_digest = selected["digest"]
+            write_json(root / "profile.json", {"model": config["model"], "model_digest": model_digest,
+                                               "ollama_version": version, "context": config["context"],
+                                               "tokens": config["tokens"], "temperature": config["temperature"],
+                                               "thinking": config["thinking"], "device": config["device"],
+                                               "synthetic_gpu_mock_transport": synthetic_gpu})
             control.update(state="running", ollama_version=version,
                            model_digest=model_digest,
                            owned_ollama_pid=service.pid if service else None)
-            with LabGuard(cutoff, control, owned_process=service) as guard:
+            with LabGuard(cutoff, control, owned_process=service) as guard, (
+                    GpuMonitor(root, service, guard, gpu_baseline["compute_pids"],
+                               gpu_baseline["compute_names"])
+                    if clearance and not synthetic_gpu else nullcontext()):
+                control.guard = guard
+                if clearance and not synthetic_gpu:
+                    forecast = measured_gpu_forecast(root, source, config, client.port, cutoff)
+                    control.update(preflight_forecast_seconds=forecast["forecast_seconds"])
                 for index, arm in enumerate(config["arms"], 1):
                     control.check_cancel()
+                    guard.check()
+                    if clearance and not synthetic_gpu:
+                        present = next((item for item in client.request("/api/tags", timeout=3)["models"]
+                                        if item.get("name") == config["model"]), None)
+                        if present is None or present.get("digest") != model_digest:
+                            raise RuntimeError("The installed model digest changed during the GPU comparison.")
                     with (root / f"arm-{index}-inference.jsonl").open("w", encoding="utf-8") as wire:
                         provider = FixtureInference(wire) if client is None else LabOllama(client.port, config, wire)
                         guard.add(provider)
@@ -415,6 +593,26 @@ def main():
         status["state"] = "CANCELLED" if isinstance(exc, LabStopped) else "BLOCKED"
         status["error"] = f"{type(exc).__name__}: {exc}"
     finally:
+        if gpu_lease is not None:
+            release_error = None
+            try:
+                if owned_service is not None:
+                    until = time.monotonic() + 2
+                    while owned_service.poll() is None and time.monotonic() < until:
+                        time.sleep(.05)
+                    if owned_service.poll() is None:
+                        owned_service.terminate()
+                        owned_service.wait(timeout=2)
+            except (OSError, subprocess.SubprocessError) as exc:
+                release_error = f"{type(exc).__name__}: {exc}"
+                status["state"] = "BLOCKED"
+                status["error"] = "Owned GPU process release failed: " + release_error
+            finally:
+                gpu_lease.close()
+            status["gpu_release"] = {"owned_process_stopped": owned_service is None or owned_service.poll() is not None,
+                                     "host_lease_released": True, "error": release_error,
+                                     "utc": datetime.now(timezone.utc).isoformat()}
+            write_json(root / "release.json", status["gpu_release"])
         status["wall_seconds"] = round(time.monotonic() - control.started_wall, 3)
         status["simulated_seconds"] = round(sum(a.get("simulated_seconds") or 0 for a in status["arms"]), 3)
         status["ended_utc"] = datetime.now(timezone.utc).isoformat()

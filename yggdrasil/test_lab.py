@@ -16,11 +16,16 @@ from uuid import uuid4
 from .cognitive import SWITCHES
 from .inference import Ollama, permitted_model
 from .store import FileLease
+from .test_lab_clearance import make_receipt, stable_gpu_baseline, utc_value, verify_receipt
 
 
 FIXTURES = ("fresh", "journals", "reading", "projects", "intentions_v2")
 KINDS = ("mock", "cpu", "gpu")
-RUN_FILES = frozenset({"status.json", "config.json", "report.md", "results.json", "sha256.json"})
+RUN_FILES = frozenset({"status.json", "config.json", "report.md", "results.json", "sha256.json",
+                       "source_receipt.json", "profile.json", "forecast.json",
+                       "clearance_receipt.json", "release.json", "resources.jsonl",
+                       "gpu_baseline.json",
+                       "preflight-inference.jsonl"})
 ARM_FILES = frozenset({"actions.csv", "actions.jsonl", "inference.jsonl", "result.json"})
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS configs (
@@ -30,6 +35,10 @@ CREATE TABLE IF NOT EXISTS configs (
 CREATE TABLE IF NOT EXISTS runs (
   id TEXT PRIMARY KEY, request_id TEXT NOT NULL UNIQUE, config_id TEXT NOT NULL,
   created TEXT NOT NULL, state TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS clearances (
+  id TEXT PRIMARY KEY, run_id TEXT NOT NULL UNIQUE, request_id TEXT NOT NULL UNIQUE,
+  config_id TEXT NOT NULL, body TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0
 );
 """
 
@@ -94,17 +103,18 @@ class TestLab:
         self.root = Path(root).resolve()
         self.project = Path(project or Path(__file__).resolve().parent.parent).resolve()
         self.mock_enabled = mock_enabled
+        self.synthetic_gpu = mock_enabled and os.environ.get("YGG_TEST_LAB_SYNTHETIC_GPU") == "1"
         self.lock = Lock()
         self.process = None
         self.active = None
         (self.root / "runs").mkdir(parents=True, exist_ok=True)
         with closing(self.connect()) as db, db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in {0, 1}:
+            if version not in {0, 1, 2}:
                 raise RuntimeError("Test Lab index schema is newer than this application.")
             db.executescript(SCHEMA)
-            if version == 0:
-                db.execute("PRAGMA user_version=1")
+            if version < 2:
+                db.execute("PRAGMA user_version=2")
 
     def worker_busy(self):
         try:
@@ -119,7 +129,7 @@ class TestLab:
         db.row_factory = sqlite3.Row
         return db
 
-    def capabilities(self):
+    def capabilities(self, *, owner_gpu=False):
         models = Ollama().status()
         with closing(self.connect()) as db:
             saved = ["saved:" + row["id"] for row in db.execute(
@@ -130,6 +140,7 @@ class TestLab:
                     "opportunities": True, "habituation": False},
                 "models": models["models"], "ollama_reachable": models["reachable"],
                 "mock_available": self.mock_enabled, "gpu_calendar_bridge": False,
+                "gpu_owner_attested": True, "can_clear_gpu": owner_gpu,
                 "limits": {"arms": 4, "decisions": 1000, "total_decisions": 2000,
                            "context": 32768, "tokens": 4096}}
 
@@ -188,6 +199,8 @@ class TestLab:
             result["state"] = "INTERRUPTED"
             result["error"] = "The prior Test Lab worker stopped; partial evidence was retained."
             path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+        result["exports_available"] = [name for name in sorted(RUN_FILES)
+                                       if (path.parent / name).is_file()]
         return result
 
     def actions(self, identifier, arm, after=0):
@@ -200,6 +213,28 @@ class TestLab:
         with path.open(encoding="utf-8") as source:
             rows = [json.loads(line) for line in source if line.strip()]
         return {"actions": [row for row in rows if row["event_id"] > after][-50:]}
+
+    def authorize_gpu(self, data):
+        if not isinstance(data, dict) or set(data) != {"config_id", "request_id", "end_utc", "attestations"}:
+            raise ValueError("A GPU clearance needs the exact saved configuration and owner confirmations.")
+        config_id, request_id = clean_id(data["config_id"]), clean_id(data["request_id"])
+        with self.lock, closing(self.connect()) as db, db:
+            row = db.execute("SELECT body FROM configs WHERE id=?", (config_id,)).fetchone()
+            if row is None:
+                raise ValueError("Save the GPU experiment configuration first.")
+            config = validate_config(json.loads(row[0]), mock_enabled=self.mock_enabled)
+            if config["device"] != "gpu":
+                raise ValueError("Owner clearance applies only to an exact GPU configuration.")
+            if db.execute("SELECT 1 FROM clearances WHERE request_id=?", (request_id,)).fetchone():
+                raise ValueError("This GPU clearance request has already been issued.")
+            receipt = make_receipt(self.root, config=config, config_id=config_id,
+                                   request_id=request_id, run_id=uuid4().hex,
+                                   end_utc=data["end_utc"], acknowledgments=data["attestations"],
+                                   now=utc_value(os.environ["YGG_TEST_LAB_SYNTHETIC_NOW"])
+                                   if self.synthetic_gpu else None)
+            db.execute("INSERT INTO clearances VALUES (?,?,?,?,?,0)",
+                       (receipt["id"], receipt["run_id"], request_id, config_id, json.dumps(receipt)))
+        return {key: value for key, value in receipt.items() if key != "signature"}
 
     def start(self, data):
         request_id = clean_id(data.get("request_id"))
@@ -216,20 +251,50 @@ class TestLab:
             if row is None:
                 raise ValueError("Save the experiment configuration first.")
             config = validate_config(json.loads(row[0]), mock_enabled=self.mock_enabled)
+            receipt = None
             if config["device"] == "gpu":
-                raise ValueError("GPU Start is closed until a calendar clearance bridge is configured.")
-            if config["device"] != "mock":
+                if "clearance_id" not in data:
+                    raise ValueError("GPU clearance is required before Start.")
+                clearance_id = clean_id(data.get("clearance_id"))
+                clearance = db.execute("SELECT body,used FROM clearances WHERE id=?", (clearance_id,)).fetchone()
+                if clearance is None or clearance["used"]:
+                    raise ValueError("GPU clearance is unavailable or was already used.")
+                receipt = json.loads(clearance["body"])
+                verify_receipt(self.root, receipt, config=config, run_id=receipt["run_id"],
+                               request_id=request_id,
+                               now=utc_value(os.environ["YGG_TEST_LAB_SYNTHETIC_NOW"])
+                               if self.synthetic_gpu else None)
+                if receipt["config_id"] != config_id:
+                    raise ValueError("GPU clearance belongs to a different saved configuration.")
+                if not self.synthetic_gpu:
+                    try:
+                        stable_gpu_baseline()
+                    except RuntimeError as exc:
+                        raise ValueError(f"GPU Start refused: {exc}") from exc
+            elif set(data) != {"config_id", "request_id"}:
+                raise ValueError("CPU and mock experiments do not accept GPU clearance data.")
+            if config["device"] != "mock" and not self.synthetic_gpu:
                 inventory = Ollama().status()
                 if not inventory["reachable"]:
                     raise ValueError("Local Ollama is unavailable. Start Ollama, then retry Test Lab.")
                 if config["model"] not in inventory["models"]:
                     raise ValueError("The selected model is not installed locally. No model will be downloaded.")
-            identifier = uuid4().hex
+            identifier = receipt["run_id"] if receipt else uuid4().hex
             directory = self.root / "runs" / identifier
             directory.mkdir()
             (directory / "config.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+            if receipt:
+                (directory / "clearance.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+                (directory / "clearance_receipt.json").write_text(json.dumps(
+                    {key: value for key, value in receipt.items() if key != "signature"}, indent=2) + "\n",
+                    encoding="utf-8")
+                db.execute("UPDATE clearances SET used=1 WHERE id=? AND used=0", (receipt["id"],))
             now = datetime.now(timezone.utc).isoformat()
             db.execute("INSERT INTO runs VALUES (?,?,?,?,?)", (identifier, request_id, config_id, now, "running"))
+            # The worker independently verifies the consumed receipt. Publish
+            # both records before it starts; waiting for ready inside an open
+            # SQLite transaction would make this run invisible to that check.
+            db.commit()
             flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
             worker_env = os.environ.copy()
             if self.mock_enabled:
@@ -240,11 +305,20 @@ class TestLab:
                                                 creationflags=flags, env=worker_env)
             self.active = identifier
             ready = directory / "worker-ready"
-            deadline = time.monotonic() + 3
+            deadline = time.monotonic() + (15 if receipt else 3)
             while not ready.is_file() and self.process.poll() is None and time.monotonic() < deadline:
                 time.sleep(.02)
             if not ready.is_file():
-                raise RuntimeError("The Test Lab worker did not acquire its exclusive lease. See worker.log.")
+                if self.process.poll() is None:
+                    self.process.terminate()
+                    self.process.wait(timeout=3)
+                log_lines = (directory / "worker.log").read_text(encoding="utf-8", errors="replace").splitlines()
+                detail = log_lines[-1].strip() if log_lines else "No diagnostic was written."
+                message = f"The Test Lab worker failed before readiness: {detail} See worker.log."
+                (directory / "status.json").write_text(json.dumps({"state": "BLOCKED", "error": message,
+                    "config": config, "completed": 0, "requested": config["decisions"], "arms": []}, indent=2) + "\n",
+                    encoding="utf-8")
+                raise ValueError(message)
         return {"id": identifier, "duplicate": False}
 
     def control(self, identifier, command):

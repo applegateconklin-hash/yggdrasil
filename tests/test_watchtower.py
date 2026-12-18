@@ -88,6 +88,7 @@ class WatchtowerTests(unittest.TestCase):
         allowed["X-Yggdrasil-CSRF"] = session["csrf"]
         allowed["Cookie"] = switched.get("Set-Cookie").split(";", 1)[0]
         self.assertEqual(self.request("/api/test-lab/configs", headers=allowed)[0], 200)
+        self.assertEqual(self.request("/api/test-lab/gpu/clearance", {}, allowed)[0], 403)
         self.access.revoke(device)
         self.assertEqual(self.request("/api/test-lab/configs", headers=allowed)[0], 401)
 

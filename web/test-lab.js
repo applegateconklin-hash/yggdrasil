@@ -10,6 +10,7 @@ export function createTestLab({api, report}) {
   const root = document.createElement("section"); root.className = "test-lab";
   let capabilities, configs = [], runs = [], selected, config = initial(), runId, lastAction = 0;
   let form, status, history, log, downloads, comparison;
+  const localDateTime = date => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   const el = (tag, text, className) => {
     const item = document.createElement(tag);
     if (text !== undefined) item.textContent = text;
@@ -91,8 +92,19 @@ export function createTestLab({api, report}) {
     form.append(el("h3", "Configure experiment"), grid,
       el("p", "Choose 1–1,000 accepted decisions per arm, with at most 2,000 across all arms.", "muted"));
     const gpu = form.querySelector('select[name="device"] option[value="gpu"]');
-    gpu.disabled = !capabilities?.gpu_calendar_bridge;
-    if (gpu.disabled) form.append(el("p", "GPU runs require a verified shared-resource clearance bridge; CPU and mock runs remain available.", "muted"));
+    gpu.disabled = !capabilities?.can_clear_gpu;
+    if (gpu.disabled) form.append(el("p", "GPU Start requires a local Windows Administrator clearance. Phone grants may monitor and cancel.", "muted"));
+    if (config.device === "gpu" && capabilities?.can_clear_gpu) {
+      const clearance = el("fieldset", undefined, "lab-clearance");
+      clearance.append(el("legend", "Owner-attested after-hours GPU window"),
+        el("p", "The app checks local GPU processes and deadlines. Calendar availability and competing-project release are your explicit attestations; they are not automatically verified.", "muted"),
+        field("Window ends (this computer's local time)", input("datetime-local", localDateTime(new Date(Date.now() + 2 * 3600000)), "gpu_end")),
+        field("I checked relevant calendars for this window", input("checkbox", false, "calendar_checked")),
+        field("Competing projects released the GPU", input("checkbox", false, "projects_released")),
+        field("My own GPU activity is clear", input("checkbox", false, "owner_activity_clear")));
+      form.append(clearance);
+    }
+    form.elements.device.addEventListener("change", () => { readForm(); drawForm(); });
     const arms = el("div", undefined, "lab-arms");
     config.arms.forEach((arm, index) => {
       const box = el("fieldset", undefined, "lab-arm");
@@ -124,9 +136,16 @@ export function createTestLab({api, report}) {
     });
     const controls = el("div", undefined, "actions");
     controls.append(act("Save configuration", save, "primary"), act("Duplicate saved", duplicate),
+      act("Preset: 1,000 memory OFF / ON", () => {
+        readForm(); config.device = capabilities?.can_clear_gpu ? "gpu" : "cpu";
+        config.decisions = 1000; config.speed = "fast";
+        config.arms = [blankArm("Memory OFF"), blankArm("Memory ON", true)];
+        selected = undefined; drawForm();
+      }),
       act("Start experiment", start, "primary"));
     form.append(controls);
     form.addEventListener("submit", event => event.preventDefault());
+    form.addEventListener("change", () => { start.pending = undefined; start.clearance = undefined; });
     prior?.replaceWith(form);
   }
 
@@ -142,10 +161,24 @@ export function createTestLab({api, report}) {
     selected = result.id; config = result.config; await renew();
   }
   async function start() {
+    const gpuInputs = config.device === "gpu" ? new FormData(form) : null;
+    let gpuRequest;
+    if (gpuInputs) {
+      const end = new Date(String(gpuInputs.get("gpu_end")));
+      if (Number.isNaN(end.getTime())) throw new Error("Choose a valid local window end time.");
+      const attestations = Object.fromEntries(["calendar_checked", "projects_released", "owner_activity_clear"]
+        .map(key => [key, gpuInputs.has(key)]));
+      if (Object.values(attestations).some(value => !value)) throw new Error("Confirm all three resource checks before GPU Start.");
+      gpuRequest = {end_utc: end.toISOString(), attestations};
+    }
     await save();
     const requestId = start.pending ?? (start.pending = crypto.randomUUID().replaceAll("-", ""));
-    const result = await api("test-lab/run/start", {config_id: selected, request_id: requestId});
+    if (gpuRequest && !start.clearance) start.clearance = await api("test-lab/gpu/clearance",
+      {config_id: selected, request_id: requestId, ...gpuRequest});
+    const result = await api("test-lab/run/start", {config_id: selected, request_id: requestId,
+      ...(start.clearance ? {clearance_id: start.clearance.id} : {})});
     start.pending = undefined;
+    start.clearance = undefined;
     runId = result.id; lastAction = 0;
     await renew(); await pollRun();
   }
@@ -178,8 +211,13 @@ export function createTestLab({api, report}) {
     downloads.replaceChildren(el("h3", "Exports"));
     if (!runId) return;
     for (const [path, label] of [["results.json", "JSON results"], ["report.md", "Comparison report"],
-      ["status.json", "Live status"], ["sha256.json", "Evidence hashes"]]) {
-      downloads.append(act(label, () => download(path, path)));
+      ["status.json", "Live status"], ["sha256.json", "Evidence hashes"],
+      ["source_receipt.json", "Source receipt"], ["profile.json", "Model profile"],
+      ["clearance_receipt.json", "Owner clearance"], ["forecast.json", "Measured forecast"],
+      ["gpu_baseline.json", "GPU desktop baseline"],
+      ["resources.jsonl", "Resource trace"], ["release.json", "GPU release receipt"],
+      ["preflight-inference.jsonl", "Preflight inference trace"]]) {
+      if (state.exports_available?.includes(path)) downloads.append(act(label, () => download(path, path)));
     }
     const count = state.arms?.length ?? (state.current_arm ? 1 : 0);
     for (let index = 1; index <= count; index++) {
@@ -226,7 +264,9 @@ export function createTestLab({api, report}) {
     const current = state.current_arm ?? state.arms?.length ?? 1;
     const percent = state.requested ? Math.round(100 * (state.completed ?? 0) / state.requested) : 0;
     status.replaceChildren(el("h3", `Run ${runId.slice(0, 8)} · ${state.state}`),
-      el("p", `Arm ${current} · ${state.completed ?? 0}/${state.requested ?? "?"} accepted (${percent}%)`),
+      el("p", `Arm ${current} · ${state.completed ?? 0}/${state.requested ?? "?"} accepted (${percent}%) · ` +
+        `${Math.max(0, (state.requested ?? 0) - (state.completed ?? 0) +
+          Math.max(0, (state.config?.arms?.length ?? 1) - current) * (state.requested ?? 0))} remaining in run`),
       el("p", `Activity: ${state.resident_activity ?? "Awaiting inference"}`),
       el("p", `Wall ${Math.round(state.wall_seconds ?? 0)}s · simulated ${Math.round(state.simulated_seconds ?? 0)}s · ` +
         (["running", "starting", "paused"].includes(state.state) && state.estimated_remaining_seconds != null ?
@@ -234,6 +274,7 @@ export function createTestLab({api, report}) {
           `(${Math.round(state.estimated_remaining_seconds)}s remaining)` : "finished")),
       el("p", `Inference ${state.last_latency_seconds ?? "—"}s · ${state.tokens_per_second ?? "—"} tokens/s`),
       el("p", `CPU ${state.resources?.cpu_percent ?? "—"}% · RAM ${state.resources?.ram_percent ?? "—"}% · GPU ${state.resources?.gpu_percent ?? "—"}% · VRAM ${state.resources?.vram_used_mib ?? "—"} MiB`),
+      el("p", `Source ${state.source_sha256?.slice(0, 12) ?? "—"} · fixture ${state.fixture_sha256?.slice(0, 12) ?? "—"} · config ${state.config_sha256?.slice(0, 12) ?? "—"} · GPU receipt ${state.clearance?.id?.slice(0, 12) ?? "none"}`),
       state.error ? el("p", state.error, "diagnostic") : el("p", "Disposable world only.", "muted"));
     const controls = el("div", undefined, "actions");
     if (["running", "paused", "starting"].includes(state.state)) controls.append(

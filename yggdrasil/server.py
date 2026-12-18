@@ -326,7 +326,7 @@ class LocalHandler(BaseHTTPRequestHandler):
             section = path.removeprefix("/api/test-lab/")
             lab = self.server.test_lab
             if section == "capabilities":
-                return lambda: self.response(200, lab.capabilities())
+                return lambda: self.response(200, lab.capabilities(owner_gpu=mode == "admin" and not self.private_transport))
             if section == "configs":
                 self.response(200, {"configs": lab.configs()})
             elif section == "runs":
@@ -505,7 +505,13 @@ class LocalHandler(BaseHTTPRequestHandler):
                 result = lab.save(data)
             elif section == "config/duplicate":
                 result = lab.duplicate(data)
+            elif section == "gpu/clearance":
+                if mode != "admin" or self.private_transport:
+                    raise RequestDenied(403, "GPU clearance requires the local Windows Administrator session.")
+                result = lab.authorize_gpu(data)
             elif section == "run/start":
+                if "clearance_id" in data and (mode != "admin" or self.private_transport):
+                    raise RequestDenied(403, "GPU Start requires the local Windows Administrator session.")
                 result = lab.start(data)
             elif section.startswith("run/"):
                 identifier, separator, command = section.removeprefix("run/").partition("/")

@@ -1,0 +1,199 @@
+"""Single-run owner-attested GPU clearance and fail-closed local resource checks."""
+
+from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
+import json
+import os
+from pathlib import Path
+import secrets
+import subprocess
+import time
+
+import psutil
+
+from .inference import InferenceError, Ollama
+
+
+ACKS = ("calendar_checked", "projects_released", "owner_activity_clear")
+MAX_WINDOW = timedelta(hours=8)
+RESTORE_MARGIN = timedelta(seconds=120)
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+
+
+def config_hash(config):
+    return hashlib.sha256(canonical(config)).hexdigest()
+
+
+def key_at(root, *, create=False):
+    path = Path(root) / "clearance.key"
+    if create and not path.exists():
+        try:
+            descriptor = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            pass
+        else:
+            with os.fdopen(descriptor, "wb") as target:
+                target.write(secrets.token_bytes(32))
+    key = path.read_bytes()
+    if len(key) != 32:
+        raise ValueError("The private Test Lab clearance key is invalid.")
+    return key
+
+
+def utc_value(value):
+    if not isinstance(value, str):
+        raise ValueError("Supply an ISO 8601 UTC window end.")
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise ValueError("Supply an ISO 8601 UTC window end.") from exc
+    if parsed.tzinfo is None or parsed.utcoffset() != timedelta(0):
+        raise ValueError("The clearance window must be UTC.")
+    return parsed.astimezone(timezone.utc)
+
+
+def make_receipt(root, *, config, config_id, request_id, run_id, end_utc, acknowledgments,
+                 now=None):
+    now = now or datetime.now(timezone.utc)
+    end = utc_value(end_utc)
+    if (not isinstance(acknowledgments, dict) or set(acknowledgments) != set(ACKS)
+            or any(acknowledgments[key] is not True for key in ACKS)):
+        raise ValueError("Confirm calendars, competing-project release and owner activity.")
+    if not timedelta(minutes=15) <= end - now <= MAX_WINDOW:
+        raise ValueError("Choose a current after-hours window between 15 minutes and eight hours.")
+    local_hour = now.astimezone().hour
+    if not (local_hour >= 18 or local_hour < 8):
+        raise ValueError("After-hours clearance opens only from 18:00 to 08:00 local host time.")
+    local_end = end.astimezone()
+    if local_end.hour >= 8 and local_end.hour < 18:
+        raise ValueError("The after-hours window must end by 08:00 local host time.")
+    body = {"id": secrets.token_hex(16), "run_id": run_id, "config_id": config_id,
+            "request_id": request_id, "config_sha256": config_hash(config), "device": "gpu",
+            "issued_utc": now.isoformat(), "start_utc": now.isoformat(),
+            "end_utc": end.isoformat(),
+            "expires_utc": min(now + timedelta(minutes=5), end - RESTORE_MARGIN).isoformat(),
+            "attestations": {key: True for key in ACKS}, "calendar_source": "owner_attested"}
+    body["signature"] = hmac.new(key_at(root, create=True), canonical(body), hashlib.sha256).hexdigest()
+    return body
+
+
+def verify_receipt(root, receipt, *, config, run_id, request_id=None, now=None):
+    now = now or datetime.now(timezone.utc)
+    if not isinstance(receipt, dict):
+        raise ValueError("GPU clearance receipt is missing.")
+    body = {key: value for key, value in receipt.items() if key != "signature"}
+    expected = hmac.new(key_at(root), canonical(body), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(str(receipt.get("signature", "")), expected):
+        raise ValueError("GPU clearance receipt signature is invalid.")
+    if (body.get("device") != "gpu" or body.get("run_id") != run_id
+            or body.get("config_sha256") != config_hash(config)
+            or (request_id is not None and body.get("request_id") != request_id)):
+        raise ValueError("GPU clearance does not match this run and exact configuration.")
+    if body.get("attestations") != {key: True for key in ACKS}:
+        raise ValueError("GPU clearance attestations are incomplete.")
+    if (now < utc_value(body.get("start_utc")) or now > utc_value(body.get("expires_utc"))
+            or now >= utc_value(body.get("end_utc")) - RESTORE_MARGIN):
+        raise ValueError("GPU clearance has expired or the restoration margin is unavailable.")
+    return body
+
+
+COMPUTE_NAMES = ("ollama", "llama", "python", "pytorch", "tensorflow", "cuda", "stable-diffusion", "comfyui")
+MIN_FREE_VRAM_MIB = 18 * 1024
+
+
+def gpu_snapshot(*, owned_pid=None, baseline_pids=None, baseline_names=None):
+    """Probe the GPU, allowing only owner-attested, low-activity WDDM desktop clients.
+
+    Windows lists ordinary graphics clients in query-compute-apps. A new PID after
+    the worker's baseline is still a conflict, including one with an unreadable name.
+    """
+    flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    def query(*args):
+        try:
+            return subprocess.run(["nvidia-smi", *args], capture_output=True, text=True,
+                                  check=True, timeout=4, creationflags=flags).stdout
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise RuntimeError("NVIDIA GPU telemetry is unavailable; check the driver and competing workloads.") from exc
+    stats = query("--query-gpu=utilization.gpu,memory.used,memory.total", "--format=csv,noheader,nounits").splitlines()
+    if len(stats) != 1:
+        raise RuntimeError("Exactly one NVIDIA GPU must be available for Test Lab.")
+    try:
+        utilization, used, total = (int(part.strip()) for part in stats[0].split(","))
+    except ValueError as exc:
+        raise RuntimeError("NVIDIA GPU telemetry was incomplete.") from exc
+    lines = query("--query-compute-apps=pid,process_name", "--format=csv,noheader,nounits").splitlines()
+    compute = {}
+    for line in lines:
+        if not line.strip() or "No running processes" in line:
+            continue
+        parts = line.split(",", 1)
+        if len(parts) != 2 or not parts[0].strip().isdigit() or not parts[1].strip():
+            raise RuntimeError("NVIDIA compute process telemetry could not be parsed.")
+        pid, name = int(parts[0].strip()), parts[1].strip()
+        if name.lower() in {"[insufficient permissions]", "[unknown]", "n/a"}:
+            try:
+                name = psutil.Process(pid).name()
+            except psutil.Error as exc:
+                raise RuntimeError("A GPU process identity could not be verified.") from exc
+        if not name or name.startswith("["):
+            raise RuntimeError("A GPU process identity could not be verified.")
+        compute[pid] = name
+    owned = {owned_pid} if owned_pid else set()
+    if owned_pid:
+        try:
+            owned.update(child.pid for child in psutil.Process(owned_pid).children(recursive=True))
+        except psutil.Error as exc:
+            raise RuntimeError("The owned GPU worker process cannot be verified.") from exc
+    for pid, name in compute.items():
+        if pid not in owned and any(term in Path(name).name.lower() for term in COMPUTE_NAMES):
+            raise RuntimeError("A competing GPU compute process is active.")
+    if baseline_pids is not None and compute.keys() - set(baseline_pids) - owned:
+        raise RuntimeError("A new non-owned GPU process appeared during the experiment.")
+    if baseline_names is not None:
+        for pid, name in compute.items():
+            if pid not in owned and str(pid) in baseline_names and (
+                    Path(name).name.casefold() != Path(baseline_names[str(pid)]).name.casefold()):
+                raise RuntimeError("A baseline GPU process identity changed during the experiment.")
+    if owned_pid is None and (total - used < MIN_FREE_VRAM_MIB or utilization > 25):
+        raise RuntimeError("GPU or VRAM activity is too high for an isolated experiment.")
+    try:
+        primary = Ollama().request("/api/ps", timeout=3).get("models", [])
+    except InferenceError as exc:
+        # An absent primary service is safe. A reachable but broken or timed-out
+        # service cannot prove that it has no resident model in GPU memory.
+        if not isinstance(exc.__cause__, ConnectionRefusedError):
+            raise RuntimeError("Primary Ollama residency could not be verified.") from exc
+        primary = []
+    if primary:
+        raise RuntimeError("The primary Ollama service has an active model.")
+    return {"gpu_percent": utilization, "vram_used_mib": used,
+            "vram_free_mib": total - used,
+            "vram_total_mib": total, "compute_pids": sorted(compute),
+            "compute_names": {str(pid): name for pid, name in sorted(compute.items())},
+            "owned_pids": sorted(owned), "primary_models": len(primary)}
+
+
+def stable_gpu_baseline(*, samples=3, interval=1):
+    """Require a short sustained quiet interval before an owned inference service starts."""
+    observed = []
+    for index in range(samples):
+        if index:
+            time.sleep(interval)
+        observed.append(gpu_snapshot())
+    latest = dict(observed[-1])
+    latest["compute_pids"] = sorted(set().union(*(sample["compute_pids"] for sample in observed)))
+    names = {}
+    for sample in observed:
+        for pid, name in sample["compute_names"].items():
+            if pid in names and Path(names[pid]).name.casefold() != Path(name).name.casefold():
+                raise RuntimeError("A GPU process identity changed during the quiet baseline.")
+            names[pid] = name
+    latest["compute_names"] = names
+    latest["quiet_samples"] = [{"gpu_percent": sample["gpu_percent"],
+                                "vram_free_mib": sample["vram_free_mib"],
+                                "compute_pids": sample["compute_pids"]} for sample in observed]
+    return latest

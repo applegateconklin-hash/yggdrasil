@@ -1,0 +1,30 @@
+# WATCHTOWER Test Lab overnight clearance 035
+
+Source parent: `91381ae40a2ffad7f1a8f19f382a005f668b59c1`. Owner addendum: `52444a0f01d2e0359be3f1633788c2eba0d6eebf`, `docs/operations/dispatch/YGG-20261217-TEST-LAB-OVERNIGHT-ADDENDUM-035.md`. Development branch: `codex/watchtower-test-lab-overnight-035`.
+
+## Implemented
+
+The local Windows Administrator can configure an owner-attested after-hours GPU window for an exact saved Test Lab configuration. A private HMAC key signs a five-minute, single-run receipt bound to the configuration hash, request ID, run ID and window. The server consumes it transactionally before worker launch; the worker verifies it independently before fixture or model startup. A local host GPU lease prevents overlapping YGGDRASIL GPU workers. Phone lab grants may monitor or cancel but cannot issue clearance or start a GPU run. Existing phone grants are unchanged.
+
+The worker requires three quiet GPU samples, at least 18 GiB free VRAM, verified GPU process names, no known competing inference client and no loaded primary Ollama model. It records the WDDM desktop PID/name baseline and samples throughout the run. New or renamed non-owned GPU processes abort only the owned Test Lab service. The worker checks RAM, installed model digest, request profile and a measured first-arm inference forecast. It stops before the owner window's final 120 seconds, retains partial actions and inference traces, and writes a release receipt. The GUI offers a two-arm 1,000-decision memory OFF/ON preset, live counts and exportable source, profile, baseline, forecast, resource, clearance and release receipts. The synthetic GPU mode requires both mock flags and never starts a real model.
+
+Windows WDDM lists ordinary browsers, desktop shell and slicers as NVIDIA compute clients. The probe therefore allows a quiet, identified baseline, with an owner activity attestation. WDDM does not provide reliable per-process GPU memory or utilization for those clients; an already-open graphics app becoming busy under the same PID cannot be proven idle by this gate. Calendar and competing-project release are owner attestations, not automated calendar checks. These are disclosed limits, not claims of perfect contention detection.
+
+## Verification
+
+- Focused clearance, Test Lab and WATCHTOWER tests: **30/30 passed**. Receipt tampering, expiry, missing receipt, reuse, wrong run/config, unauthorized phone clearance, missing telemetry, competing model process, unknown process identity, changed or new desktop PID, quiet-sample failure, unverifiable primary Ollama residency, monitor abort and owned-only termination were covered with synthetic fixtures.
+- Full regression on the final code: **219/219 passed** in **109.147 seconds**. `compileall` for `yggdrasil`, `tools`, `tests`; `node --check` for both web entry points; and `git diff --check` passed.
+- Actual browser GUI on a separate paused disposable world: saved a two-arm mock configuration, launched it from **Administrator → Test Lab**, observed **COMPLETE**, **3/3 accepted decisions per arm**, **0.406 seconds wall time**, **146.008 seconds simulated time**, and a side-by-side comparison. The mock chose idle in both arms; this is interface and persistence evidence only, never behavioral evidence.
+- Both arms used fixture SHA-256 `ca39fa3f33425118da28b17408941eda0a43acbef5cc3bd1070023a44de496b3`. The GUI mock demonstration preceded final GPU-only probe hardening; its source hash was `dcf920a612031a9e28a1878637c69e8269d5b22e55feda19fb2b9b2f0fb8765a`, and its configuration hash was `f06f3ee566c8c4d451fd6a06c48d4a1df0700a8c400d43102595b20ff72e0f69`. Final synthetic worker tests cover the changed probe path without real inference.
+- Browser download of arm 1 action CSV matched its sealed file byte for byte: SHA-256 `41a722727d575490e9f1ac17db2db51e3bcade0a350eac753d210eace9bfb9d2`. The browser also downloaded the comparison report. **26/26** sealed run files rehashed after copying the private evidence. The disposable world passed `PRAGMA integrity_check=ok`; its backend is stopped and ports 18976/18977 are clear.
+- Private raw GUI run and fixture: `D:/YGGDRASIL/evidence/runs/watchtower-test-lab-035-gui/.test-lab/runs/0b94a9abbbb14551828eda05a4021591/`. Do not publish prompts or resident data from real runs. The mock report SHA-256 is `dfcf88b42771d31f7f056a327cd80cf7be7a4604f602e6fcbf1d0e41d7d9e2f0`; JSON result SHA-256 is `5b818b15802475735ea91d8c70a1bfc32fb318b9fd97d480ba5c35e944803183`.
+
+## Retained negative findings
+
+1. An early missing-clearance test returned a generic identifier error. It now gives a clearance diagnostic.
+2. The first valid synthetic receipt exposed an uncommitted SQLite startup race. Receipt consumption and run insertion now commit atomically before worker verification; failed startups retain consumed receipts.
+3. The first GPU probe treated ordinary WDDM desktop apps as competing compute. Read-only host samples showed 21% utilization and 4,153/24,564 MiB VRAM with many GUI PIDs; a later passive sample exceeded the conservative start threshold and was correctly refused. No GPU job started. The final probe uses sustained quiet samples and identified baseline clients.
+4. The GUI evidence inspection script initially assumed a nonexistent arm-level `source_sha256` and stopped with `KeyError`. The corrected read used the actual result schema; the sealed run stayed COMPLETE and all hashes matched.
+5. A red focused test introduced a new PID with an unresolved name and expected the later new-PID diagnostic. The identity guard correctly refused first. The test now uses a named new process and retains separate unresolved-identity coverage.
+
+No real GPU or local-model Test Lab run, production installation, physical phone acceptance or automated calendar bridge occurred in 035. The prior installed YGGDRASIL release and every resident world remain untouched. A real GPU experiment requires the owner to start the qualified candidate against a disposable installation in a currently cleared window; a production release switch requires separate authorization.
