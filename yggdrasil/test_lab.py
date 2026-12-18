@@ -25,6 +25,7 @@ RUN_FILES = frozenset({"status.json", "config.json", "report.md", "results.json"
                        "source_receipt.json", "profile.json", "forecast.json",
                        "clearance_receipt.json", "release.json", "resources.jsonl",
                        "gpu_baseline.json",
+                       "residency.jsonl",
                        "preflight-inference.jsonl"})
 ARM_FILES = frozenset({"actions.csv", "actions.jsonl", "inference.jsonl", "result.json"})
 SCHEMA = """

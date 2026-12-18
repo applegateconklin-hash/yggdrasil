@@ -136,20 +136,21 @@ class TestLabClearanceTests(unittest.TestCase):
             output = "20, 4110, 24564\n" if "--query-gpu=utilization.gpu,memory.used,memory.total" in argv else processes
             return subprocess.CompletedProcess(argv, 0, output, "")
         with patch("yggdrasil.test_lab_clearance.subprocess.run", side_effect=completed), patch(
-                "yggdrasil.test_lab_clearance.Ollama.request", return_value={"models": []}):
+                "yggdrasil.test_lab_clearance.Ollama.request", return_value={"models": []}), patch(
+                "yggdrasil.test_lab_clearance.psutil.Process") as owned:
+            owned.return_value.create_time.return_value = 123.0
+            owned.return_value.children.return_value = []
             baseline = gpu_snapshot()
             self.assertEqual(baseline["compute_pids"], [43210, 54321])
-            with patch("yggdrasil.test_lab_clearance.psutil.Process") as owned:
-                owned.return_value.children.return_value = []
+            gpu_snapshot(owned_pid=60000, baseline_pids=baseline["compute_pids"])
+            processes += "65432, C:\\Windows\\notepad.exe\n"
+            with self.assertRaisesRegex(RuntimeError, "new non-owned"):
                 gpu_snapshot(owned_pid=60000, baseline_pids=baseline["compute_pids"])
-                processes += "65432, C:\\Windows\\notepad.exe\n"
-                with self.assertRaisesRegex(RuntimeError, "new non-owned"):
-                    gpu_snapshot(owned_pid=60000, baseline_pids=baseline["compute_pids"])
-                processes = processes.replace("C:\\Windows\\explorer.exe", "C:\\Windows\\calc.exe")
-                processes = processes.replace("65432, C:\\Windows\\notepad.exe\n", "")
-                with self.assertRaisesRegex(RuntimeError, "identity changed"):
-                    gpu_snapshot(owned_pid=60000, baseline_pids=baseline["compute_pids"],
-                                 baseline_names=baseline["compute_names"])
+            processes = processes.replace("C:\\Windows\\explorer.exe", "C:\\Windows\\calc.exe")
+            processes = processes.replace("65432, C:\\Windows\\notepad.exe\n", "")
+            with self.assertRaisesRegex(RuntimeError, "identity changed"):
+                gpu_snapshot(owned_pid=60000, baseline_pids=baseline["compute_pids"],
+                             baseline_names=baseline["compute_names"])
 
     def test_unknown_gpu_identity_fails_closed_when_os_cannot_resolve_it(self):
         def completed(argv, **kwargs):
@@ -175,11 +176,12 @@ class TestLabClearanceTests(unittest.TestCase):
 
     def test_quiet_gpu_baseline_requires_all_samples_and_keeps_seen_pids(self):
         samples = [{"gpu_percent": 12, "vram_free_mib": 20000, "compute_pids": [1],
-                    "compute_names": {"1": "explorer.exe"}},
+                    "compute_names": {"1": "explorer.exe"}, "compute_created": {"1": 100.0}},
                    {"gpu_percent": 18, "vram_free_mib": 19500, "compute_pids": [1, 2],
-                    "compute_names": {"1": "explorer.exe", "2": "chrome.exe"}},
+                    "compute_names": {"1": "explorer.exe", "2": "chrome.exe"},
+                    "compute_created": {"1": 100.0, "2": 200.0}},
                    {"gpu_percent": 15, "vram_free_mib": 19800, "compute_pids": [2],
-                    "compute_names": {"2": "chrome.exe"}}]
+                    "compute_names": {"2": "chrome.exe"}, "compute_created": {"2": 200.0}}]
         with patch("yggdrasil.test_lab_clearance.gpu_snapshot", side_effect=samples), patch(
                 "yggdrasil.test_lab_clearance.time.sleep") as sleeping:
             baseline = stable_gpu_baseline()

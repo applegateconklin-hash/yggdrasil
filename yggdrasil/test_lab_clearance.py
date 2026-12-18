@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 import hashlib
 import hmac
 import json
+import math
 import os
 from pathlib import Path
 import secrets
@@ -105,7 +106,8 @@ COMPUTE_NAMES = ("ollama", "llama", "python", "pytorch", "tensorflow", "cuda", "
 MIN_FREE_VRAM_MIB = 18 * 1024
 
 
-def gpu_snapshot(*, owned_pid=None, baseline_pids=None, baseline_names=None):
+def gpu_snapshot(*, owned_pid=None, baseline_pids=None, baseline_names=None,
+                 baseline_created=None):
     """Probe the GPU, allowing only owner-attested, low-activity WDDM desktop clients.
 
     Windows lists ordinary graphics clients in query-compute-apps. A new PID after
@@ -151,6 +153,15 @@ def gpu_snapshot(*, owned_pid=None, baseline_pids=None, baseline_names=None):
     for pid, name in compute.items():
         if pid not in owned and any(term in Path(name).name.lower() for term in COMPUTE_NAMES):
             raise RuntimeError("A competing GPU compute process is active.")
+    created = {}
+    for pid in compute:
+        try:
+            stamp = psutil.Process(pid).create_time()
+        except psutil.Error as exc:
+            raise RuntimeError("A GPU process creation identity could not be verified.") from exc
+        if not isinstance(stamp, (int, float)) or not math.isfinite(stamp) or stamp <= 0:
+            raise RuntimeError("A GPU process creation identity could not be verified.")
+        created[str(pid)] = stamp
     if baseline_pids is not None and compute.keys() - set(baseline_pids) - owned:
         raise RuntimeError("A new non-owned GPU process appeared during the experiment.")
     if baseline_names is not None:
@@ -158,10 +169,19 @@ def gpu_snapshot(*, owned_pid=None, baseline_pids=None, baseline_names=None):
             if pid not in owned and str(pid) in baseline_names and (
                     Path(name).name.casefold() != Path(baseline_names[str(pid)]).name.casefold()):
                 raise RuntimeError("A baseline GPU process identity changed during the experiment.")
+    if baseline_created is not None:
+        for pid, stamp in created.items():
+            if int(pid) not in owned and pid in baseline_created and stamp != baseline_created[pid]:
+                raise RuntimeError("A baseline GPU process was replaced during the experiment.")
     if owned_pid is None and (total - used < MIN_FREE_VRAM_MIB or utilization > 25):
         raise RuntimeError("GPU or VRAM activity is too high for an isolated experiment.")
+    if owned_pid is not None and total - used < 600:
+        raise RuntimeError("GPU free VRAM fell below the 600 MiB runtime safety floor.")
     try:
-        primary = Ollama().request("/api/ps", timeout=3).get("models", [])
+        response = Ollama().request("/api/ps", timeout=3)
+        if not isinstance(response, dict) or not isinstance(response.get("models"), list):
+            raise RuntimeError("Primary Ollama residency response is malformed.")
+        primary = response["models"]
     except InferenceError as exc:
         # An absent primary service is safe. A reachable but broken or timed-out
         # service cannot prove that it has no resident model in GPU memory.
@@ -174,6 +194,7 @@ def gpu_snapshot(*, owned_pid=None, baseline_pids=None, baseline_names=None):
             "vram_free_mib": total - used,
             "vram_total_mib": total, "compute_pids": sorted(compute),
             "compute_names": {str(pid): name for pid, name in sorted(compute.items())},
+            "compute_created": created,
             "owned_pids": sorted(owned), "primary_models": len(primary)}
 
 
@@ -187,12 +208,18 @@ def stable_gpu_baseline(*, samples=3, interval=1):
     latest = dict(observed[-1])
     latest["compute_pids"] = sorted(set().union(*(sample["compute_pids"] for sample in observed)))
     names = {}
+    created = {}
     for sample in observed:
         for pid, name in sample["compute_names"].items():
             if pid in names and Path(names[pid]).name.casefold() != Path(name).name.casefold():
                 raise RuntimeError("A GPU process identity changed during the quiet baseline.")
             names[pid] = name
+        for pid, stamp in sample["compute_created"].items():
+            if pid in created and created[pid] != stamp:
+                raise RuntimeError("A GPU process was replaced during the quiet baseline.")
+            created[pid] = stamp
     latest["compute_names"] = names
+    latest["compute_created"] = created
     latest["quiet_samples"] = [{"gpu_percent": sample["gpu_percent"],
                                 "vram_free_mib": sample["vram_free_mib"],
                                 "compute_pids": sample["compute_pids"]} for sample in observed]

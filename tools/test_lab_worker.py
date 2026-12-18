@@ -131,6 +131,13 @@ class LabOllama(Ollama):
         payload = dict(payload)
         payload["think"] = thinking
         payload["options"] = dict(payload["options"], temperature=self.config["temperature"])
+        if self.config["device"] == "gpu":
+            expected = {"num_ctx": self.config["context"], "num_predict": self.config["tokens"],
+                        "temperature": self.config["temperature"]}
+            if (payload.get("model") != self.config["model"] or payload.get("stream") is not False
+                    or payload.get("think") != thinking or payload.get("options") != expected
+                    or "seed" in payload):
+                raise RuntimeError("The actual GPU inference request differs from the saved model profile.")
         self.calls += 1
         row = {"ordinal": self.calls, "utc": datetime.now(timezone.utc).isoformat(),
                "input": payload}
@@ -183,10 +190,12 @@ class LabGuard(AbsoluteDeadline):
 
 
 class GpuMonitor:
-    def __init__(self, root, service, guard, baseline_pids=(), baseline_names=None):
+    def __init__(self, root, service, guard, baseline_pids=(), baseline_names=None,
+                 baseline_created=None):
         self.root, self.service, self.guard = root, service, guard
         self.baseline_pids = frozenset(baseline_pids)
         self.baseline_names = baseline_names or {}
+        self.baseline_created = baseline_created or {}
         self.finished = threading.Event()
         self.thread = threading.Thread(target=self.watch, name="test-lab-gpu-monitor", daemon=True)
 
@@ -200,7 +209,8 @@ class GpuMonitor:
                 try:
                     sample = gpu_snapshot(owned_pid=self.service.pid,
                                           baseline_pids=self.baseline_pids,
-                                          baseline_names=self.baseline_names)
+                                          baseline_names=self.baseline_names,
+                                          baseline_created=self.baseline_created)
                     sample["utc"] = datetime.now(timezone.utc).isoformat()
                     append_bounded(wire, sample, 8 * 1024 * 1024, "Resource trace")
                 except BaseException as exc:
@@ -325,6 +335,38 @@ def required_gpu_seconds(measured_probe_seconds, requested_decisions):
     if measured_probe_seconds <= 0 or not 1 <= requested_decisions <= 2000:
         raise ValueError("A measured positive latency and bounded decision count are required.")
     return round(max(1.88, measured_probe_seconds) * 1.5 * requested_decisions, 2)
+
+
+def verify_gpu_residency(client, config, model_digest, root, stage):
+    response = client.request("/api/ps", timeout=3)
+    models = response.get("models") if isinstance(response, dict) else None
+    if not isinstance(models, list) or len(models) != 1 or not isinstance(models[0], dict):
+        raise RuntimeError("Owned Ollama did not report exactly one resident model.")
+    resident = models[0]
+    size = resident.get("size")
+    if (resident.get("model", resident.get("name")) != config["model"]
+            or resident.get("digest") != model_digest
+            or type(size) is not int or size <= 0 or type(resident.get("size_vram")) is not int
+            or resident["size_vram"] != size or type(resident.get("context_length")) is not int
+            or resident["context_length"] != config["context"]):
+        raise RuntimeError("Owned Ollama model, digest, context or full GPU residency differs from the saved profile.")
+    record = {"stage": stage, "utc": datetime.now(timezone.utc).isoformat(),
+              "model": config["model"], "digest": model_digest, "size": size,
+              "size_vram": resident["size_vram"], "context_length": resident["context_length"]}
+    with (root / "residency.jsonl").open("a", encoding="utf-8") as wire:
+        append_bounded(wire, record, 1024 * 1024, "GPU residency trace")
+    return record
+
+
+def gpu_release_receipt(clearance, *, stopped, lease_released, error=None, now=None,
+                        synthetic=False):
+    when = time.time() if now is None else now
+    remaining = None if synthetic else utc_value(clearance["end_utc"]).timestamp() - when
+    return {"owned_process_stopped": stopped, "host_lease_released": lease_released,
+            "error": error, "seconds_before_window_end": round(remaining, 3)
+            if remaining is not None else None,
+            "within_approved_window": remaining > 0 if remaining is not None else None,
+            "utc": datetime.fromtimestamp(when, timezone.utc).isoformat()}
 
 
 def measured_gpu_forecast(root, source, config, listen_port, cutoff):
@@ -485,36 +527,52 @@ def main():
     gpu_lease = None
     gpu_baseline = None
     clearance = None
+    status = {"state": "starting", "began_utc": datetime.now(timezone.utc).isoformat(),
+              "config": config, "arms": [], "completed": 0, "requested": config["decisions"]}
+    if synthetic_gpu:
+        status["synthetic_gpu_mock_transport"] = True
     if config["device"] == "gpu":
         if not (root / "clearance.json").is_file():
             raise ValueError("GPU Test Lab execution requires an owner clearance receipt.")
         clearance = json.loads((root / "clearance.json").read_text(encoding="utf-8"))
         verify_receipt(root.parent.parent, clearance, config=config, run_id=root.name,
                        now=utc_value(os.environ["YGG_TEST_LAB_SYNTHETIC_NOW"]) if synthetic_gpu else None)
-        with sqlite3.connect(root.parent.parent / "lab.sqlite3") as db:
+        with closing(sqlite3.connect(root.parent.parent / "lab.sqlite3")) as db:
             row = db.execute("SELECT body,used FROM clearances WHERE id=?", (clearance["id"],)).fetchone()
         if row is None or row[1] != 1 or json.loads(row[0]) != clearance:
             raise ValueError("GPU clearance has not been consumed for this run.")
-        gpu_lease = FileLease(Path(tempfile.gettempdir()) / "brokkr-yggdrasil-gpu.lock")
-        try:
-            if not synthetic_gpu:
-                gpu_baseline = stable_gpu_baseline()
-                write_json(root / "gpu_baseline.json", gpu_baseline)
-            marker = root / "gpu-started"
-            with marker.open("x", encoding="ascii") as started:
-                started.write("single use\n")
-        except BaseException:
-            gpu_lease.close()
-            raise
-    lease = FileLease(root.parent.parent / "worker.lock")
-    (root / "worker-ready").write_text("ready\n", encoding="ascii")
-    status = {"state": "starting", "began_utc": datetime.now(timezone.utc).isoformat(),
-              "config": config, "arms": [], "completed": 0, "requested": config["decisions"]}
-    if synthetic_gpu:
-        status["synthetic_gpu_mock_transport"] = True
+        # Claim the receipt before *any* resource probe. A failed first probe
+        # must never leave a direct-worker retry path for a consumed receipt.
+        with (root / "gpu-started").open("x", encoding="ascii") as started:
+            started.write("single use\n")
     cutoff = (utc_value(clearance["end_utc"]).timestamp() - 120 if clearance and not synthetic_gpu else
               time.time() + (600 if config["device"] == "mock" else 4 * 3600))
     control = Control(root, status, cutoff)
+    lease = None
+    try:
+        if clearance:
+            gpu_lease = FileLease(Path(tempfile.gettempdir()) / "brokkr-yggdrasil-gpu.lock")
+            if not synthetic_gpu:
+                gpu_baseline = stable_gpu_baseline()
+                write_json(root / "gpu_baseline.json", gpu_baseline)
+        lease = FileLease(root.parent.parent / "worker.lock")
+        (root / "worker-ready").write_text("ready\n", encoding="ascii")
+    except BaseException as exc:
+        status.update(state="BLOCKED", error=f"{type(exc).__name__}: {exc}",
+                      ended_utc=datetime.now(timezone.utc).isoformat())
+        if lease is not None:
+            lease.close()
+        if gpu_lease is not None:
+            gpu_lease.close()
+        if clearance:
+            status["gpu_release"] = gpu_release_receipt(
+                clearance, stopped=True, lease_released=True, synthetic=synthetic_gpu)
+            write_json(root / "release.json", status["gpu_release"])
+        write_json(root / "status.json", status)
+        write_json(root / "results.json", status)
+        report(root, config, status)
+        seal(root)
+        return 1
     source = None
     owned_service = None
     try:
@@ -561,12 +619,15 @@ def main():
                            owned_ollama_pid=service.pid if service else None)
             with LabGuard(cutoff, control, owned_process=service) as guard, (
                     GpuMonitor(root, service, guard, gpu_baseline["compute_pids"],
-                               gpu_baseline["compute_names"])
+                               gpu_baseline["compute_names"], gpu_baseline["compute_created"])
                     if clearance and not synthetic_gpu else nullcontext()):
                 control.guard = guard
                 if clearance and not synthetic_gpu:
                     forecast = measured_gpu_forecast(root, source, config, client.port, cutoff)
                     control.update(preflight_forecast_seconds=forecast["forecast_seconds"])
+                    guard.check()
+                    control.update(gpu_residency=verify_gpu_residency(
+                        client, config, model_digest, root, "preflight"))
                 for index, arm in enumerate(config["arms"], 1):
                     control.check_cancel()
                     guard.check()
@@ -575,6 +636,8 @@ def main():
                                         if item.get("name") == config["model"]), None)
                         if present is None or present.get("digest") != model_digest:
                             raise RuntimeError("The installed model digest changed during the GPU comparison.")
+                        control.update(gpu_residency=verify_gpu_residency(
+                            client, config, model_digest, root, f"arm-{index}-start"))
                     with (root / f"arm-{index}-inference.jsonl").open("w", encoding="utf-8") as wire:
                         provider = FixtureInference(wire) if client is None else LabOllama(client.port, config, wire)
                         guard.add(provider)
@@ -582,12 +645,20 @@ def main():
                     shutil.move(root / f"arm-{index}-inference.jsonl",
                                 root / f"arm-{index}" / "inference.jsonl")
                     status["arms"].append(result)
+                    guard.check()
+                    if clearance and not synthetic_gpu:
+                        control.update(gpu_residency=verify_gpu_residency(
+                            client, config, model_digest, root, f"arm-{index}-end"))
                     if index < len(config["arms"]):
                         control.update(state="running", completed=0, current_arm=index + 1)
                     if result["disposition"] != "COMPLETE":
                         if result["disposition"] == "CANCELLED":
                             raise LabStopped(result.get("error", "An arm was cancelled."))
                         raise RuntimeError(result.get("error", "An arm failed validation or missed its target."))
+                guard.check()
+                if clearance and not synthetic_gpu:
+                    control.update(gpu_residency=verify_gpu_residency(
+                        client, config, model_digest, root, "final"))
         status["state"] = "COMPLETE"
     except BaseException as exc:
         status["state"] = "CANCELLED" if isinstance(exc, LabStopped) else "BLOCKED"
@@ -595,6 +666,7 @@ def main():
     finally:
         if gpu_lease is not None:
             release_error = None
+            lease_released = False
             try:
                 if owned_service is not None:
                     until = time.monotonic() + 2
@@ -608,10 +680,18 @@ def main():
                 status["state"] = "BLOCKED"
                 status["error"] = "Owned GPU process release failed: " + release_error
             finally:
-                gpu_lease.close()
-            status["gpu_release"] = {"owned_process_stopped": owned_service is None or owned_service.poll() is not None,
-                                     "host_lease_released": True, "error": release_error,
-                                     "utc": datetime.now(timezone.utc).isoformat()}
+                try:
+                    gpu_lease.close()
+                    lease_released = True
+                except OSError as exc:
+                    release_error = f"{type(exc).__name__}: {exc}"
+            stopped = owned_service is None or owned_service.poll() is not None
+            status["gpu_release"] = gpu_release_receipt(
+                clearance, stopped=stopped, lease_released=lease_released,
+                error=release_error, synthetic=synthetic_gpu)
+            if not stopped or not lease_released or status["gpu_release"]["within_approved_window"] is False:
+                status["state"] = "BLOCKED"
+                status["error"] = "GPU release was late or could not be verified."
             write_json(root / "release.json", status["gpu_release"])
         status["wall_seconds"] = round(time.monotonic() - control.started_wall, 3)
         status["simulated_seconds"] = round(sum(a.get("simulated_seconds") or 0 for a in status["arms"]), 3)
