@@ -1,0 +1,11 @@
+{
+  "model": "mock:fixture",
+  "model_digest": null,
+  "ollama_version": "mock",
+  "context": 4096,
+  "tokens": 640,
+  "temperature": 0.65,
+  "thinking": false,
+  "device": "mock",
+  "synthetic_gpu_mock_transport": false
+}

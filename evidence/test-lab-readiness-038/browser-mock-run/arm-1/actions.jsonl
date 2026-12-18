@@ -1,0 +1,2 @@
+{"event_id":27,"tick":7.001,"kind":"idle","summary":"Chose to wait for a while.","details":{"choice":"idle","decision":"afbfab8b44244651b0ceebadd2d9c0d6","model":"mock:fixture","metrics":{"prompt_eval_count":0,"eval_count":0}}}
+{"event_id":28,"tick":29.002,"kind":"idle","summary":"Chose to wait for a while.","details":{"choice":"idle","decision":"578e8d4158e142e78526769d3ca2ca9e","model":"mock:fixture","metrics":{"prompt_eval_count":0,"eval_count":0}}}

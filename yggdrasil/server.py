@@ -515,6 +515,12 @@ class LocalHandler(BaseHTTPRequestHandler):
                 result = lab.save(data)
             elif section == "config/duplicate":
                 result = lab.duplicate(data)
+            elif section == "readiness":
+                requested_config = data.get("config") if isinstance(data, dict) else None
+                if (isinstance(requested_config, dict) and requested_config.get("device") == "gpu"
+                        and (mode != "admin" or self.private_transport)):
+                    raise RequestDenied(403, "GPU readiness details are available only in the local Windows Administrator session.")
+                return lambda: self.response(200, lab.readiness(data))
             elif section == "gpu/clearance":
                 if mode != "admin" or self.private_transport:
                     raise RequestDenied(403, "GPU clearance requires the local Windows Administrator session.")

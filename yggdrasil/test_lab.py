@@ -2,6 +2,7 @@
 
 from contextlib import closing
 from datetime import datetime, timezone
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -14,10 +15,13 @@ import time
 from threading import Lock
 from uuid import uuid4
 
+import psutil
+
 from .cognitive import SWITCHES
 from .inference import Ollama, permitted_model
 from .store import FileLease
-from .test_lab_clearance import make_receipt, stable_gpu_baseline, utc_value, verify_receipt
+from .test_lab_clearance import (make_receipt, stable_gpu_baseline, utc_value,
+                                validate_owner_window, verify_receipt)
 
 
 FIXTURES = ("fresh", "journals", "reading", "projects", "intentions_v2")
@@ -119,12 +123,169 @@ class TestLab:
                 db.execute("PRAGMA user_version=2")
 
     def worker_busy(self):
+        lock_path = self.root / "worker.lock"
+        if not lock_path.exists():
+            return False
         try:
-            lease = FileLease(self.root / "worker.lock")
+            if lock_path.stat().st_size == 0:
+                return False
+        except OSError:
+            return True
+        try:
+            lease = FileLease(lock_path)
         except OSError:
             return True
         lease.close()
         return False
+
+    @staticmethod
+    def _check(name, state, summary, detail=None, *, start_only=False):
+        result = {"name": name, "state": state, "summary": summary}
+        if detail:
+            result["detail"] = detail
+        if start_only:
+            result["start_only"] = True
+        return result
+
+    def readiness(self, data):
+        """Read-only readiness snapshot. Start repeats every authoritative safety check."""
+        observed = datetime.now(timezone.utc)
+        expires = observed.timestamp() + 15
+        checks = []
+        config = None
+        try:
+            if not isinstance(data, dict) or set(data) != {"config", "end_utc", "attestations"}:
+                raise ValueError("Supply the current unsaved experiment settings and owner window fields.")
+            config = validate_config(data["config"], mock_enabled=self.mock_enabled)
+            checks.append(self._check("Configuration", "READY", "Experiment settings pass validation."))
+        except (ValueError, TypeError) as exc:
+            checks.append(self._check("Configuration", "BLOCKED", str(exc)))
+        if config is None:
+            checks.extend((self._check("Model and service", "UNKNOWN", "Blocked until a valid configuration is supplied."),
+                           self._check("Worker and lease", "UNKNOWN", "Could not evaluate without valid settings.")))
+            return self._readiness_result(observed, expires, checks, None)
+
+        try:
+            if config["fixture"].startswith("saved:"):
+                fixture_id = clean_id(config["fixture"].removeprefix("saved:"))
+                previous = self.root / "runs" / fixture_id
+                fixture_file = previous / "fixture.sqlite3"
+                status_file = previous / "status.json"
+                if (self._is_reparse(previous) or self._is_reparse(fixture_file) or self._is_reparse(status_file)
+                        or previous.resolve(strict=True).parent != (self.root / "runs").resolve(strict=True)):
+                    raise ValueError("Saved fixture path is redirected or outside the Test Lab run root.")
+                prior = json.loads(status_file.read_text(encoding="utf-8"))
+                if prior.get("state") != "COMPLETE" or not fixture_file.is_file():
+                    raise ValueError("Choose a saved fixture from a completed experiment.")
+                with fixture_file.open("rb") as source:
+                    fixture_sha = hashlib.file_digest(source, "sha256").hexdigest()
+                if fixture_sha != prior.get("fixture_sha256"):
+                    raise ValueError("Saved fixture SHA-256 check failed; restore its original run evidence.")
+                checks.append(self._check("Disposable fixture", "READY",
+                                          "The saved fixture is complete and its SHA-256 matches its sealed status record.",
+                                          {"run_id": fixture_id, "fixture_sha256": fixture_sha}))
+            else:
+                checks.append(self._check("Disposable fixture", "READY",
+                                          f"The {config['fixture']} disposable fixture is supported and initialized only by the worker after Start."))
+        except (OSError, ValueError, TypeError) as exc:
+            checks.append(self._check("Disposable fixture", "BLOCKED", str(exc)))
+
+        model_profile = (f"{config['model']} · {config['context']} context · {config['tokens']} output · "
+                         f"temperature {config['temperature']} · thinking {config['thinking']}")
+        if config["device"] == "mock":
+            checks.append(self._check("Model and local service", "READY",
+                                      "Deterministic mock provider selected; no local model service is needed.",
+                                      model_profile))
+        else:
+            try:
+                inventory = Ollama().status(refresh=True)
+                if not inventory.get("reachable"):
+                    checks.append(self._check("Model and local service", "BLOCKED",
+                                              "Local Ollama is not reachable. Start the installed local Ollama service, then recheck.",
+                                              inventory.get("error", "No local inventory response.")))
+                elif config["model"] not in inventory.get("models", []):
+                    checks.append(self._check("Model and local service", "BLOCKED",
+                                              "The selected model is not installed locally. Install it manually or select an installed model; Test Lab never downloads models.",
+                                              model_profile))
+                else:
+                    checks.append(self._check("Model and local service", "READY",
+                                              "Ollama is reachable and the selected local model tag is installed.",
+                                              model_profile))
+            except Exception as exc:
+                checks.append(self._check("Model and local service", "UNKNOWN",
+                                          "The local model inventory could not be verified. Recheck Ollama before Start.",
+                                          f"{type(exc).__name__}: {exc}"))
+        if config["device"] in {"cpu", "gpu"}:
+            checks.append(self._check("Exact model manifest and digest", "UNKNOWN",
+                                      "Local-weight manifest and exact model digest are verified again at Start before inference.",
+                                      model_profile, start_only=True))
+
+        try:
+            memory = psutil.virtual_memory()
+            checks.append(self._check("Host memory", "READY",
+                                      f"{memory.available // (1024 * 1024)} MiB available of {memory.total // (1024 * 1024)} MiB.",
+                                      "Reported for planning; no separate host-memory threshold is added here."))
+        except Exception as exc:
+            checks.append(self._check("Host memory", "UNKNOWN", "Host memory telemetry is unavailable.",
+                                      f"{type(exc).__name__}: {exc}"))
+        try:
+            running_process = self.process is not None and self.process.poll() is None
+            leased = self.worker_busy()
+            if running_process or leased:
+                checks.append(self._check("Active worker and lease", "BLOCKED",
+                                          "Another Test Lab worker owns or is acquiring the worker lease. Wait for it to finish or cancel it from its run controls."))
+            else:
+                checks.append(self._check("Active worker and lease", "READY",
+                                          "No active local worker or held Test Lab lease was found."))
+        except Exception as exc:
+            checks.append(self._check("Active worker and lease", "UNKNOWN",
+                                      "The worker lease could not be verified; Start will fail closed if it remains unavailable.",
+                                      f"{type(exc).__name__}: {exc}"))
+
+        if config["device"] == "gpu":
+            diagnostics = {}
+            try:
+                snapshot = stable_gpu_baseline(diagnostics=diagnostics)
+                metrics = {key: snapshot[key] for key in (
+                    "gpu_percent", "vram_free_mib", "vram_total_mib", "compute_pids",
+                    "compute_names", "primary_models", "quiet_samples")}
+                checks.append(self._check("GPU baseline and workloads", "READY",
+                                          "Three stable samples passed the existing utilization, free-VRAM, process-identity and primary-Ollama residency guards.",
+                                          metrics))
+            except (RuntimeError, OSError, ValueError) as exc:
+                samples = diagnostics.get("samples", [])
+                latest = next((sample for sample in reversed(samples) if sample), {})
+                checks.append(self._check("GPU baseline and workloads", "BLOCKED",
+                                          "The existing fail-closed GPU preflight refused this sample. Resolve the reported condition and recheck.",
+                                          {"reason": f"{type(exc).__name__}: {exc}", **latest}))
+            try:
+                if data["end_utc"] is None:
+                    raise ValueError("Choose a GPU window end time and confirm the owner attestations.")
+                validate_owner_window(data["end_utc"], data["attestations"], now=observed)
+                checks.append(self._check("Owner window and attestations", "READY",
+                                          "The supplied owner attestations and window satisfy receipt rules. This preview did not issue or reserve a receipt.",
+                                          {"end_utc": data["end_utc"], "attestations": data["attestations"]}))
+            except (ValueError, TypeError) as exc:
+                checks.append(self._check("Owner window and attestations", "BLOCKED",
+                                          str(exc), "Set a valid current window and affirm all required owner checks before Start."))
+        else:
+            checks.append(self._check("GPU preflight", "UNKNOWN", "Not applicable to this CPU/mock configuration."))
+            checks.append(self._check("Owner window and attestations", "UNKNOWN",
+                                      "Not required for this CPU/mock configuration."))
+        return self._readiness_result(observed, expires, checks, model_profile)
+
+    @staticmethod
+    def _readiness_result(observed, expires, checks, profile):
+        blockers = [check for check in checks if check["state"] == "BLOCKED" and not check.get("start_only")]
+        unknown = [check for check in checks if check["state"] == "UNKNOWN" and not check.get("start_only")
+                   and check["name"] not in {"GPU preflight", "Owner window and attestations"}]
+        aggregate = "BLOCKED" if blockers else "UNKNOWN" if unknown else "READY"
+        return {"state": aggregate, "observed_utc": observed.isoformat(),
+                "expires_utc": datetime.fromtimestamp(expires, timezone.utc).isoformat(),
+                "model_profile": profile, "checks": checks,
+                "summary": ("Recheck required conditions at Start; this preview is not authorization."
+                            if aggregate == "READY" else "Resolve BLOCKED checks before Start."
+                            if aggregate == "BLOCKED" else "Some checks could not be verified; Start remains fail-closed.")}
 
     def connect(self):
         db = sqlite3.connect(self.root / "lab.sqlite3", timeout=3)
@@ -404,27 +565,75 @@ class TestLab:
             worker_env = os.environ.copy()
             if self.mock_enabled:
                 worker_env["YGG_TEST_LAB_MOCK"] = "1"
-            with (directory / "worker.log").open("wb") as output:
-                self.process = subprocess.Popen([sys.executable, "-m", "tools.test_lab_worker", str(directory)],
-                                                cwd=self.project, stdout=output, stderr=subprocess.STDOUT,
-                                                creationflags=flags, env=worker_env)
+            try:
+                with (directory / "worker.log").open("wb") as output:
+                    self.process = subprocess.Popen([sys.executable, "-m", "tools.test_lab_worker", str(directory)],
+                                                    cwd=self.project, stdout=output, stderr=subprocess.STDOUT,
+                                                    creationflags=flags, env=worker_env)
+            except (OSError, ValueError) as exc:
+                message = f"Test Lab worker could not be spawned ({type(exc).__name__}): {exc}"
+                self._write_pre_ready_failure(directory, config, "SPAWN_FAILED", message)
+                db.execute("UPDATE runs SET state='BLOCKED' WHERE id=?", (identifier,))
+                db.commit()
+                raise ValueError(message) from exc
             self.active = identifier
             ready = directory / "worker-ready"
             deadline = time.monotonic() + (15 if receipt else 3)
             while not ready.is_file() and self.process.poll() is None and time.monotonic() < deadline:
                 time.sleep(.02)
             if not ready.is_file():
-                if self.process.poll() is None:
+                timed_out = self.process.poll() is None
+                return_code = self.process.poll()
+                if timed_out:
                     self.process.terminate()
-                    self.process.wait(timeout=3)
-                log_lines = (directory / "worker.log").read_text(encoding="utf-8", errors="replace").splitlines()
-                detail = log_lines[-1].strip() if log_lines else "No diagnostic was written."
-                message = f"The Test Lab worker failed before readiness: {detail} See worker.log."
-                (directory / "status.json").write_text(json.dumps({"state": "BLOCKED", "error": message,
-                    "config": config, "completed": 0, "requested": config["decisions"], "arms": []}, indent=2) + "\n",
-                    encoding="utf-8")
+                    try:
+                        return_code = self.process.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        self.process.kill()
+                        return_code = self.process.wait(timeout=3)
+                log_path = directory / "worker.log"
+                log_lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+                if timed_out:
+                    code = "READINESS_TIMEOUT"
+                    fallback = "Test Lab worker timed out before readiness."
+                else:
+                    code = "PROCESS_EXITED_BEFORE_READY"
+                    fallback = f"Test Lab worker exited before readiness (exit code {return_code})."
+                if log_lines:
+                    fallback += f" Worker log: {log_lines[-1].strip()}"
+                message = self._write_pre_ready_failure(directory, config, code, fallback)
+                db.execute("UPDATE runs SET state='BLOCKED' WHERE id=?", (identifier,))
+                db.commit()
                 raise ValueError(message)
         return {"id": identifier, "duplicate": False}
+
+    @staticmethod
+    def _write_pre_ready_failure(directory, config, code, fallback):
+        """Preserve a worker's structured refusal instead of replacing it with a parent guess."""
+        for filename in ("status.json", "results.json"):
+            path = directory / filename
+            try:
+                record = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError, TypeError):
+                continue
+            if isinstance(record, dict) and record.get("state") in {"BLOCKED", "FAILED", "ERROR"} \
+                    and isinstance(record.get("error"), str) and record["error"].strip():
+                if filename != "status.json":
+                    TestLab._atomic_json(directory / "status.json", record)
+                return f"Test Lab worker {record['state'].lower()} before readiness: {record['error']}"
+        state = {"state": "BLOCKED", "failure_code": code, "failure_phase": "before_readiness",
+                 "error": fallback, "config": config, "completed": 0,
+                 "requested": config["decisions"], "arms": [],
+                 "ended_utc": datetime.now(timezone.utc).isoformat()}
+        TestLab._atomic_json(directory / "status.json", state)
+        TestLab._atomic_json(directory / "results.json", state)
+        return fallback
+
+    @staticmethod
+    def _atomic_json(path, value):
+        temporary = path.with_suffix(path.suffix + ".tmp")
+        temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        temporary.replace(path)
 
     def control(self, identifier, command):
         identifier = clean_id(identifier)

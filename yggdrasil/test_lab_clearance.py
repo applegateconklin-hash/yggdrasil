@@ -67,8 +67,8 @@ def after_hours_window(start_utc, end_utc):
     return starts_after_hours and ends_after_hours
 
 
-def make_receipt(root, *, config, config_id, request_id, run_id, end_utc, acknowledgments,
-                 now=None):
+def validate_owner_window(end_utc, acknowledgments, *, now=None):
+    """Pure validation shared by the readiness preview and receipt issuance."""
     now = now or datetime.now(timezone.utc)
     end = utc_value(end_utc)
     if (not isinstance(acknowledgments, dict) or
@@ -82,6 +82,14 @@ def make_receipt(root, *, config, config_id, request_id, run_id, end_utc, acknow
     override = acknowledgments.get(DAYTIME_OVERRIDE, False)
     if not override and not after_hours_window(now, end):
         raise ValueError("This window is outside 18:00–08:00 local host time. Check the owner-authorized daytime override.")
+    return end
+
+
+def make_receipt(root, *, config, config_id, request_id, run_id, end_utc, acknowledgments,
+                 now=None):
+    now = now or datetime.now(timezone.utc)
+    end = validate_owner_window(end_utc, acknowledgments, now=now)
+    override = acknowledgments.get(DAYTIME_OVERRIDE, False)
     body = {"id": secrets.token_hex(16), "run_id": run_id, "config_id": config_id,
             "request_id": request_id, "config_sha256": config_hash(config), "device": "gpu",
             "issued_utc": now.isoformat(), "start_utc": now.isoformat(),
@@ -128,7 +136,7 @@ MIN_FREE_VRAM_MIB = 18 * 1024
 
 
 def gpu_snapshot(*, owned_pid=None, baseline_pids=None, baseline_names=None,
-                 baseline_created=None):
+                 baseline_created=None, diagnostics=None):
     """Probe the GPU, allowing only owner-attested, low-activity WDDM desktop clients.
 
     Windows lists ordinary graphics clients in query-compute-apps. A new PID after
@@ -165,6 +173,11 @@ def gpu_snapshot(*, owned_pid=None, baseline_pids=None, baseline_names=None,
         if not name or name.startswith("["):
             raise RuntimeError("A GPU process identity could not be verified.")
         compute[pid] = name
+    if diagnostics is not None:
+        diagnostics.update(gpu_percent=utilization, vram_used_mib=used,
+                           vram_free_mib=total - used, vram_total_mib=total,
+                           compute_pids=sorted(compute),
+                           compute_names={str(pid): name for pid, name in sorted(compute.items())})
     owned = {owned_pid} if owned_pid else set()
     if owned_pid:
         try:
@@ -213,6 +226,8 @@ def gpu_snapshot(*, owned_pid=None, baseline_pids=None, baseline_names=None,
         if not isinstance(exc.__cause__, ConnectionRefusedError):
             raise RuntimeError("Primary Ollama residency could not be verified.") from exc
         primary = []
+    if diagnostics is not None:
+        diagnostics["primary_models"] = len(primary)
     if primary:
         raise RuntimeError("The primary Ollama service has an active model.")
     return {"gpu_percent": utilization, "vram_used_mib": used,
@@ -223,13 +238,18 @@ def gpu_snapshot(*, owned_pid=None, baseline_pids=None, baseline_names=None,
             "owned_pids": sorted(owned), "primary_models": len(primary)}
 
 
-def stable_gpu_baseline(*, samples=3, interval=1):
+def stable_gpu_baseline(*, samples=3, interval=1, diagnostics=None):
     """Require a short sustained quiet interval before an owned inference service starts."""
     observed = []
     for index in range(samples):
         if index:
             time.sleep(interval)
-        observed.append(gpu_snapshot())
+        sample_details = {}
+        try:
+            observed.append(gpu_snapshot(diagnostics=sample_details) if diagnostics is not None else gpu_snapshot())
+        finally:
+            if diagnostics is not None:
+                diagnostics.setdefault("samples", []).append(sample_details)
     latest = dict(observed[-1])
     latest["compute_pids"] = sorted(set().union(*(sample["compute_pids"] for sample in observed)))
     names = {}

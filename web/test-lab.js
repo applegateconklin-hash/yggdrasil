@@ -9,7 +9,7 @@ const initial = () => ({name: "Memory comparison", model: "qwen3.8:27b", device:
 export function createTestLab({api, report}) {
   const root = document.createElement("section"); root.className = "test-lab";
   let capabilities, configs = [], runs = [], selected, config = initial(), runId, lastAction = 0;
-  let form, status, history, log, downloads, comparison;
+  let form, status, history, log, downloads, comparison, readinessPanel, readinessSnapshot, readinessTimer;
   const localDateTime = date => new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   const el = (tag, text, className) => {
     const item = document.createElement(tag);
@@ -70,6 +70,7 @@ export function createTestLab({api, report}) {
 
   function drawForm() {
     const prior = form;
+    if (readinessPanel?.isConnected) readinessPanel.remove();
     form = el("form", undefined, "fields lab-form");
     const grid = el("div", undefined, "grid-fields");
     const modelOptions = [...new Set([config.model, ...(capabilities?.models ?? []),
@@ -136,7 +137,8 @@ export function createTestLab({api, report}) {
       drawForm();
     });
     const controls = el("div", undefined, "actions");
-    controls.append(act("Save configuration", save, "primary"), act("Duplicate saved", duplicate),
+    controls.append(act("Check readiness", checkReadiness),
+      act("Save configuration", save, "primary"), act("Duplicate saved", duplicate),
       act("Preset: 1,000 memory OFF / ON", () => {
         readForm(); config.device = capabilities?.can_clear_gpu ? "gpu" : "cpu";
         config.decisions = 1000; config.speed = "fast";
@@ -145,9 +147,56 @@ export function createTestLab({api, report}) {
       }),
       act("Start experiment", start, "primary"));
     form.append(controls);
+    readinessPanel = el("section", undefined, "lab-readiness");
+    readinessPanel.setAttribute("aria-live", "polite");
+    if (readinessSnapshot) renderReadiness();
     form.addEventListener("submit", event => event.preventDefault());
-    form.addEventListener("change", () => { start.pending = undefined; start.clearance = undefined; });
+    form.addEventListener("change", () => {
+      start.pending = undefined; start.clearance = undefined;
+      readinessSnapshot = undefined;
+      clearTimeout(readinessTimer);
+      if (readinessPanel) readinessPanel.replaceChildren(el("p", "Settings changed. Check readiness again.", "muted"));
+    });
     prior?.replaceWith(form);
+    if (!prior) root.append(readinessPanel);
+    else if (readinessPanel && !readinessPanel.isConnected) form.after(readinessPanel);
+  }
+
+  function renderReadiness() {
+    if (!readinessPanel) return;
+    const snapshot = readinessSnapshot;
+    readinessPanel.replaceChildren();
+    if (!snapshot) return;
+    const expired = Date.now() >= Date.parse(snapshot.expires_utc);
+    clearTimeout(readinessTimer);
+    if (!expired) readinessTimer = setTimeout(renderReadiness,
+      Math.max(0, Date.parse(snapshot.expires_utc) - Date.now()));
+    readinessPanel.append(el("h3", `Readiness · ${expired ? "STALE" : snapshot.state}`, `readiness-${expired ? "UNKNOWN" : snapshot.state.toLowerCase()}`),
+      el("p", `${snapshot.summary} Checked ${new Date(snapshot.observed_utc).toLocaleTimeString()}; ` +
+        (expired ? "reading expired — check again" : `refresh required by ${new Date(snapshot.expires_utc).toLocaleTimeString()}.`), "muted"));
+    if (snapshot.model_profile) readinessPanel.append(el("p", `Configured profile: ${snapshot.model_profile}`, "muted"));
+    const list = el("ul", undefined, "readiness-checks");
+    for (const check of snapshot.checks) {
+      const row = el("li", undefined, `readiness-check readiness-${check.state.toLowerCase()}`);
+      row.append(el("strong", `${check.state} · ${check.name}${check.start_only ? " · verified at Start" : ""}`),
+        el("span", check.summary));
+      if (check.detail) row.append(el("code", typeof check.detail === "string" ? check.detail : JSON.stringify(check.detail)));
+      list.append(row);
+    }
+    readinessPanel.append(list);
+    if (snapshot.state === "READY") readinessPanel.append(el("p", "Preview only: no GPU clearance was issued, no resource reserved and no inference started. All checks are revalidated at Start.", "muted"));
+  }
+
+  async function checkReadiness() {
+    readForm();
+    const values = form ? new FormData(form) : new FormData();
+    const endValue = values.get("gpu_end");
+    const end = endValue ? new Date(String(endValue)) : null;
+    const attestations = Object.fromEntries(["calendar_checked", "projects_released", "owner_activity_clear", "after_hours_override"]
+      .map(key => [key, values.has(key)]));
+    readinessSnapshot = await api("test-lab/readiness", {config,
+      end_utc: end && !Number.isNaN(end.getTime()) ? end.toISOString() : null, attestations});
+    renderReadiness();
   }
 
   async function save() {
@@ -183,6 +232,7 @@ export function createTestLab({api, report}) {
     start.pending = undefined;
     start.clearance = undefined;
     runId = result.id; lastAction = 0;
+    readinessSnapshot = undefined;
     await renew(); await pollRun();
   }
   function drawHistory() {
