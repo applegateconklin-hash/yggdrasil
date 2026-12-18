@@ -353,14 +353,35 @@ class TestLab:
             result["ended_utc"] = datetime.now(timezone.utc).isoformat()
             temporary = path.with_suffix(".tmp")
             temporary.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-            temporary.replace(path)
+            for attempt in range(5):
+                try:
+                    temporary.replace(path)
+                    break
+                except PermissionError:
+                    if attempt == 4:
+                        raise
+                    time.sleep(.025 * (2 ** attempt))
         elif (identifier != self.active and result.get("state") in {"starting", "running", "paused"}
               and not self.worker_busy()):
             result["state"] = "INTERRUPTED"
             result["error"] = "The prior Test Lab worker stopped; partial evidence was retained."
             path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
-        result["exports_available"] = [name for name in sorted(RUN_FILES)
-                                       if (path.parent / name).is_file()]
+        def regular_file(candidate):
+            try:
+                return candidate.is_file() and not self._is_reparse(candidate)
+            except OSError:
+                return False
+        available = [name for name in sorted(RUN_FILES) if regular_file(path.parent / name)]
+        for index in range(1, 5):
+            folder = path.parent / f"arm-{index}"
+            try:
+                safe_folder = folder.is_dir() and not self._is_reparse(folder)
+            except OSError:
+                safe_folder = False
+            if safe_folder:
+                available.extend(f"arm-{index}/{name}" for name in sorted(ARM_FILES)
+                                 if regular_file(folder / name))
+        result["exports_available"] = available
         return result
 
     def delete_run(self, identifier):
@@ -596,7 +617,14 @@ class TestLab:
     def _atomic_json(path, value):
         temporary = path.with_suffix(path.suffix + ".tmp")
         temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        temporary.replace(path)
+        for attempt in range(5):
+            try:
+                temporary.replace(path)
+                return
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(.025 * (2 ** attempt))
 
     def control(self, identifier, command):
         identifier = clean_id(identifier)
@@ -623,6 +651,19 @@ class TestLab:
             path = self.root / "runs" / identifier / parts[0] / parts[1]
         else:
             raise ValueError("Unsupported Test Lab export.")
-        if not path.is_file():
+        run_root = self.root / "runs"
+        try:
+            cursor = path
+            while cursor == run_root or cursor.is_relative_to(run_root):
+                if self._is_reparse(cursor):
+                    raise ValueError("Symlink or junction Test Lab artifacts cannot be exported.")
+                if cursor == run_root:
+                    break
+                cursor = cursor.parent
+            canonical_run = (run_root / identifier).resolve(strict=True)
+            canonical_path = path.resolve(strict=True)
+        except FileNotFoundError:
             raise ValueError("That result is not available yet.")
+        if not canonical_path.is_relative_to(canonical_run) or not path.is_file():
+            raise ValueError("That result is not available within this run.")
         return path

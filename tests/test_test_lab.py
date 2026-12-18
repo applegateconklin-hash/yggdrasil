@@ -23,7 +23,7 @@ from yggdrasil.simulation import Simulation
 from yggdrasil.store import FileLease, Store
 from yggdrasil.watchtower import DeviceAccess
 from tests.support import MockProvider
-from tools.test_lab_worker import Control, append_bounded
+from tools.test_lab_worker import Control, append_bounded, write_json
 from tools.mimir_accelerated import run_until_actions
 
 
@@ -103,6 +103,21 @@ class TestLabTests(unittest.TestCase):
                 append_bounded(wire, {"action": "complete"}, 4, "Trace")
         self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {"action": "complete"})
 
+    def test_worker_json_seal_retries_transient_replace_permission_error(self):
+        target = self.root / "sealed.json"
+        replace = Path.replace
+        attempts = 0
+        def transient(source, destination):
+            nonlocal attempts
+            attempts += 1
+            if attempts == 1:
+                raise PermissionError("temporary sharing violation")
+            return replace(source, destination)
+        with patch.object(Path, "replace", transient):
+            write_json(target, {"state": "COMPLETE"})
+        self.assertEqual(attempts, 2)
+        self.assertEqual(json.loads(target.read_text(encoding="utf-8")), {"state": "COMPLETE"})
+
     def test_two_arm_mock_run_replay_exports_and_fixture_preservation(self):
         saved = self.lab.save({"config": config()})
         duplicate = self.lab.duplicate({"id": saved["id"]})
@@ -124,6 +139,7 @@ class TestLabTests(unittest.TestCase):
             self.assertEqual(len(self.lab.actions(run["id"], index)["actions"]), 3)
             for name in ("actions.csv", "actions.jsonl", "inference.jsonl", "result.json"):
                 self.assertTrue(self.lab.export(run["id"], f"arm-{index}/{name}").is_file())
+                self.assertIn(f"arm-{index}/{name}", state["exports_available"])
         for name in ("results.json", "report.md", "status.json", "sha256.json"):
             self.assertTrue(self.lab.export(run["id"], name).is_file())
         with self.assertRaisesRegex(ValueError, "Unsupported"):
@@ -379,6 +395,22 @@ class TestLabTests(unittest.TestCase):
         self.assertTrue((outside / "keep.txt").is_file())
         self.assertTrue(folder.exists())
 
+    def test_status_and_export_refuse_symlinked_arm_artifacts(self):
+        run_id = "c" * 32
+        folder = self._index_terminal_run(run_id)
+        arm = folder / "arm-1"
+        arm.mkdir()
+        outside = self.root / "outside-actions.csv"
+        outside.write_text("private evidence", encoding="utf-8")
+        try:
+            (arm / "actions.csv").symlink_to(outside)
+        except (OSError, NotImplementedError):
+            self.skipTest("This Windows account cannot create a test symlink.")
+        self.assertNotIn("arm-1/actions.csv", self.lab.status(run_id)["exports_available"])
+        with self.assertRaisesRegex(ValueError, "Symlink or junction"):
+            self.lab.export(run_id, "arm-1/actions.csv")
+        self.assertEqual(outside.read_text(encoding="utf-8"), "private evidence")
+
     def test_standalone_server_serves_dedicated_ui_without_world(self):
         server = LocalServer(0, None, test_lab=self.lab)
         server.test_lab_only = True
@@ -403,6 +435,13 @@ class TestLabTests(unittest.TestCase):
                 self.assertEqual(ready["mode"], "standalone-test-lab")
                 self.assertEqual(ready["api_version"], TEST_LAB_API_VERSION)
         self.assertIsNone(server.sim)
+        with closing(http.client.HTTPConnection("127.0.0.1", server.server_port, timeout=3)) as connection:
+            connection.request("GET", "/test-lab-console.js")
+            with connection.getresponse() as response:
+                source = response.read().decode("utf-8")
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.getheader("Content-Type"), "text/javascript; charset=utf-8")
+                self.assertIn("export function createTestLabConsole", source)
 
     def test_standalone_post_readiness_unknown_and_delete_routes(self):
         server = LocalServer(0, None, test_lab=self.lab)
@@ -454,9 +493,21 @@ class TestLabTests(unittest.TestCase):
         source = (Path(__file__).resolve().parents[1] / "web" / "test-lab-standalone.js").read_text(
             encoding="utf-8")
         self.assertIn('fetch(`/api/${path}`, options)', source)
+        self.assertIn('import {createTestLabConsole} from "/test-lab-console.js"', source)
         self.assertIn('api("test-lab/runs/cleanup", {})', source)
         self.assertIn('api("test-lab/shutdown", {})', source)
         self.assertNotIn('fetch(`/api/test-lab/${path}`, options)', source)
+
+    def test_console_separates_run_snapshot_from_editable_draft_and_has_four_workspaces(self):
+        source = (Path(__file__).resolve().parents[1] / "web" / "test-lab-console.js").read_text(
+            encoding="utf-8")
+        for label in ("Overview", "Configure", "Activity", "Evidence"):
+            self.assertIn(f'"{label.lower()}"', source.lower())
+        self.assertIn("SELECTED RUN · RECORDED SNAPSHOT", source)
+        self.assertIn("draftId", source)
+        self.assertIn("Opportunity projection", source)
+        self.assertIn("Distinct local reading passages", source)
+        self.assertIn("GPU forecast exceeds the available window.", source)
 
     def test_standalone_initialization_surfaces_api_errors(self):
         source = (Path(__file__).resolve().parents[1] / "web" / "test-lab-standalone.js").read_text(

@@ -52,7 +52,16 @@ def append_bounded(wire, row, limit, label):
 def write_json(path, value):
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(path)
+    for attempt in range(5):
+        try:
+            temporary.replace(path)
+            return
+        except PermissionError:
+            if attempt == 4:
+                raise
+            # Windows scanners and readers can briefly hold the destination
+            # without delete sharing. Keep this retry bounded and local.
+            time.sleep(.025 * (2 ** attempt))
 
 
 def digest(path):
@@ -587,7 +596,8 @@ def main():
         source_files = [Path(__file__), *(project / "yggdrasil" / name for name in (
             "simulation.py", "test_lab.py", "test_lab_clearance.py", "inference.py",
             "actions.py", "cognitive.py")),
-            Path(__file__).resolve().parent / "mimir_accelerated.py", project / "web" / "test-lab.js"]
+            Path(__file__).resolve().parent / "mimir_accelerated.py", project / "web" / "test-lab.js",
+            project / "web" / "test-lab-standalone.js", project / "web" / "test-lab-console.js"]
         write_json(root / "source_receipt.json", {str(path.relative_to(Path(__file__).resolve().parents[1])):
                                                    digest(path) for path in source_files})
         control.update(config_sha256=config_hash(config), source_sha256=digest(Path(__file__)))

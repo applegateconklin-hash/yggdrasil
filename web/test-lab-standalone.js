@@ -1,10 +1,19 @@
-import {createTestLab} from "/test-lab.js";
+import {createTestLabConsole} from "/test-lab-console.js";
 
 const message = document.querySelector("#message");
 const connection = document.querySelector("#connection");
 let token;
-function report(value) {
+function connectionState(value) {
+  connection.textContent = value;
+  const state = value.toLowerCase().includes("disconnected") ? "disconnected" :
+    value.toLowerCase().includes("connected") ? "connected" : "connecting";
+  connection.dataset.state = state;
+  connection.classList.toggle("connected", state === "connected");
+  connection.classList.toggle("disconnected", state === "disconnected");
+}
+function report(value, kind = "info") {
   message.textContent = value;
+  message.dataset.kind = kind;
   message.hidden = !value;
 }
 async function api(path, data, retry = true, download = false) {
@@ -23,17 +32,22 @@ async function api(path, data, retry = true, download = false) {
   }
   // The shared component already prefixes Test Lab calls with `test-lab/`.
   // Standalone-only controls (cleanup/shutdown) are explicitly namespaced too.
-  const response = await fetch(`/api/${path}`, options);
+  let response;
+  try { response = await fetch(`/api/${path}`, options); }
+  catch (error) { connectionState("Backend disconnected · reconnecting"); throw new Error(`Test Lab backend is unavailable: ${error.message}`); }
+  connectionState("Standalone Test Lab connected · localhost");
   const result = response.ok && download ? await response.blob() : await response.json();
   if (response.status === 401 && retry) { token = undefined; return api(path, data, false, download); }
   if (!response.ok) throw new Error(result.error ?? "Test Lab request failed.");
   return result;
 }
 
-const ready = await fetch("/api/test-lab/ready");
+let ready;
+try { ready = await fetch("/api/test-lab/ready"); }
+catch (error) { connectionState("Backend disconnected"); report(`Could not reach the standalone Test Lab backend: ${error.message}`); throw error; }
 const identity = ready.ok ? await ready.json() : {};
 if (!ready.ok || identity.mode !== "standalone-test-lab") {
-  connection.textContent = "This is not the standalone Test Lab service.";
+  connectionState("Backend unavailable");
   throw new Error("Standalone Test Lab identity check failed.");
 }
 if (identity.api_version !== 3) {
@@ -46,8 +60,8 @@ if (identity.api_version !== 3) {
   });
   throw new Error("Test Lab backend version mismatch.");
 }
-connection.textContent = "Standalone Test Lab connected · localhost";
-const lab = createTestLab({api, report});
+connectionState("Standalone Test Lab connected · localhost");
+const lab = createTestLabConsole({api, report});
 document.querySelector("#lab").append(lab.root);
 try { await lab.renew(); }
 catch (error) { report(error.message); }

@@ -50,6 +50,7 @@ ASSETS = {
     "/sky.js": ("sky.js", "text/javascript; charset=utf-8"),
     "/watchtower.js": ("watchtower.js", "text/javascript; charset=utf-8"),
     "/test-lab.js": ("test-lab.js", "text/javascript; charset=utf-8"),
+    "/test-lab-console.js": ("test-lab-console.js", "text/javascript; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
     "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),
     "/offline.html": ("offline.html", "text/html; charset=utf-8"),
