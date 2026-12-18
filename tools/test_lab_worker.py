@@ -63,14 +63,20 @@ class FixtureInference:
         self.wire = wire
         self.calls = 0
         self.stopped = False
-        self.fixture_latency = min(0.5, max(0, float(os.environ.get("YGG_TEST_LAB_FIXTURE_LATENCY_MS", "0")) / 1000))
+        self.test_gate = Path(os.environ["YGG_TEST_LAB_FIXTURE_GATE"]) if os.environ.get(
+            "YGG_TEST_LAB_FIXTURE_GATE") else None
 
     def complete(self, system, observation, schema, config):
         if self.stopped:
             raise LabStopped("Fixture inference stopped.")
-        if self.fixture_latency:
-            time.sleep(self.fixture_latency)
         self.calls += 1
+        if self.calls == 2 and self.test_gate is not None:
+            self.test_gate.with_suffix(".ready").write_text("ready\n", encoding="ascii")
+            deadline = time.monotonic() + 8
+            while not self.test_gate.with_suffix(".release").is_file():
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("The deterministic fixture gate was not released.")
+                time.sleep(.01)
         choices = json.loads(observation)["choices"]
         if "awaken" in choices:
             action = {"choice": "awaken", "title": "Mock resident", "body": "A disposable test fixture."}
@@ -165,6 +171,8 @@ class Control:
     def before_cycle(self, sim, speed):
         self.check_cancel()
         while self.command() == "pause":
+            if self.status.get("state") != "paused":
+                self.update(state="paused")
             if time.time() >= self.cutoff:
                 raise TimeoutError("The run deadline passed while paused.")
             time.sleep(.15)

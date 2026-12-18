@@ -19,6 +19,7 @@ from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
 from yggdrasil.watchtower import DeviceAccess
 from tests.support import MockProvider
+from tools.test_lab_worker import Control
 
 
 def config():
@@ -81,17 +82,25 @@ class TestLabTests(unittest.TestCase):
 
     def test_cancel_keeps_partial_actions_and_releases_worker(self):
         sample = config()
-        sample["speed"] = "normal"
+        sample["speed"] = "fast"
         sample["decisions"] = 50
         sample["arms"] = sample["arms"][:1]
         saved = self.lab.save({"config": sample})
-        with patch.dict(os.environ, {"YGG_TEST_LAB_FIXTURE_LATENCY_MS": "100"}):
+        gate = self.root / "fixture-gate"
+        with patch.dict(os.environ, {"YGG_TEST_LAB_FIXTURE_GATE": str(gate)}):
             run = self.lab.start({"config_id": saved["id"], "request_id": "c" * 32})
+        def stop_worker_if_needed():
+            if self.lab.process.poll() is None:
+                self.lab.process.terminate()
+                self.lab.process.wait(timeout=5)
+        self.addCleanup(stop_worker_if_needed)
         deadline = time.monotonic() + 8
-        while self.lab.status(run["id"]).get("completed", 0) < 1 and time.monotonic() < deadline:
-            time.sleep(.05)
+        while not gate.with_suffix(".ready").is_file() and time.monotonic() < deadline:
+            time.sleep(.01)
+        self.assertTrue(gate.with_suffix(".ready").is_file())
         self.assertGreaterEqual(self.lab.status(run["id"]).get("completed", 0), 1)
         self.lab.control(run["id"], "pause")
+        gate.with_suffix(".release").write_text("continue\n", encoding="ascii")
         while self.lab.status(run["id"])["state"] != "paused" and time.monotonic() < deadline:
             time.sleep(.05)
         self.assertEqual(self.lab.status(run["id"])["state"], "paused")
@@ -100,6 +109,48 @@ class TestLabTests(unittest.TestCase):
         self.assertEqual(self.lab.status(run["id"])["state"], "CANCELLED")
         self.assertGreaterEqual(len(self.lab.actions(run["id"], 1)["actions"]), 1)
         self.assertTrue(self.lab.export(run["id"], "arm-1/actions.csv").is_file())
+        self.assertFalse(self.lab.worker_busy())
+
+    def test_pause_and_resume_release_the_controlled_cycle(self):
+        run = self.root / "control-fixture"
+        run.mkdir()
+        command = run / "control.json"
+        command.write_text('{"command":"pause"}', encoding="utf-8")
+        control = Control(run, {"state": "running"}, time.time() + 8)
+        worker = Thread(target=control.before_cycle, args=(None, "fast"))
+        worker.start()
+        self.addCleanup(worker.join, 2)
+        self.addCleanup(command.write_text, '{"command":"resume"}', encoding="utf-8")
+        deadline = time.monotonic() + 3
+        while not (run / "status.json").is_file() and time.monotonic() < deadline:
+            time.sleep(.01)
+        self.assertEqual(json.loads((run / "status.json").read_text(encoding="utf-8"))["state"], "paused")
+        command.write_text('{"command":"resume"}', encoding="utf-8")
+        worker.join(timeout=3)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(control.status["state"], "running")
+
+    def test_emergency_stop_retains_flushed_partial_trace(self):
+        sample = config()
+        sample["decisions"] = 50
+        sample["arms"] = sample["arms"][:1]
+        saved = self.lab.save({"config": sample})
+        gate = self.root / "emergency-gate"
+        with patch.dict(os.environ, {"YGG_TEST_LAB_FIXTURE_GATE": str(gate)}):
+            run = self.lab.start({"config_id": saved["id"], "request_id": "f" * 32})
+        def stop_worker_if_needed():
+            if self.lab.process.poll() is None:
+                self.lab.process.terminate()
+                self.lab.process.wait(timeout=5)
+        self.addCleanup(stop_worker_if_needed)
+        deadline = time.monotonic() + 8
+        while not gate.with_suffix(".ready").is_file() and time.monotonic() < deadline:
+            time.sleep(.01)
+        self.assertTrue(gate.with_suffix(".ready").is_file())
+        self.lab.control(run["id"], "emergency-stop")
+        self.lab.process.wait(timeout=5)
+        self.assertEqual(self.lab.status(run["id"])["state"], "INTERRUPTED")
+        self.assertGreaterEqual(len(self.lab.actions(run["id"], 1)["actions"]), 1)
         self.assertFalse(self.lab.worker_busy())
 
     def test_completed_run_is_a_verified_saved_disposable_fixture(self):
