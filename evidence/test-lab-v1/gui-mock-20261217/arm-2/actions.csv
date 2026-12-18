@@ -1,0 +1,4 @@
+﻿event_id,tick,kind,summary,details
+2,0.0,awaken,Mock resident chose a name and described themself.,"{""choice"": ""awaken"", ""decision"": ""886713c5d68547209e0d2d4b5f10f6a9"", ""model"": ""mock:fixture"", ""metrics"": {""prompt_eval_count"": 0, ""eval_count"": 0}}"
+3,11.0,idle,Chose to wait for a while.,"{""choice"": ""idle"", ""decision"": ""b69d55e03a4c48d6b671c545c485436f"", ""model"": ""mock:fixture"", ""metrics"": {""prompt_eval_count"": 0, ""eval_count"": 0}}"
+4,33.001,idle,Chose to wait for a while.,"{""choice"": ""idle"", ""decision"": ""a286bbc36f154b9ab56ee04b7497dede"", ""model"": ""mock:fixture"", ""metrics"": {""prompt_eval_count"": 0, ""eval_count"": 0}}"

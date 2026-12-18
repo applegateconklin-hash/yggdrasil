@@ -1,0 +1,3 @@
+{"event_id":2,"tick":0.0,"kind":"awaken","summary":"Mock resident chose a name and described themself.","details":{"choice":"awaken","decision":"aa108cd2c0a048339a052c549f74ff19","model":"mock:fixture","metrics":{"prompt_eval_count":0,"eval_count":0}}}
+{"event_id":3,"tick":11.0,"kind":"idle","summary":"Chose to wait for a while.","details":{"choice":"idle","decision":"a6f15cd5903349ab8babce0e9e014223","model":"mock:fixture","metrics":{"prompt_eval_count":0,"eval_count":0}}}
+{"event_id":4,"tick":33.001,"kind":"idle","summary":"Chose to wait for a while.","details":{"choice":"idle","decision":"1005afbfd055442ba51d77af178afe58","model":"mock:fixture","metrics":{"prompt_eval_count":0,"eval_count":0}}}

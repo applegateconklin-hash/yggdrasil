@@ -197,3 +197,20 @@ dialog h2 { font: 1.9rem Georgia, serif; }
 .archive-book h4 { margin: .45rem 0; }
 .archive-book a { color: var(--gold, #d4bb82); }
 .archive-passage { margin: .8rem 0; padding: .7rem 0 .7rem .9rem; border-left: 2px solid var(--gold, #bda673); line-height: 1.55; }
+
+.test-lab { display: grid; gap: 1rem; min-width: 0; }
+.test-lab h2, .test-lab h3 { margin: .25rem 0; }
+.test-lab .lab-form, .test-lab .lab-status, .test-lab .lab-history,
+.test-lab .lab-downloads { display: grid; gap: .65rem; padding: .8rem; border: 1px solid var(--line); border-radius: .6rem; }
+.test-lab .grid-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .65rem; }
+.test-lab label { display: grid; gap: .3rem; min-width: 0; }
+.test-lab input, .test-lab select { width: 100%; min-width: 0; }
+.test-lab .lab-arms { display: grid; gap: .65rem; }
+.test-lab .lab-arm { border: 1px solid var(--line); border-radius: .5rem; min-width: 0; }
+.test-lab .lab-switches { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .6rem; }
+.test-lab .lab-switches label { display: flex; align-items: center; gap: .4rem; }
+.test-lab .lab-switches input { width: auto; }
+.test-lab .lab-log { max-height: 16rem; overflow: auto; overflow-wrap: anywhere; }
+.test-lab .lab-comparison { overflow-x: auto; }
+.test-lab .lab-comparison table { border-collapse: collapse; font-size: .82rem; }
+.test-lab .lab-comparison th, .test-lab .lab-comparison td { padding: .35rem; border-bottom: 1px solid var(--line); text-align: left; }

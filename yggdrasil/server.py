@@ -30,6 +30,7 @@ from .migrations import CURRENT_VERSION, valid_world_id
 from .simulation import Simulation
 from .sky import SkySettings
 from .store import FileLease
+from .test_lab import TestLab
 from .terrain import CHUNK, SIZE
 from .world_manager import WorldManager
 from .watchtower import COOKIE, TOKEN, DeviceAccess, safe_origin
@@ -48,6 +49,7 @@ ASSETS = {
     "/stewardship.js": ("stewardship.js", "text/javascript; charset=utf-8"),
     "/sky.js": ("sky.js", "text/javascript; charset=utf-8"),
     "/watchtower.js": ("watchtower.js", "text/javascript; charset=utf-8"),
+    "/test-lab.js": ("test-lab.js", "text/javascript; charset=utf-8"),
     "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json"),
     "/sw.js": ("sw.js", "text/javascript; charset=utf-8"),
     "/offline.html": ("offline.html", "text/html; charset=utf-8"),
@@ -98,7 +100,7 @@ class LocalServer(ThreadingHTTPServer):
     request_queue_size = 12
     allow_reuse_address = os.name != "nt"
 
-    def __init__(self, port, simulation, ollama_port=DEFAULT_OLLAMA_PORT):
+    def __init__(self, port, simulation, ollama_port=DEFAULT_OLLAMA_PORT, test_lab=None):
         self.sim = simulation
         self.closing = False
         self.sessions = LocalSessions()
@@ -106,6 +108,7 @@ class LocalServer(ThreadingHTTPServer):
         self.manager = None
         self.ollama_port = ollama_port
         self.watchtower = None
+        self.test_lab = test_lab
         super().__init__(("127.0.0.1", port), LocalHandler)
         self.origin = f"http://127.0.0.1:{self.server_port}"
 
@@ -187,6 +190,8 @@ class LocalHandler(BaseHTTPRequestHandler):
             # Slow downloads and Ollama diagnostics must not hold up control traffic.
             try:
                 deferred()
+            except ValueError as exc:
+                self.response(400, {"error": str(exc)})
             except (BrokenPipeError, ConnectionResetError, TimeoutError):
                 pass
             except (OSError, RuntimeError, sqlite3.Error):
@@ -282,6 +287,24 @@ class LocalHandler(BaseHTTPRequestHandler):
                                 filename="yggdrasil-decision-diagnostics.jsonl")
         self.wfile.write(content)
 
+    def lab_allowed(self, mode):
+        return mode == ("lab" if self.private_transport else "admin")
+
+    def send_lab_export(self, session, identifier, item):
+        path = self.server.test_lab.export(identifier, item)
+        with path.open("rb") as source:
+            with self.server.flow:
+                if self.session() != session or not self.lab_allowed(session[0]):
+                    self.response(403, {"error": "The Test Lab session changed."})
+                    return
+                mime = ("text/csv; charset=utf-8" if path.suffix == ".csv" else
+                        "text/markdown; charset=utf-8" if path.suffix == ".md" else
+                        "application/x-ndjson; charset=utf-8" if path.suffix == ".jsonl" else
+                        "application/json; charset=utf-8")
+                self.start_response(200, mime, path.stat().st_size,
+                                    filename=f"test-lab-{identifier[:8]}-{path.parent.name}-{path.name}")
+            shutil.copyfileobj(source, self.wfile)
+
     def handle_get(self, path, query):
         sim = self.server.sim
         if path in ASSETS:
@@ -297,6 +320,35 @@ class LocalHandler(BaseHTTPRequestHandler):
             self.response(401, {"error": "Open an application session."})
             return
         mode, controller = session
+        if path.startswith("/api/test-lab/"):
+            if not self.lab_allowed(mode) or self.server.test_lab is None:
+                raise RequestDenied(403, "Open the authorized Test Lab controls.")
+            section = path.removeprefix("/api/test-lab/")
+            lab = self.server.test_lab
+            if section == "capabilities":
+                return lambda: self.response(200, lab.capabilities())
+            if section == "configs":
+                self.response(200, {"configs": lab.configs()})
+            elif section == "runs":
+                self.response(200, {"runs": lab.runs()})
+            elif section.startswith("status/"):
+                self.response(200, lab.status(section.removeprefix("status/")))
+            elif section.startswith("actions/"):
+                identifier, separator, arm = section.removeprefix("actions/").partition("/")
+                if not separator or not arm.isascii() or not arm.isdecimal():
+                    raise Rejected("Choose a Test Lab arm.")
+                cursor = query.get("after", ["0"])[0]
+                if not cursor.isascii() or not cursor.isdecimal() or len(cursor) > 18:
+                    raise Rejected("Invalid Test Lab action cursor.")
+                self.response(200, lab.actions(identifier, int(arm), int(cursor)))
+            elif section.startswith("export/"):
+                identifier, separator, item = section.removeprefix("export/").partition("/")
+                if not separator:
+                    raise Rejected("Choose a Test Lab export.")
+                return lambda: self.send_lab_export(session, identifier, item)
+            else:
+                self.response(404, {"error": "Unknown Test Lab resource."})
+            return
         if path == "/api/watchtower-admin":
             if mode != "admin" or self.private_transport:
                 self.response(403, {"error": "Manage devices on the Windows host."})
@@ -444,6 +496,27 @@ class LocalHandler(BaseHTTPRequestHandler):
             self.response(401, {"error": "Open an application session."})
             return
         mode, controller = session
+        if path.startswith("/api/test-lab/"):
+            if not self.lab_allowed(mode) or self.server.test_lab is None:
+                raise RequestDenied(403, "Open the authorized Test Lab controls.")
+            lab = self.server.test_lab
+            section = path.removeprefix("/api/test-lab/")
+            if section == "config/save":
+                result = lab.save(data)
+            elif section == "config/duplicate":
+                result = lab.duplicate(data)
+            elif section == "run/start":
+                result = lab.start(data)
+            elif section.startswith("run/"):
+                identifier, separator, command = section.removeprefix("run/").partition("/")
+                if not separator or data:
+                    raise Rejected("Choose a Test Lab run control without extra data.")
+                result = lab.control(identifier, command)
+            else:
+                self.response(404, {"error": "Unknown Test Lab operation."})
+                return
+            self.response(200, result)
+            return
         if path == "/api/foundry/give":
             if not self.foundry_allowed(mode):
                 raise RequestDenied(403, "This session cannot give Foundry materials.")
@@ -596,12 +669,13 @@ class WatchtowerHandler(LocalHandler):
 
 
 class WatchtowerServer(LocalServer):
-    def __init__(self, port, simulation, access, *, flow=None):
+    def __init__(self, port, simulation, access, *, flow=None, test_lab=None):
         self.sim = simulation
         self.closing = False
         self.watchtower = access
         self.flow = flow or threading.RLock()
         self.manager = None
+        self.test_lab = test_lab
         ThreadingHTTPServer.__init__(self, ("127.0.0.1", port), WatchtowerHandler)
         self.origin = access.origin
 
@@ -646,7 +720,9 @@ def main():
         research_file = args.archive_config or PROJECT / "data" / "internet-archive.json"
         research_settings = ResearchSettings.from_file(research_file) if args.archive_config or research_file.is_file() else None
         with ExitStack() as runtime:
-            server = runtime.enter_context(LocalServer(args.port, None, args.ollama_port))
+            lab = TestLab(args.data.resolve().parent / ".test-lab",
+                          mock_enabled=os.environ.get("YGG_TEST_LAB_MOCK") == "1", project=PROJECT)
+            server = runtime.enter_context(LocalServer(args.port, None, args.ollama_port, test_lab=lab))
             lock_dir = endpoint_lease_dir(PROJECT)
             account_dir = Path(os.environ["LOCALAPPDATA"]) / "YGGDRASIL" / "leases" if (
                 os.name == "nt" and os.environ.get("LOCALAPPDATA")
@@ -689,7 +765,8 @@ def main():
             access = prepare_world(manager.selection())
             attach_world(sim, access)
             if access:
-                proxy = runtime.enter_context(WatchtowerServer(args.watchtower_port, sim, access, flow=server.flow))
+                proxy = runtime.enter_context(WatchtowerServer(args.watchtower_port, sim, access,
+                                                                 flow=server.flow, test_lab=lab))
                 worker = threading.Thread(target=proxy.serve_forever, name="yggdrasil-watchtower", daemon=True)
                 worker.start()
                 runtime.callback(worker.join, 3)

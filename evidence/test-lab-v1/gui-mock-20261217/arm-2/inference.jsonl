@@ -1,0 +1,3 @@
+{"ordinal": 1, "model": "mock:fixture", "mock": true, "observation_sha256": "d03988125b95a4971a49714a127e14a540c0d1882ee7aef7f40414b0a0c59399", "choice": {"choice": "awaken", "title": "Mock resident", "body": "A disposable test fixture."}, "prompt_eval_count": 0, "eval_count": 0}
+{"ordinal": 2, "model": "mock:fixture", "mock": true, "observation_sha256": "206d3b9b5e206ed556d370d5e1f66de3196a92f2db93a93bc107e88dbfe865f0", "choice": {"choice": "idle"}, "prompt_eval_count": 0, "eval_count": 0}
+{"ordinal": 3, "model": "mock:fixture", "mock": true, "observation_sha256": "ce6068ea41f57f7369ab19a576f247ec81761dc461864e88c5c837b41832f667", "choice": {"choice": "idle"}, "prompt_eval_count": 0, "eval_count": 0}

@@ -15,6 +15,7 @@ from yggdrasil.knowledge import LocalArchive
 from yggdrasil.server import LocalServer, WatchtowerServer
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
+from yggdrasil.test_lab import TestLab
 from yggdrasil.watchtower import COOKIE, DeviceAccess, PairingRejected
 
 
@@ -75,6 +76,20 @@ class WatchtowerTests(unittest.TestCase):
         self.assertTrue(credentials.startswith(COOKIE + "="))
         self.assertEqual(self.request("/api/pair/activate", {}, headers)[0], 400)
         return {"Cookie": credentials.split(";", 1)[0], "X-Yggdrasil-CSRF": issued["csrf"]}, approval["id"]
+
+    def test_lab_requires_separate_approved_grant(self):
+        lab = TestLab(self.sim.store.path.parent / "test-lab", mock_enabled=True)
+        self.remote.test_lab = lab
+        ordinary, _ = self.pair(["observer"])
+        self.assertEqual(self.request("/api/test-lab/configs", headers=ordinary)[0], 403)
+        allowed, device = self.pair(["lab"])
+        status, session, switched = self.request("/api/session", {"mode": "lab"}, allowed)
+        self.assertEqual(status, 200)
+        allowed["X-Yggdrasil-CSRF"] = session["csrf"]
+        allowed["Cookie"] = switched.get("Set-Cookie").split(";", 1)[0]
+        self.assertEqual(self.request("/api/test-lab/configs", headers=allowed)[0], 200)
+        self.access.revoke(device)
+        self.assertEqual(self.request("/api/test-lab/configs", headers=allowed)[0], 401)
 
     def test_shared_link_opens_shell_without_cross_site_api_access(self):
         navigation = {"Sec-Fetch-Site": "cross-site", "Sec-Fetch-Mode": "navigate",

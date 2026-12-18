@@ -1,0 +1,201 @@
+{
+  "state": "COMPLETE",
+  "began_utc": "2026-12-18T00:45:18.901861+00:00",
+  "config": {
+    "name": "Memory comparison",
+    "model": "mock:fixture",
+    "device": "mock",
+    "cpu_threads": 8,
+    "context": 4096,
+    "tokens": 640,
+    "temperature": 0.65,
+    "thinking": false,
+    "decisions": 3,
+    "fixture": "fresh",
+    "speed": "fast",
+    "arms": [
+      {
+        "name": "Memory off",
+        "opportunities": true,
+        "habituation": false,
+        "cognitive": {
+          "memory": false,
+          "working": false,
+          "procedural": false,
+          "curiosity": false,
+          "interests": false,
+          "intentions": false,
+          "learning": false
+        }
+      },
+      {
+        "name": "Memory on",
+        "opportunities": true,
+        "habituation": false,
+        "cognitive": {
+          "memory": true,
+          "working": false,
+          "procedural": false,
+          "curiosity": false,
+          "interests": false,
+          "intentions": false,
+          "learning": false
+        }
+      }
+    ]
+  },
+  "arms": [
+    {
+      "arm": "Memory off",
+      "index": 1,
+      "config": {
+        "name": "Memory off",
+        "opportunities": true,
+        "habituation": false,
+        "cognitive": {
+          "memory": false,
+          "working": false,
+          "procedural": false,
+          "curiosity": false,
+          "interests": false,
+          "intentions": false,
+          "learning": false
+        }
+      },
+      "fixture_sha256": "2faee10a3e6477ff64654725300d9243363caf58caa51022210d8cf035c880ee",
+      "durable": 3,
+      "qualified": 3,
+      "trace_actions": 3,
+      "recovered_trace_actions": 0,
+      "attempted_requests": 3,
+      "unqualified_durable": 0,
+      "accounting_match": true,
+      "late_events": [],
+      "measure": {
+        "after_event": 0,
+        "through_event": 5,
+        "actions": 3,
+        "span_minutes": 0.0,
+        "kinds": {
+          "awaken": 1,
+          "idle": 2
+        },
+        "longest_run_by_kind": {
+          "awaken": 1,
+          "idle": 2
+        },
+        "last_move_to_end_minutes": null,
+        "local_book_read_counts": [],
+        "distinct_local_passages": 0,
+        "repeated_local_passages": 0,
+        "unchanged_local_catalog_results": 0,
+        "unique_environment_interactions": 0,
+        "archive_reads": 0,
+        "distinct_archive_passages": 0,
+        "completed_archive_requests": {},
+        "journal_title_reuses": 0,
+        "near_duplicate_journals": 0,
+        "topic_recurrent_journals": 0,
+        "linked_completed_intentions": 0,
+        "failure_counts": {},
+        "median_seconds_until_next_action": {
+          "awaken": 0.01,
+          "idle": 0.02
+        },
+        "median_prompt_tokens": 0
+      },
+      "wall_seconds": 0.094,
+      "simulated_seconds": 55.002,
+      "disposition": "COMPLETE"
+    },
+    {
+      "arm": "Memory on",
+      "index": 2,
+      "config": {
+        "name": "Memory on",
+        "opportunities": true,
+        "habituation": false,
+        "cognitive": {
+          "memory": true,
+          "working": false,
+          "procedural": false,
+          "curiosity": false,
+          "interests": false,
+          "intentions": false,
+          "learning": false
+        }
+      },
+      "fixture_sha256": "2faee10a3e6477ff64654725300d9243363caf58caa51022210d8cf035c880ee",
+      "durable": 3,
+      "qualified": 3,
+      "trace_actions": 3,
+      "recovered_trace_actions": 0,
+      "attempted_requests": 3,
+      "unqualified_durable": 0,
+      "accounting_match": true,
+      "late_events": [],
+      "measure": {
+        "after_event": 0,
+        "through_event": 5,
+        "actions": 3,
+        "span_minutes": 0.0,
+        "kinds": {
+          "awaken": 1,
+          "idle": 2
+        },
+        "longest_run_by_kind": {
+          "awaken": 1,
+          "idle": 2
+        },
+        "last_move_to_end_minutes": null,
+        "local_book_read_counts": [],
+        "distinct_local_passages": 0,
+        "repeated_local_passages": 0,
+        "unchanged_local_catalog_results": 0,
+        "unique_environment_interactions": 0,
+        "archive_reads": 0,
+        "distinct_archive_passages": 0,
+        "completed_archive_requests": {},
+        "journal_title_reuses": 0,
+        "near_duplicate_journals": 0,
+        "topic_recurrent_journals": 0,
+        "linked_completed_intentions": 0,
+        "failure_counts": {},
+        "median_seconds_until_next_action": {
+          "awaken": 0.01,
+          "idle": 0.02
+        },
+        "median_prompt_tokens": 0
+      },
+      "wall_seconds": 0.093,
+      "simulated_seconds": 55.002,
+      "disposition": "COMPLETE"
+    }
+  ],
+  "completed": 3,
+  "requested": 3,
+  "fixture_sha256": "2faee10a3e6477ff64654725300d9243363caf58caa51022210d8cf035c880ee",
+  "resources": {
+    "cpu_percent": 19.7,
+    "ram_percent": 31.5,
+    "gpu_percent": 29,
+    "vram_used_mib": 4143,
+    "vram_total_mib": 24564
+  },
+  "ollama_version": "mock",
+  "owned_ollama_pid": null,
+  "current_arm": 2,
+  "resident_activity": "Chose to wait for a while.",
+  "wall_seconds": 0.06,
+  "simulated_seconds": 33.0,
+  "inference_seconds": 0.0,
+  "estimated_remaining_seconds": 0.0,
+  "last_latency_seconds": null,
+  "tokens_per_second": null,
+  "last_action": {
+    "event_id": 4,
+    "kind": "idle",
+    "summary": "Chose to wait for a while."
+  },
+  "ended_utc": "2026-12-18T00:45:19.247475+00:00"
+}

@@ -1,0 +1,19 @@
+# WATCHTOWER Test Lab V1 — implementation qualification
+
+Source baseline: `23fae0a26da4966f34caade72ef7251d302634b0` (accepted evening 032 evidence), with the controlled-clock harness from `b9d3e4ff78a3de687f35640f2ea70e6f5191f7d5`. Development branch: `codex/watchtower-test-lab-v1`. This report describes a development candidate, not a production installation or new behavioral qualification.
+
+## Actual functional evidence
+
+- Python compileall, `node --check` for both browser modules and `git diff --check`: passed.
+- Initial full regression: 198 tests, all passed in 100.476 seconds. A later 200-test run found a race in the new mock cancellation test: the mock worker could complete before the test requested pause. This is retained as negative evidence. The test now supplies a bounded fixture-only inference delay; five repeated focused cancellation runs passed. Final full regression: **201 tests passed in 103.187 seconds**.
+- Focused Test Lab tests cover configuration rejection, duplicate Start receipt, identical two-arm fixture SHA, 3/3 qualified actions per arm, reuse and hash verification of saved disposable fixtures, export whitelist, local Administrator boundary, WATCHTOWER lab grant/revocation, pause/cancel partial preservation and worker lease release.
+- A real browser session opened a separate disposable instance at `127.0.0.1:18976`, selected Administrator → Test Lab, configured two mock arms with three accepted decisions each, started the comparison and observed **COMPLETE** with 3/3 and 3/3 actions. The side-by-side table and live actions rendered. A browser download of Arm 1 Action CSV completed; downloaded SHA-256 matched the worker file (`11cabdb6d40824cab506dbb99bccbb500d0a5a58e1ea9d5d1ab9339b86342d58`). An actual browser screenshot was captured in the engineering session. The host's disposable main world showed Ollama unavailable on the deliberately unused port; the Test Lab mock run remained functional.
+- Mock GUI run `55f0bfe8c60e4d1ebe968b4c73f2b85a`, 2026-12-17 16:45:18–16:45:19 PST. The sealed starting fixture SHA-256 was `2faee10a3e6477ff64654725300d9243363caf58caa51022210d8cf035c880ee`. Both arms had 3 qualified/3 durable/3 inference calls, with one awakening and two voluntary fixture idle actions. This is deterministic functional evidence only.
+- The disposable GUI host was stopped through its Administrator control at 16:57:08 PST; its log says “World saved. Backend stopped.” The demo PID was verified absent afterward.
+- Public mock configuration, action traces, CSVs, JSON results, report and hashes: [gui-mock-20261217](../../evidence/test-lab-v1/gui-mock-20261217/). The full fixture and copied arm databases are retained in ignored private evidence at `evidence/runs/private/watchtower-test-lab-gui-20261217`; all manifest entries were verified after copy. `sha256.json` SHA-256: `74179c4471073e3e8820345374a7642754c0899fec5b106280abf41dd9175bee`.
+
+## Disposition and limits
+
+**BLOCKED for full V1 acceptance.** Mock and focused CPU tests passed, but no real CPU model arm or physical phone test ran in this assignment. GPU Start is deliberately disabled: this baseline has no machine-readable calendar clearance source, so the app cannot automatically enforce BROKKR shared-resource reservations. RIGR was notified, confirmed no clearance bridge exists and requested owner approval of an owner-operated clearance method before enabling GPU. The accepted source also has no habituation component to toggle. The GUI labels it unavailable and validation rejects an enabled value.
+
+The Test Lab did not read or mutate Vesper, Kael, Wren or any installed owner world. No production deployment, world migration, model change or additional GPU arm occurred. The separate test world and fixture are disposable. Existing WATCHTOWER device grants do not acquire lab permission; a new approved grant is required.

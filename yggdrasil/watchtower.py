@@ -12,7 +12,7 @@ from time import time
 from urllib.parse import urlsplit
 
 
-REMOTE_MODES = frozenset({"observer", "visitor", "mail", "foundry"})
+REMOTE_MODES = frozenset({"observer", "visitor", "mail", "foundry", "lab"})
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}", re.ASCII)
 CODE = re.compile(r"[A-Za-z0-9_-]{16}", re.ASCII)
 COOKIE = "__Host-yggdrasil"

@@ -7,6 +7,7 @@ import {createStewardship} from "/stewardship.js";
 import {createMail} from "/mail.js";
 import {createAmbientAudio} from "/sky.js";
 import {createWatchtowerDialog} from "/watchtower.js";
+import {createTestLab} from "/test-lab.js";
 
 const $ = id => document.getElementById(id);
 const icons = {moving: "›", reading: "▤", researching: "⌕", writing: "✎", resting: "☾",
@@ -16,7 +17,8 @@ const modes = {
   visitor: [["talk", "Conversation"], ["object", "Interact"], ["creations", "Shared"]],
   mail: [["mail", "Correspondence"]],
   foundry: [["foundry", "Materials"]],
-  admin: [["admin", "Controls"], ["world-manager", "World Manager"], ["foundry", "Foundry"], ["stewardship", "Stewardship"], ["events", "History"], ["creations", "Creations"]],
+  lab: [["test-lab", "Experiments"]],
+  admin: [["admin", "Controls"], ["world-manager", "World Manager"], ["test-lab", "Test Lab"], ["foundry", "Foundry"], ["stewardship", "Stewardship"], ["events", "History"], ["creations", "Creations"]],
 };
 const directions = {arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1],
   arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0]};
@@ -37,6 +39,7 @@ let researchReport, researchPending;
 const resumedWorldManager = sessionStorage.getItem("world-manager-reload");
 sessionStorage.removeItem("world-manager-reload");
 const foundry = createFoundry({node, append, api, report: toast});
+const testLab = createTestLab({api, report: toast});
 const manager = createWorldManager(api, {report: toast, reload: message => {
   sessionStorage.setItem("world-manager-reload", message);
   location.reload();
@@ -194,6 +197,7 @@ function changeTab(next) {
   if (next === "research" || next === "admin") run(loadResearch);
   if (next === "world-manager") run(manager.renew);
   if (next === "foundry") run(foundry.renew);
+  if (next === "test-lab") run(testLab.renew);
 }
 function paintMode(next) {
   mode = next;
@@ -239,7 +243,7 @@ function mapSelect(type, key) {
   selection = {type, key};
   objectResult = undefined;
   renderer.select(key);
-  const interactMode = ["admin", "mail", "foundry"].includes(mode) ? "observer" : mode;
+  const interactMode = ["admin", "mail", "foundry", "lab"].includes(mode) ? "observer" : mode;
   run(async () => {
     if (interactMode !== mode) await changeMode(interactMode);
     signature = undefined;
@@ -297,6 +301,7 @@ function paintPanel() {
     research: () => researchReport,
     creations: () => [creations, olderCreations, moreCreations],
     "world-manager": () => [],
+    "test-lab": () => [],
     foundry: () => [],
     stewardship: () => [simulation.events?.filter(item => item.origin === "owner" || item.kind === "proposal").slice(0, 5)],
     mail: () => [identity?.name, simulation.mail_unread],
@@ -313,6 +318,7 @@ function paintPanel() {
   ({
     resident: showResident, archive: showArchive, events: showEvents, creations: showCreations, talk: showTalk,
     "world-manager": () => render(manager.root),
+    "test-lab": () => render(testLab.root),
     foundry: () => render(foundry.root),
     research: () => render(archiveReading(researchReport)), object: showObject, admin: showAdmin, mail: showMail, sky: showSky, stewardship: showStewardship,
   })[tab]();
@@ -639,7 +645,8 @@ function deviceControls() {
   }
   const form = node("form", undefined, "fields");
   for (const [value, label] of [["observer", "Read the Personal Archive"], ["visitor", "Enter as a visitor"],
-    ["mail", "Read and send letters"], ["foundry", "Give Foundry materials"]]) {
+    ["mail", "Read and send letters"], ["foundry", "Give Foundry materials"],
+    ["lab", "Run disposable Test Lab experiments"]]) {
     const field = node("input");
     field.type = "checkbox"; field.name = "mode"; field.value = value;
     form.append(append(node("label", label), field));
