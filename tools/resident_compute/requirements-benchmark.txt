@@ -1,0 +1,2 @@
+# Optional local measurement helper; the adapter itself uses the standard library.
+psutil==7.2.2

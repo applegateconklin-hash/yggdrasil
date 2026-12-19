@@ -1,0 +1,50 @@
+{
+  "gpu_used": false,
+  "limits": {
+    "concurrent_programs": 2,
+    "console_bytes": 65536,
+    "file_bytes": 262144,
+    "file_count": 64,
+    "fuel": 10000000000,
+    "history_bytes": 8388608,
+    "host_process_bytes": 536870912,
+    "idle_seconds": 3600.0,
+    "output_bytes": 16384,
+    "pending_inputs": 1,
+    "session_seconds": 3600.0,
+    "storage_bytes": 2097152,
+    "wall_seconds": 120.0,
+    "wasm_memory_bytes": 134217728
+  },
+  "measurement": {
+    "basic_execution_median_ms": 694.01,
+    "cancellation_ms": 68.08,
+    "first_fresh_interpreter_ms": 691.78,
+    "guest_input_to_first_output_seconds": 0.000151,
+    "idle_cpu_seconds_over_0_5s": 0.0,
+    "interactive_lifecycle_timing_seconds": {
+      "first_stdout": 0.351126,
+      "job_assigned": 0.006612,
+      "launch_requested": 0.0,
+      "supervisor_ready": 0.006615,
+      "worker_spawned": 0.006587
+    },
+    "interactive_response_to_exit_ms": 65.05,
+    "observed_single_runtime_peak_or_sample_rss_bytes": 87273472,
+    "project_database_bytes_with_one_revision": 2253049,
+    "prompt_ready_ms": 667.98,
+    "recovery_ms": 1.6,
+    "single_file_payload_bytes": 9,
+    "subsequent_fresh_interpreter_ms": [
+      694.01,
+      734.16
+    ],
+    "two_waiting_runtime_rss_bytes": 96178176
+  },
+  "model_used": false,
+  "psutil_version": "7.2.2",
+  "revision_id": "fd4b6e882ff84db7b62350503a1e74a9",
+  "runtime": "CPython 3.13.15 WASI + Wasmtime 51.0.2",
+  "schema": 1,
+  "synthetic": true
+}

@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "artifact_count": 8,
+  "artifacts": [
+    {
+      "path": "benchmark-pre-hardening-a.json",
+      "bytes": 1162,
+      "sha256": "2d9c28ceea97a59d8b4fb302989db67518a3f4befee075f1da67594e81f6278d"
+    },
+    {
+      "path": "benchmark-pre-hardening-b.json",
+      "bytes": 1166,
+      "sha256": "8780cb22837a6fbb28dbb9c9dafaeba64b6f7430582fd777bd2c7d33e95b6864"
+    },
+    {
+      "path": "benchmark-run-a.json",
+      "bytes": 1165,
+      "sha256": "4469671cc896d80517fbcb7974013de2503860f997f956e5a478253fb5a54a70"
+    },
+    {
+      "path": "benchmark-run-b.json",
+      "bytes": 1166,
+      "sha256": "948858d6e8a0951dbb6c86a55865565901edb3815e4aeed742c8fcd4ddb4931d"
+    },
+    {
+      "path": "benchmark.json",
+      "bytes": 1164,
+      "sha256": "5fa7f4fbc807a8ad5b6a67af57121304edfc11b86ad144b3ba14b8d7a1744b81"
+    },
+    {
+      "path": "demo.json",
+      "bytes": 1664,
+      "sha256": "61cb14908bdff15af6962dd0d9db362ee4ac078abc9bd116d3d7fb8422b31edb"
+    },
+    {
+      "path": "focused.log",
+      "bytes": 2727,
+      "sha256": "a341f49a55e6a6871ae9e80f7353554476a2d6c88f6c859d3294a5fd18ff0d5e"
+    },
+    {
+      "path": "isolation.json",
+      "bytes": 3118,
+      "sha256": "76fdb2107ed27c6e2dfd31c7036f5da52f5dd2069c36c245b85fa4dd3bf5e5d9"
+    }
+  ]
+}

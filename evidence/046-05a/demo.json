@@ -1,0 +1,40 @@
+{
+  "schema": 1,
+  "synthetic": true,
+  "runtime": "CPython 3.13.15 WASI / Wasmtime 51.0.2",
+  "source_sha256": "cc1ff87f495ce0a6e84d039270012a52a71bb808ff68e1cff1b7c6ae1158c18a",
+  "first": {
+    "execution_id": "22603c3a4c044b3580b0091109cece71",
+    "state": "completed",
+    "input": [
+      "invalid",
+      "look",
+      "cross",
+      "take",
+      "light",
+      "cross",
+      "quit"
+    ],
+    "output": "LANTERN GATE\nA dark crossing waits beyond the courtyard. Commands: look, take, light, cross, reset, quit.\ngate> Unknown command. Try look, take, light, cross, reset or quit.\ngate> A brass lantern rests on a stone. The gate opens for a carried flame.\ngate> The gate stays closed. Carry a lit lantern.\ngate> You take the brass lantern.\ngate> The lantern glows amber.\ngate> The gate opens. You crossed safely. Victory!\ngate> Progress saved. Goodbye.\n"
+  },
+  "game_authored_save": {
+    "lantern": true,
+    "lit": true,
+    "turn": 7,
+    "won": true
+  },
+  "saved_revision": "6436d69bd9a74fa895012d1a89d10eea",
+  "replay_after_restart": {
+    "execution_id": "4e74addf2e17429d8bd3b83545c409eb",
+    "state": "completed",
+    "input": [
+      "reset",
+      "take",
+      "light",
+      "cross",
+      "quit"
+    ],
+    "output": "LANTERN GATE\nA dark crossing waits beyond the courtyard. Commands: look, take, light, cross, reset, quit.\nYour earlier victory is saved. Type reset to replay.\ngate> The courtyard is ready for another journey.\ngate> You take the brass lantern.\ngate> The lantern glows amber.\ngate> The gate opens. You crossed safely. Victory!\ngate> Progress saved. Goodbye.\n"
+  },
+  "cancelled_state": "user_cancelled"
+}

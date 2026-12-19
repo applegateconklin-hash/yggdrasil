@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "synthetic": true,
+  "model_used": false,
+  "gpu_used": false,
+  "runtime": "CPython WASI / Wasmtime",
+  "events": [
+    {
+      "step": "discover",
+      "receipt": {
+        "contract_version": 1,
+        "operation_id": "bridge-discover",
+        "request_id": "discover",
+        "action": "computer_open",
+        "ok": true,
+        "result": {
+          "contract_version": 1,
+          "operation": "capabilities",
+          "operation_id": "3531f87b2e414d01bf9ecdaf24ee4afc",
+          "request_id": "discover",
+          "installation_id": "synthetic-install",
+          "world_id": "synthetic-world",
+          "resident_id": "resident-sol",
+          "environment_id": "eb303dfa64a95ad0982dfa566ae192e1",
+          "runtime_incarnation": "runtime-incarnation-1",
+          "runtime": "cpython-wasi/3.13.15",
+          "sandbox_available": true,
+          "limits": {
+            "wasm_memory_bytes": 134217728,
+            "host_process_bytes": 536870912,
+            "fuel": 10000000000,
+            "wall_seconds": 120.0,
+            "idle_seconds": 3600.0,
+            "session_seconds": 3600.0,
+            "file_bytes": 262144,
+            "storage_bytes": 2097152,
+            "history_bytes": 8388608,
+            "file_count": 64,
+            "output_bytes": 16384,
+            "console_bytes": 65536,
+            "concurrent_programs": 2,
+            "pending_inputs": 1
+          },
+          "world_api": false,
+          "interpreter_snapshots": false,
+          "input_protocol": "Python input()",
+          "reference_version": "YGG-PY-WASI-REF-1 / CPython 3.13.15"
+        }
+      }
+    },
+    {
+      "step": "create_project",
+      "receipt": {
+        "contract_version": 1,
+        "operation_id": "bridge-project",
+        "request_id": "project",
+        "action": "project_create",
+        "ok": true,
+        "result": {
+          "contract_version": 1,
+          "operation": "create_project",
+          "operation_id": "0d78ceda539542cf9c5865e596c9d723",
+          "request_id": "project",
+          "installation_id": "synthetic-install",
+          "world_id": "synthetic-world",
+          "resident_id": "resident-sol",
+          "environment_id": "eb303dfa64a95ad0982dfa566ae192e1",
+          "runtime_incarnation": "runtime-incarnation-1",
+          "project_id": "d4ad74ba38c04330978869044236864d",
+          "name": "Lantern Quest"
+        }
+      }
+    },
+    {
+      "step": "genuine_syntax_error",
+      "traceback": "Traceback (most recent call last):\n  File \"<string>\", line 19, in <module>\n    runpy.run_path(sys.argv[0], run_name='__main__')\n    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<frozen runpy>\", line 293, in run_path\n  File \"<frozen runpy>\", line 266, in _get_code_from_file\n  File \"/sandbox/work/main.py\", line 3\n    if command == 'cross' print('Victory')\n                          ^^^^^\nSyntaxError: invalid syntax\n"
+    },
+    {
+      "step": "resident_decision_pause",
+      "seconds": 5,
+      "state": "waiting_for_input"
+    },
+    {
+      "step": "resident_revisions",
+      "revision_ids": [
+        "a4e7d0df69774bd7a169916bf1274345",
+        "187e2ff69fa74d459c0df48b43b7e83e",
+        "4de7ac6cd5574834b7caa17660107af9"
+      ]
+    },
+    {
+      "step": "owner_player",
+      "output": "LANTERN QUEST\n> Victory!\n"
+    },
+    {
+      "step": "owner_game_save_resume",
+      "save": {
+        "saved": true,
+        "path": "save.json",
+        "session_id": "2194f269220c43a1a3ef3c9035075bbd",
+        "state": "completed",
+        "kind": "game_authored_file",
+        "revision_id": "66815068397d4586b8bd10b27d083a93",
+        "project_hash": "e08885bc51593e6b456f5c6fdc06970e871516cb36ae5e88cb1c5aedd6d4863b"
+      },
+      "output": "LANTERN QUEST\nProgress restored. Type reset to replay.\n> "
+    },
+    {
+      "step": "author_source_preserved",
+      "sha256": "f3cdaa113c378f5e8358597bab919366f0106ccee0857d0005838bff564998fc"
+    }
+  ]
+}

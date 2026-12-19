@@ -1,0 +1,57 @@
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from resident_compute import AdapterError, HostAdmission, ExecutionAdapterV1, WasiRuntime
+
+ROOT=Path(__file__).resolve().parents[2]
+ASSETS=ROOT/"resident_compute"/".runtime"
+RUNTIME=WasiRuntime(ASSETS/"wasmtime/wasmtime-v51.0.2-x86_64-windows/wasmtime.exe",ASSETS/"python-wasi/python.wasm",ASSETS/"python-wasi/lib")
+
+class AdmissionTests(unittest.TestCase):
+    def test_cross_instance_quotas_incarnation_and_recovery(self):
+        with tempfile.TemporaryDirectory(prefix="ygg-host-admission-") as d:
+            path=Path(d)/"ledger.sqlite"
+            one=HostAdmission(path,host_programs=2,per_world=2,per_resident=1,stale_after=10)
+            two=HostAdmission(path,host_programs=2,per_world=2,per_resident=1,stale_after=10)
+            a=one.admit("i","w","r1","inc-A",now=100)
+            with self.assertRaises(AdapterError) as caught:two.admit("i","w","r1","inc-A",now=101)
+            self.assertEqual(caught.exception.code,"resident_capacity")
+            b=two.admit("i","w","r2","inc-A",now=101)
+            with self.assertRaises(AdapterError) as caught:one.admit("i","w","r3","inc-A",now=102)
+            self.assertEqual(caught.exception.code,"host_capacity")
+            with self.assertRaises(AdapterError) as caught:one.heartbeat(a,"inc-B",now=103)
+            self.assertEqual(caught.exception.code,"stale_reservation")
+            one.heartbeat(a,"inc-A",now=109)
+            self.assertEqual(two.snapshot(now=109)["host_active"],2)
+            self.assertEqual(two.snapshot(now=120)["host_active"],0)
+
+    def test_running_wasi_reservation_is_renewed_until_cancel(self):
+        if not RUNTIME.available():self.skipTest("Pinned WASI runtime unavailable")
+        with tempfile.TemporaryDirectory(prefix="ygg-admission-live-") as d:
+            path=Path(d)
+            ledger=HostAdmission(path/"host.sqlite",host_programs=1,per_world=1,per_resident=1,stale_after=3)
+            first=ExecutionAdapterV1.create_environment(path/"a","i","w","r1",RUNTIME)
+            second=ExecutionAdapterV1.create_environment(path/"b","i","w","r2",RUNTIME)
+            try:
+                first.configure_admission(ledger,runtime_incarnation="inc-a")
+                second.configure_admission(HostAdmission(path/"host.sqlite",host_programs=1,per_world=1,per_resident=1,stale_after=3),runtime_incarnation="inc-b")
+                p1=first.create_project(first.context(),"waiter")["project_id"]
+                first.write_file(first.context(),p1,"main.py","input('hold')\n")
+                eid=first.execute(first.context(),p1,"main.py")["execution_id"]
+                deadline=time.monotonic()+8
+                while time.monotonic()<deadline:
+                    if first.inspect_execution(first.context(),eid)["state"]=="waiting_for_input":break
+                    time.sleep(.05)
+                self.assertEqual(first.inspect_execution(first.context(),eid)["state"],"waiting_for_input")
+                time.sleep(4)
+                p2=second.create_project(second.context(),"blocked")["project_id"]
+                second.write_file(second.context(),p2,"main.py","print('no')\n")
+                with self.assertRaises(AdapterError) as caught:second.execute(second.context(),p2,"main.py")
+                self.assertEqual(caught.exception.code,"host_capacity")
+                first.terminate(first.context(),eid)
+                self.assertEqual(ledger.snapshot()["host_active"],0)
+            finally:
+                first.destroy_disposable_environment();second.destroy_disposable_environment()
+
+if __name__=="__main__":unittest.main()
