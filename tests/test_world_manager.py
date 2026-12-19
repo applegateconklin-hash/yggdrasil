@@ -96,6 +96,47 @@ class ManagedWorldsTests(unittest.TestCase):
             ("book-light", "book-lever", "book-ledger", "book-questions", "book-edges",
              "book-rhythm", "book-leaf", "book-moth")))
 
+    def test_confirmed_managed_world_deletion_preserves_selected_world(self):
+        before = self.historical()
+        target_id = self.execute("create", name="Temporary lab", classification="test",
+                                 confirm=True)["created"]
+        target = checked_path(self.base, self.manager.find(target_id))
+        self.assertTrue(target.exists())
+        with self.assertRaisesRegex(Rejected, "explicitly"):
+            self.execute("delete", target=target_id)
+        with self.assertRaisesRegex(Rejected, "selected world"):
+            self.execute("delete", target=self.base_id, confirm=True)
+        with closing(Store(target, create=False, expected_world=target_id)):
+            with self.assertRaisesRegex(RuntimeError, "in use"):
+                self.execute("delete", target=target_id, confirm=True)
+        device_root = self.base.parent / ".watchtower"
+        device_root.mkdir()
+        grant = device_root / (target_id + ".sqlite3")
+        grant.write_bytes(b"protected device grants")
+        with self.assertRaisesRegex(Rejected, "device data"):
+            self.execute("delete", target=target_id, confirm=True)
+        self.assertEqual(grant.read_bytes(), b"protected device grants")
+        grant.unlink()
+        self.assertTrue(target.exists())
+        result = self.execute("delete", target=target_id, confirm=True)
+        self.assertEqual(result["deleted"], target_id)
+        self.assertFalse(target.parent.exists())
+        self.assertEqual(self.manager.selection().id, self.base_id)
+        self.assertEqual(self.historical(), before)
+        with self.assertRaisesRegex(Rejected, "unavailable"):
+            self.manager.find(target_id)
+
+    def test_world_settings_export_is_valid_disposable_test_lab_config(self):
+        from yggdrasil.test_lab import validate_config
+        exported = self.execute("profile-export")
+        self.assertEqual(exported["source_world"], self.base_id)
+        config = validate_config(exported["config"])
+        self.assertEqual(config["fixture"], "fresh")
+        self.assertEqual(config["device"], "cpu")
+        self.assertEqual(len(config["arms"]), 1)
+        self.assertNotIn("identity", config)
+        self.assertNotIn("journal", config)
+
     def test_restart_checkpoints_and_lineage_rejection(self):
         original = self.active
         saved_history = self.historical()

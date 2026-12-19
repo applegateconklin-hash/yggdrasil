@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>YGGDRASIL · World Laboratory</title><link rel="stylesheet" href="/style.css"></head>
+<body><main class="world-lab-bootstrap">
+<p>YGGDRASIL · WATCHTOWER</p><h1>World Laboratory</h1>
+<p id="state" role="status">Connecting to the local World Laboratory…</p>
+<section id="editor" hidden><h2>Create the first world</h2>
+<p>The registry is empty. Creating a world does not awaken a resident or start model inference.</p>
+<label>World name <input id="name" maxlength="64" required></label>
+<label>World type <select id="classification"><option value="test">TEST</option><option value="permanent">PERMANENT</option></select></label>
+<label>Startup profile <select id="profile"></select></label>
+<label><input id="letter" type="checkbox" checked> Include A Letter from Matthew</label>
+<details><summary>Starting content</summary><p id="inventory"></p></details>
+<button id="create" type="button">Review and create world</button></section>
+</main><script type="module" src="/world-lab-empty.js"></script></body></html>

@@ -14,6 +14,7 @@ import secrets
 from .actions import Rejected, journal_allowance
 from .cognitive import SWITCHES, flags as cognitive_flags
 from .inference import permitted_model
+from .knowledge import LocalArchive
 from .migrations import valid_world_id, verify
 from .store import FileLease, Store, utc
 from . import welcome
@@ -26,9 +27,11 @@ FIELD_SETS = {
     "fresh": {"confirm", "name", "terrain", "seed", "profile", "profile_id", "welcome_letter"},
     "create": {"confirm", "name", "terrain", "seed", "profile", "profile_id", "welcome_letter", "classification"},
     "create-matched": {"confirm", "name", "profile", "profile_id", "welcome_letter", "count"},
+    "delete": {"target", "confirm"},
     "switch": {"target"}, "profile-save": {"profile"},
     "behavior": {"limit"},
     "profile-template-preview": {"run_id", "arm"},
+    "profile-export": set(),
 }
 
 
@@ -114,6 +117,21 @@ def checked_path(base, world):
     return target
 
 
+def deletion_directory(base, item):
+    if not item.managed:
+        raise Rejected("The installed base world cannot be deleted by World Laboratory.")
+    root = (directory(base) / "worlds").resolve(strict=True)
+    target = checked_path(base, item).parent
+    if target.resolve(strict=True).parent != root or target.is_symlink() or os.path.isjunction(target):
+        raise Rejected("The world directory is redirected or outside the managed root.")
+    for parent, folders, files in os.walk(target, followlinks=False):
+        for name in folders + files:
+            path = Path(parent) / name
+            if path.is_symlink() or os.path.isjunction(path):
+                raise Rejected("The world contains a redirected path and cannot be deleted.")
+    return target
+
+
 def load_record(db, world_id):
     row = db.execute("SELECT id,label,managed,created,archived,forked_from FROM saved_worlds WHERE id=?",
                      (world_id,)).fetchone()
@@ -123,11 +141,11 @@ def load_record(db, world_id):
 def registered_selection(db, expected_base):
     row = db.execute("SELECT base,selected FROM selection WHERE singleton=1").fetchone()
     if row is None:
-        raise RuntimeError("The world registry has no verified selection.")
+        return None
     base, selected = row
     installed = load_record(db, base)
     current = load_record(db, selected)
-    if (installed is None or installed.managed or current is None
+    if (installed is None or (installed.managed and expected_base is not None) or current is None
             or not valid_world_id(base) or not valid_world_id(selected)
             or (current.id != base and not current.managed) or (expected_base and expected_base != base)):
         raise RuntimeError("The world registry conflicts with the configured deployment identity.")
@@ -143,6 +161,8 @@ def selected_world(base, expected_base=None):
         raise RuntimeError("The world catalog was redirected.")
     with closing(readonly(path)) as db:
         item = registered_selection(db, expected_base)
+    if item is None:
+        return Path(base).resolve(), None
     return checked_path(base, item), item.id
 
 
@@ -224,7 +244,7 @@ def preset_profiles():
 
 
 class WorldManager:
-    def __init__(self, base, expected_base=None, *, create=False):
+    def __init__(self, base, expected_base=None, *, create=False, empty=False):
         self.base = Path(base).resolve()
         self.expected_base = expected_base
         root = directory(self.base)
@@ -238,7 +258,14 @@ class WorldManager:
         self.active = None
         try:
             if not self.path.exists():
-                self.initialize(create)
+                if empty:
+                    if self.base.exists():
+                        raise RuntimeError("An existing world database cannot be hidden behind an empty registry.")
+                    with closing(sqlite3.connect(self.path)) as db, db:
+                        db.executescript(SCHEMA)
+                        self.seed_profiles(db)
+                else:
+                    self.initialize(create)
             else:
                 with closing(sqlite3.connect(self.path, timeout=3)) as writable, writable:
                     writable.executescript(SCHEMA)
@@ -247,7 +274,11 @@ class WorldManager:
                 with closing(readonly(self.path)) as db:
                     if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
                         raise RuntimeError("The world registry failed integrity checks.")
-                    registered_selection(db, self.expected_base)
+                    selected = registered_selection(db, self.expected_base)
+                    if selected is None and db.execute("SELECT 1 FROM saved_worlds LIMIT 1").fetchone():
+                        raise RuntimeError("World registry has saved worlds but no selected world; repair it before creating another.")
+                    if selected is None and not empty:
+                        raise RuntimeError("The world registry has no verified selection.")
         except BaseException:
             self.lease.close()
             raise
@@ -297,6 +328,7 @@ class WorldManager:
 
     def inspect(self, item, *, selected):
         view = {"id": item.id, "name": item.label, "created": item.created, "archived": item.archived,
+                "managed": bool(item.managed),
                 "selected": item.id == selected, "resident": None, "last_activity": None, "last_event": None,
                 "available": False}
         try:
@@ -325,7 +357,7 @@ class WorldManager:
                    for row in db.execute("SELECT world,classification,comparison_group,starting_hash FROM world_lab")}
             checkpoints = [{"id": row[0], "name": row[1], "created": row[2], "resident": row[3]}
                            for row in db.execute("SELECT id,label,created,resident FROM named_checkpoints "
-                                                 "WHERE world=? ORDER BY created DESC", (current.id,))]
+                                                 "WHERE world=? ORDER BY created DESC", (current.id if current else "",))]
             events = [{"time": row[0], "operation": row[1], "world": row[2], "target": row[3]}
                       for row in db.execute("SELECT utc,command,world,target FROM manager_events ORDER BY id DESC LIMIT 16")]
             profiles = [{"id": row[0], "version": row[1], "name": row[2],
@@ -334,6 +366,12 @@ class WorldManager:
                         for row in db.execute("SELECT id,version,name,cognitive,model,model_settings,provenance "
                                               "FROM startup_profiles ORDER BY created DESC")]
         active = self.active
+        if active is None:
+            return {"current": None, "revision": None, "worlds": [], "checkpoints": [],
+                    "profiles": profiles, "history": events, "world_events": [], "empty": True,
+                    "content_inventory": {"library": LocalArchive().browse(),
+                                          "places": [{"id": key, "name": value["name"]} for key, value in PLACES.items()],
+                                          "objects": [{"id": key, "name": value["name"]} for key, value in OBJECTS.items()]}}
         with active.store.lock:
             seed = active.store.db.execute("SELECT seed FROM region WHERE id='midgard'").fetchone()[0]
             state = active.store.state(active.store.db)
@@ -416,6 +454,8 @@ class WorldManager:
                     candidate_state = candidate.state(db)
                     candidate_state["config"]["welcome_letter"] = welcome_enabled
                     candidate_state["config"]["behavior"] = {"version": 1, "journal_limit": 10}
+                    if current is None:
+                        candidate_state["config"]["paused"] = True
                     candidate.save(db, candidate_state)
                     db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1",
                                (json.dumps(welcome.startup_parameters(welcome_enabled)),))
@@ -630,6 +670,29 @@ class WorldManager:
         if action not in FIELD_SETS or data.keys() - {"world", "revision"} - FIELD_SETS[action]:
             raise Rejected("Unknown World Manager operation or fields.")
         current = self.selection()
+        if current is None:
+            if action != "create" or data.get("world") is not None or data.get("revision") is not None:
+                raise Rejected("Create the first world from the empty World Laboratory.")
+            if data.get("classification") not in {"test", "permanent"}:
+                raise Rejected("Choose a test or permanent first world.")
+            if data.get("terrain", "new") == "reuse":
+                raise Rejected("There is no previous terrain to reuse.")
+            item = self.spawn(data, None)
+            try:
+                with self.update() as db:
+                    self.insert(db, item)
+                    db.execute("INSERT INTO world_lab(world,classification) VALUES(?,?)",
+                               (item.id, data["classification"]))
+                    db.execute("INSERT INTO selection VALUES(1,?,?)", (item.id, item.id))
+                    self.audit(db, "create", item.id, item.id)
+            except BaseException:
+                target = deletion_directory(self.base, item)
+                shutil.rmtree(target)
+                raise
+            self.active = self.open(item, factory)
+            attach(self.active, prepare(item))
+            self.active.release_hold()
+            return {"created": item.id, **self.describe()}
         if data.get("world") != current.id or data.get("revision") != self.active.runtime_id:
             raise Rejected("The selected world changed. Refresh World Manager.")
         if action == "checkpoint":
@@ -692,6 +755,37 @@ class WorldManager:
                         if target.exists() and target.resolve().parent == root and not target.is_symlink():
                             shutil.rmtree(target)
                 raise
+        if action == "delete":
+            confirm(data)
+            item = self.find(data.get("target"))
+            if item.id == current.id:
+                raise Rejected("Pause or switch away before deleting the selected world.")
+            with closing(readonly(self.path)) as db:
+                if db.execute("SELECT 1 FROM saved_worlds WHERE forked_from=?", (item.id,)).fetchone():
+                    raise Rejected("A saved world depends on this lineage; delete or preserve it first.")
+            device_root = self.base.parent / ".watchtower"
+            if device_root.exists() and any(device_root.glob(item.id + ".sqlite3*")):
+                raise Rejected("This world has WATCHTOWER device data. Revoke and retire its grants before deletion.")
+            target = deletion_directory(self.base, item)
+            self.verify_world(item)
+            with closing(Store(checked_path(self.base, item), create=False, expected_world=item.id)):
+                pass  # Refuse an active process lease and verify the database before moving it.
+            tombstone = target.with_name("delete-" + item.id)
+            if tombstone.exists():
+                raise Rejected("An interrupted deletion needs operator review.")
+            target.rename(tombstone)
+            try:
+                with self.update() as db:
+                    db.execute("DELETE FROM named_checkpoints WHERE world=?", (item.id,))
+                    db.execute("DELETE FROM world_lab WHERE world=?", (item.id,))
+                    db.execute("UPDATE selection SET base=selected WHERE base=?", (item.id,))
+                    db.execute("DELETE FROM saved_worlds WHERE id=?", (item.id,))
+                    self.audit(db, "delete", current.id, item.id)
+            except BaseException:
+                tombstone.rename(target)
+                raise
+            shutil.rmtree(tombstone)
+            return {"deleted": item.id, **self.describe()}
         if action == "profile-save":
             identifier = self.save_profile(data.get("profile"))
             return {"profile_id": identifier, **self.describe()}
@@ -710,6 +804,21 @@ class WorldManager:
             return self.describe()
         if action == "profile-template-preview":
             return self.preview_test_lab_profile(getattr(self, "test_lab", None), data)
+        if action == "profile-export":
+            from .test_lab import validate_config
+            with self.active.store.lock:
+                state = self.active.store.state(self.active.store.db)
+            settings = {key: state["config"].get(key, value)
+                        for key, value in default_model_settings().items()}
+            config = validate_config({"name": current.label[:50] + " · startup comparison",
+                "model": state["config"].get("model", "qwen3.8:27b"),
+                "device": "cpu", "cpu_threads": 8, "context": settings["context"],
+                "tokens": settings["tokens"], "temperature": settings["temperature"],
+                "thinking": settings["thinking"], "decisions": 50, "fixture": "fresh",
+                "speed": "fast", "arms": [{"name": "World settings", "opportunities": True,
+                    "habituation": False, "cognitive": cognitive_flags(state["config"])}]})
+            return {"config": config, "source_world": current.id,
+                    "excluded": ["identity", "memories", "journals", "events", "world database"]}
         if action == "rename":
             name = label(data.get("name"))
             with self.update() as db:

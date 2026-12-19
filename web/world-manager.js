@@ -70,12 +70,15 @@ export function createWorldManager(api, {report, reload}) {
         paint();
         return result;
       }
+      if (result.config) return result;
       current = {...result, available: true};
       paint();
       if (selectedProfile) setDraft(selectedProfile, selectedProfileId);
       report(command === "checkpoint" ? "Checkpoint verified and saved." :
         command === "rename" ? "World name updated." :
-        command === "profile-save" ? "Startup profile saved." : "Separate world created.");
+        command === "profile-save" ? "Startup profile saved." :
+        command === "delete" ? "The selected disposable world was deleted." :
+        command === "behavior" ? "Journal allowance updated." : "Separate world created.");
       return result;
     } catch (error) {
       report(error.message);
@@ -136,6 +139,13 @@ export function createWorldManager(api, {report, reload}) {
     if (!world.selected && world.available) {
       card.append(action("Resume " + world.name, event => update(event.currentTarget, "switch", {target: world.id})));
       card.append(node("p", "World ID: " + world.id, "muted"));
+    }
+    if (!world.selected && world.classification === "test" && world.managed) {
+      card.append(action("Delete test world", event => {
+        if (confirm(`Permanently delete TEST world “${world.name}” (${world.id}) and its local data? This cannot be undone.`)) {
+          update(event.currentTarget, "delete", {target: world.id, confirm: true});
+        }
+      }, "danger"));
     }
     return card;
   }
@@ -210,6 +220,16 @@ export function createWorldManager(api, {report, reload}) {
         paint();
         setDraft(selectedProfile, selectedProfileId);
       }
+    }));
+    section.append(action("Export selected world's settings for Test Lab", async event => {
+      const result = await update(event.currentTarget, "profile-export", {});
+      if (!result?.config) return;
+      const url = URL.createObjectURL(new Blob([JSON.stringify(result.config, null, 2)],
+        {type: "application/json"}));
+      const link = node("a"); link.href = url;
+      link.download = `yggdrasil-test-lab-${result.source_world.slice(0, 8)}.json`;
+      link.click(); setTimeout(() => URL.revokeObjectURL(url), 30000);
+      report("Exported model and cognition settings only. Import this JSON in Test Lab Configure.");
     }));
 
     const labRun = input("text"); labRun.placeholder = "Completed Test Lab run ID"; labRun.maxLength = 32;

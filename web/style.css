@@ -198,6 +198,10 @@ dialog h2 { font: 1.9rem Georgia, serif; }
 .archive-book a { color: var(--gold, #d4bb82); }
 .world-lab-events { max-height: 19rem; overflow-y: auto; border: 1px solid var(--line, #3c463e); padding: .5rem .8rem; }
 .world-lab-event { margin: .45rem 0; overflow-wrap: anywhere; }
+.world-lab-bootstrap { max-width: 48rem; margin: 3rem auto; padding: 2rem; }
+.world-lab-bootstrap label { display: block; margin: 1rem 0; }
+.world-lab-bootstrap input, .world-lab-bootstrap select { display: block; width: 100%; min-height: 2.5rem; }
+.world-lab-bootstrap input[type="checkbox"] { display: inline; width: auto; }
 .archive-passage { margin: .8rem 0; padding: .7rem 0 .7rem .9rem; border-left: 2px solid var(--gold, #bda673); line-height: 1.55; }
 
 .test-lab { display: grid; gap: 1rem; min-width: 0; }

@@ -1,0 +1,8 @@
+{
+  "browser": "installed Chrome headless",
+  "checks": [
+    "standalone UI connected",
+    "configuration JSON imported as draft",
+    "draft saved through backend"
+  ]
+}

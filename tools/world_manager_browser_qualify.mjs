@@ -111,6 +111,9 @@ try {
   await waitFor("document.querySelector('#panel')?.innerText.includes('Selected world: Browser No Letter Fixture')", "resume of the new world");
   await click("Resume Original world");
   await waitFor("document.querySelector('#panel')?.innerText.includes('Selected world: Original world')", "return to the original disposable world");
+  const deleted = await evaluate("(() => { const c=[...document.querySelectorAll('#panel article')].find(x=>x.innerText.includes('Browser Test Fixture')); const b=c?.querySelector('button.danger'); if(!b || b.textContent.trim()!=='Delete test world') return false; b.click(); return true; })()");
+  if (!deleted) throw new Error("The confirmed test-world deletion control is unavailable.");
+  await waitFor("![...document.querySelectorAll('#panel article')].some(x=>x.innerText.includes('Browser Test Fixture'))", "test-world deletion");
   const report = {browser: "Google Chrome headless", viewport: "1440x900", gpu_disabled: true,
     checks: ["application loads from isolated backend", "Administrator World Launcher renders",
       "Full Cognitive Workspace enables all seven features", "Baseline disables all seven features",
@@ -118,7 +121,7 @@ try {
     "journal allowance changes the selected world", "test world and matched pair appear with TEST classification",
     "new-world welcome letter defaults on", "owner can create a world with the welcome letter off",
     "separate world is owner-confirmed", "new world appears in saved world list", "Resume selects the created world",
-      "original disposable world is restored"],
+      "original disposable world is restored", "confirmed disposable test-world deletion"],
     selected_world_after_restore: "Original world", created_world_id: worldRecord.id,
     welcome_disabled_world_id: disabledId,
     empty_at_creation: worldRecord.resident, screenshot: "world-launcher-1440x900.png"};

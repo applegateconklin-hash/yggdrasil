@@ -1,0 +1,9 @@
+{
+  "browser": "installed Chrome headless",
+  "checks": [
+    "empty registry screen",
+    "100-book inventory",
+    "first-world creation via browser",
+    "world UI loaded"
+  ]
+}

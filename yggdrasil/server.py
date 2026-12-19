@@ -32,7 +32,7 @@ from .sky import SkySettings
 from .store import FileLease
 from .test_lab import TEST_LAB_API_VERSION, TestLab
 from .terrain import CHUNK, SIZE
-from .world_manager import WorldManager
+from .world_manager import WorldManager, registry_path
 from .watchtower import COOKIE, TOKEN, DeviceAccess, safe_origin
 
 PROJECT = Path(__file__).resolve().parent.parent
@@ -45,6 +45,7 @@ ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/foundry.js": ("foundry.js", "text/javascript; charset=utf-8"),
     "/world-manager.js": ("world-manager.js", "text/javascript; charset=utf-8"),
+    "/world-lab-empty.js": ("world-lab-empty.js", "text/javascript; charset=utf-8"),
     "/archive-reader.js": ("archive-reader.js", "text/javascript; charset=utf-8"),
     "/stewardship.js": ("stewardship.js", "text/javascript; charset=utf-8"),
     "/sky.js": ("sky.js", "text/javascript; charset=utf-8"),
@@ -123,9 +124,10 @@ class LocalServer(ThreadingHTTPServer):
 
     def readiness(self):
         sim = self.sim
-        ready = bool(sim and not self.closing and sim.worker.is_alive())
+        ready = bool(not self.closing and ((sim and sim.worker.is_alive()) or
+                     (self.manager and self.manager.active is None)))
         model = None
-        if ready:
+        if ready and sim:
             with sim.store.lock:
                 model = sim.store.state(sim.store.db)["config"]["model"]
         return {
@@ -317,6 +319,10 @@ class LocalHandler(BaseHTTPRequestHandler):
             return
         if path == "/" and self.server.test_lab_only:
             self.response(200, (PROJECT / "web" / "test-lab-standalone.html").read_bytes(),
+                          "text/html; charset=utf-8")
+            return
+        if path == "/" and self.server.manager and self.server.manager.active is None:
+            self.response(200, (PROJECT / "web" / "world-lab-empty.html").read_bytes(),
                           "text/html; charset=utf-8")
             return
         if path in ASSETS:
@@ -576,6 +582,11 @@ class LocalHandler(BaseHTTPRequestHandler):
             self.response(403, {"error": f"Switch to {family} mode to use this capability."})
             return
         sim = self.server.sim
+        if family == "admin" and action == "shutdown" and sim is None and self.server.manager:
+            self.server.closing = True
+            threading.Thread(target=self.server.shutdown, name="empty-world-lab-shutdown", daemon=True).start()
+            self.response(200, {"stopping": True})
+            return
         if family == "admin" and action.startswith("world-manager/"):
             manager = self.server.manager
             if self.private_transport or not manager:
@@ -745,6 +756,8 @@ def main():
     parser.add_argument("--watchtower-port", type=int, default=8777, help="Private proxy target on 127.0.0.1.")
     parser.add_argument("--test-lab-only", action="store_true",
                         help="Run the disposable Test Lab UI without starting an inhabitant simulation.")
+    parser.add_argument("--empty-world-lab", action="store_true",
+                        help="Open a new isolated World Laboratory with no resident world selected.")
     parser.add_argument("--open", action=argparse.BooleanOptionalAction, default=False,
                         help="Open the world in the default browser.")
     args = parser.parse_args()
@@ -776,6 +789,11 @@ def main():
             account_dir = Path(os.environ["LOCALAPPDATA"]) / "YGGDRASIL" / "leases" if (
                 os.name == "nt" and os.environ.get("LOCALAPPDATA")
             ) else Path.home() / ".local" / "state" / "yggdrasil" / "leases"
+            if args.empty_world_lab and args.data.exists() and not registry_path(args.data).exists():
+                raise RuntimeError("A world database exists without a World Manager registry; inspect it before using empty-world mode.")
+            bootstrap_empty = args.empty_world_lab or (
+                not args.require_existing and args.data.resolve() != DEFAULT_WORLD.resolve()
+                and not args.data.exists() and not registry_path(args.data).exists())
             if not args.test_lab_only:
                 try:
                     for directory in (account_dir, lock_dir):
@@ -795,7 +813,8 @@ def main():
             create = not args.require_existing and (
                 args.initialize_world or args.data.resolve() != DEFAULT_WORLD.resolve()
             )
-            manager = WorldManager(args.data, args.world_id, create=create)
+            empty = bootstrap_empty
+            manager = WorldManager(args.data, args.world_id, create=create, empty=empty)
             manager.test_lab = lab
             server.manager = manager
             proxy = None
@@ -821,11 +840,14 @@ def main():
                     proxy.watchtower = access
 
             server.make_world, server.prepare_world, server.attach_world = make_world, prepare_world, attach_world
-            sim = manager.start(make_world)
-            manager.validate_startup_profile()
-            sim = manager.active
-            access = prepare_world(manager.selection())
-            attach_world(sim, access)
+            sim = manager.start(make_world) if manager.selection() else None
+            if sim:
+                manager.validate_startup_profile()
+                sim = manager.active
+                access = prepare_world(manager.selection())
+                attach_world(sim, access)
+            else:
+                access = None
             if access:
                 proxy = runtime.enter_context(WatchtowerServer(args.watchtower_port, sim, access,
                                                                  flow=server.flow, test_lab=lab))
@@ -834,8 +856,9 @@ def main():
                 runtime.callback(worker.join, 3)
                 runtime.callback(proxy.shutdown)
                 LOG.info("WATCHTOWER restricted proxy target is listening on 127.0.0.1:%s.", proxy.server_port)
-            sim.release_hold()
-            LOG.info("YGGDRASIL at %s | world %s", server.origin, sim.store.path)
+            if sim:
+                sim.release_hold()
+            LOG.info("YGGDRASIL at %s | world %s", server.origin, sim.store.path if sim else "none")
             if args.open:
                 threading.Thread(target=webbrowser.open, args=(server.origin,), daemon=True).start()
             server.serve_forever(poll_interval=0.2)

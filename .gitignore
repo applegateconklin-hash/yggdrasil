@@ -4,3 +4,9 @@
 __pycache__/
 *.py[cod]
 /evidence/private-reset-inventory-*.json
+/evidence/private-reset-deletion-*.json
+/evidence/browser-empty-world-043/
+/evidence/browser-empty-world-043-v2/
+/evidence/browser-empty-world-043-20261218205726/
+/evidence/browser-test-lab-import-043-20261218210306/
+/evidence/browser-test-lab-import-043-20261218210328/

@@ -449,6 +449,23 @@ export function createTestLabConsole({api, report, onNavigate}) {
       draft.speed = "fast"; draft.arms = [blankArm("Memory OFF"), blankArm("Memory ON", true)];
       renderConfigure(true); showTab("configure");
     }, "secondary"));
+    const importFile = node("input"); importFile.type = "file"; importFile.accept = "application/json,.json";
+    importFile.hidden = true;
+    importFile.addEventListener("change", async () => {
+      try {
+        const file = importFile.files?.[0]; if (!file || file.size > 65536) throw new Error("Choose a Test Lab JSON configuration under 64 KiB.");
+        const value = JSON.parse(await file.text());
+        if (!value || typeof value !== "object" || !Array.isArray(value.arms) || !value.arms.length ||
+            typeof value.model !== "string" || typeof value.name !== "string") {
+          throw new Error("This file is not a Test Lab configuration.");
+        }
+        if (!confirmDiscard()) return;
+        draftId = undefined; draft = value; savedDraft = ""; readiness = undefined;
+        renderConfigure(true); showTab("configure");
+        setMessage("Imported an editable draft. Save validates every setting before any experiment can start.", "success");
+      } catch (error) { setMessage(error.message || String(error), "error"); }
+    });
+    presetRow.append(button("Import configuration JSON", () => importFile.click(), "secondary"), importFile);
     experiment.append(presetRow); form.append(experiment);
 
     const advanced = node("details", undefined, "form-section advanced-settings");
