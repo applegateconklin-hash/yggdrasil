@@ -60,13 +60,15 @@ class Simulation:
     def __init__(self, store, provider, archive, *, clock=time.monotonic, sky_settings=None,
                  sky_factory=Sky, research_settings=None, research_factory=Research, held=False,
                  controlled=False, inference_latency=None, opportunities_enabled=True,
-                 decision_guard=None):
+                 decision_guard=None, inference_broker=None, installation_id="local"):
         self.store, self.provider, self.archive = store, provider, archive
         self.held = held
         self.controlled = controlled
         if decision_guard is not None and not controlled:
             raise ValueError("Decision commit guards are only available to controlled simulations.")
         self.decision_guard = decision_guard
+        self.inference_broker = inference_broker
+        self.installation_id = installation_id
         self.inference_latency = inference_latency
         if type(opportunities_enabled) is not bool:
             raise ValueError("Opportunity projection must be enabled or disabled explicitly.")
@@ -548,9 +550,15 @@ class Simulation:
             metrics = {}
             started = time.perf_counter()
             try:
-                proposal, metrics = self.provider.complete(
+                call = lambda cancelled: self.provider.complete(
                     SYSTEM + (" The prior response was unusable. Choose one listed action using its exact form."
                               if attempt else ""), observation, schema(choices), config)
+                if self.inference_broker:
+                    proposal, metrics = self.inference_broker.complete(
+                        self.installation_id, self.store.world_id, self.store.resident_id, self.runtime_id,
+                        int(config.get("inference_priority", 0)), self.clock()+config["timeout"], call)
+                else:
+                    proposal, metrics = call(threading.Event())
             except InferenceError as exc:
                 failure = ("inference_error", str(exc))
             except MalformedOutput as exc:
