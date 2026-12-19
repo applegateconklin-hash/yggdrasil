@@ -1,0 +1,22 @@
+{
+  "assignment": "YGG-TEST-LAB-JOURNAL-POLICY-044",
+  "qualified_source_commit": "b016c8007ad5c617c8fce02c6da2902c9f0c4a8e",
+  "installation": "PASS",
+  "resident_identity_preserved": true,
+  "world_selection_preserved": true,
+  "resident_configuration_preserved": true,
+  "protected_world_tables_preserved": true,
+  "reading_progress_preserved": true,
+  "resident_paused_after_restart": true,
+  "world_application_ready": true,
+  "test_lab_application_ready": true,
+  "installed_browser_world_rendered": true,
+  "installed_browser_journal_controls_rendered": true,
+  "reading_feed_verified": true,
+  "reading_csv_verified": true,
+  "imported_books_readable": 100,
+  "retired_genesis_books_absent": true,
+  "gpu_qualification_run": false,
+  "permanent_resident_created": false,
+  "private_recovery_receipt_retained_locally": true
+}
