@@ -1,0 +1,19 @@
+{
+  "browser": "Google Chrome headless",
+  "viewport": "1440x900",
+  "gpu_disabled": true,
+  "checks": [
+    "application loads from isolated backend",
+    "Administrator World Launcher renders",
+    "Full Cognitive Workspace enables all seven features",
+    "Baseline disables all seven features",
+    "separate world is owner-confirmed",
+    "new world appears in saved world list",
+    "Resume selects the created world",
+    "original disposable world is restored"
+  ],
+  "selected_world_after_restore": "Original world",
+  "created_world_id": "b42174edb57e4289904c702f87865305",
+  "empty_at_creation": true,
+  "screenshot": "world-launcher-1440x900.png"
+}

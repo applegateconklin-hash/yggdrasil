@@ -796,6 +796,7 @@ def main():
                 args.initialize_world or args.data.resolve() != DEFAULT_WORLD.resolve()
             )
             manager = WorldManager(args.data, args.world_id, create=create)
+            manager.test_lab = lab
             server.manager = manager
             proxy = None
 
@@ -821,6 +822,8 @@ def main():
 
             server.make_world, server.prepare_world, server.attach_world = make_world, prepare_world, attach_world
             sim = manager.start(make_world)
+            manager.validate_startup_profile()
+            sim = manager.active
             access = prepare_world(manager.selection())
             attach_world(sim, access)
             if access:

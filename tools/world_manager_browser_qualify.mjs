@@ -1,0 +1,112 @@
+import {spawn} from "node:child_process";
+import {mkdtemp, readFile, rm, writeFile} from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import {setTimeout as delay} from "node:timers/promises";
+
+const [origin, outputFolder, chromePath] = process.argv.slice(2);
+if (!origin || !outputFolder || !chromePath) throw new Error("Usage: node world_manager_browser_qualify.mjs ORIGIN OUTPUT CHROME");
+const profile = await mkdtemp(path.join(os.tmpdir(), "ygg-world-launcher-chrome-"));
+const browser = spawn(chromePath, ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
+  "--disable-background-networking", "--no-proxy-server", "--remote-allow-origins=*", "--remote-debugging-port=0",
+  `--user-data-dir=${profile}`, "about:blank"], {stdio: "ignore", windowsHide: true});
+let ws;
+try {
+  const portFile = path.join(profile, "DevToolsActivePort");
+  let port;
+  for (let i = 0; i < 100; i++) {
+    try { port = Number((await readFile(portFile, "utf8")).split(/\s+/)[0]); break; }
+    catch { if (browser.exitCode !== null) throw new Error(`Chrome exited before DevTools was ready (${browser.exitCode}).`); await delay(100); }
+  }
+  if (!port) throw new Error("Chrome DevTools did not become ready.");
+  const pages = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+  const page = pages.find(item => item.type === "page");
+  if (!page) throw new Error("Chrome did not expose a page target.");
+  ws = new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+  let request = 0;
+  const pending = new Map();
+  ws.onmessage = event => {
+    const message = JSON.parse(event.data);
+    if (message.id && pending.has(message.id)) {
+      const handlers = pending.get(message.id); pending.delete(message.id);
+      message.error ? handlers.reject(new Error(message.error.message)) : handlers.resolve(message.result);
+    }
+  };
+  const cdp = (method, params = {}) => new Promise((resolve, reject) => {
+    const id = ++request; pending.set(id, {resolve, reject}); ws.send(JSON.stringify({id, method, params}));
+  });
+  const evaluate = async expression => {
+    const result = await cdp("Runtime.evaluate", {expression, awaitPromise: true, returnByValue: true});
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.text || "Browser evaluation failed.");
+    return result.result?.value;
+  };
+  await cdp("Page.enable");
+  await cdp("Runtime.enable");
+  await cdp("Emulation.setDeviceMetricsOverride", {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
+  await cdp("Page.addScriptToEvaluateOnNewDocument", {source: "window.confirm = () => true;"});
+  await cdp("Page.navigate", {url: origin});
+  const waitFor = async (expression, description) => {
+    for (let i = 0; i < 120; i++) {
+      const value = await evaluate(expression);
+      if (value) return value;
+      await delay(100);
+    }
+    throw new Error(`Timed out waiting for ${description}.`);
+  };
+  const click = async label => {
+    const found = await evaluate(`(() => { const b=[...document.querySelectorAll('button')].find(x => x.textContent.trim() === ${JSON.stringify(label)} && !x.disabled && !x.hidden); if (!b) return false; b.click(); return true; })()`);
+    if (!found) throw new Error(`Could not click ${label}.`);
+  };
+  const setValue = async (label, value) => {
+    const found = await evaluate(`(() => { const x=document.querySelector('[aria-label="${label}"]'); if(!x) return false; x.value=${JSON.stringify(value)}; x.dispatchEvent(new Event('input',{bubbles:true})); x.dispatchEvent(new Event('change',{bubbles:true})); return true; })()`);
+    if (!found) throw new Error(`Could not set ${label}.`);
+  };
+  await waitFor("document.querySelector('#connection')?.textContent.includes('Local world online')", "local disposable world connection");
+  await click("Administrator");
+  await waitFor("[...document.querySelectorAll('button')].some(x => x.textContent.trim() === 'World Manager')", "Administrator navigation");
+  await click("World Manager");
+  await waitFor("document.querySelector('#panel')?.innerText.includes('World Launcher')", "World Launcher view");
+  const fullSelected = await evaluate("document.querySelector('[aria-label=\"Preset or saved profile\"]')?.selectedOptions[0]?.textContent === 'Full Cognitive Workspace'");
+  if (!fullSelected) throw new Error("Full Cognitive Workspace was not selected by default.");
+  const featuresOn = await evaluate("['Memory','Working','Procedural','Curiosity','Interests','Intentions','Learning'].every(x => document.querySelector(`[aria-label=\"${x}\"]`)?.checked)");
+  if (!featuresOn) throw new Error("The full cognitive preset did not enable all seven features.");
+  await setValue("Profile name", "Browser saved profile");
+  await click("Save startup profile");
+  await waitFor("[...document.querySelector('[aria-label=\"Preset or saved profile\"]').options].some(x=>x.textContent==='Browser saved profile')", "saved startup profile");
+  const cloneBlocked = await evaluate("document.querySelector('#panel')?.innerText.includes('BLOCKED: cloning would duplicate resident-authored identity')");
+  if (!cloneBlocked) throw new Error("Unsafe clone operation was not clearly blocked in the launcher.");
+  await evaluate(`(() => { const s=document.querySelector('[aria-label="Preset or saved profile"]'); const o=[...s.options].find(x=>x.textContent==='Baseline'); s.value=o.value; s.dispatchEvent(new Event('change',{bubbles:true})); })()`);
+  const featuresOff = await evaluate("['Memory','Working','Procedural','Curiosity','Interests','Intentions','Learning'].every(x => document.querySelector(`[aria-label=\"${x}\"]`)?.checked === false)");
+  if (!featuresOff) throw new Error("Baseline preset did not disable all seven features.");
+  await evaluate(`(() => { const s=document.querySelector('[aria-label="Preset or saved profile"]'); const o=[...s.options].find(x=>x.textContent==='Full Cognitive Workspace'); s.value=o.value; s.dispatchEvent(new Event('change',{bubbles:true})); })()`);
+  await setValue("World name", "Browser Lifecycle Fixture");
+  await setValue("Terrain seed policy", "custom");
+  await setValue("Terrain seed", "4016");
+  await click("Create separate world");
+  await waitFor("document.querySelector('#panel')?.innerText.includes('Browser Lifecycle Fixture')", "confirmed separate world creation");
+  const createdProfile = await evaluate("document.querySelector('#panel')?.innerText.includes('Awaiting awakening')");
+  if (!createdProfile) throw new Error("The new world's persistent selection was not shown in the launcher list.");
+  const worldRecord = await evaluate("(() => { const c=[...document.querySelectorAll('#panel article')].find(x=>x.innerText.includes('Browser Lifecycle Fixture')); const id=c?.innerText.match(/World ID: ([0-9a-f]{32})/)?.[1]; return c && id ? {id, resident: c.innerText.includes('Awaiting awakening')} : null; })()");
+  if (!worldRecord || !worldRecord.resident) throw new Error("New world did not begin empty and available.");
+  const screenshot = await cdp("Page.captureScreenshot", {format: "png", captureBeyondViewport: false});
+  await writeFile(path.join(outputFolder, "world-launcher-1440x900.png"), Buffer.from(screenshot.data, "base64"));
+  await click("Resume Browser Lifecycle Fixture");
+  await waitFor("document.querySelector('#panel')?.innerText.includes('Selected world: Browser Lifecycle Fixture')", "resume of the new world");
+  await click("Resume Original world");
+  await waitFor("document.querySelector('#panel')?.innerText.includes('Selected world: Original world')", "return to the original disposable world");
+  const report = {browser: "Google Chrome headless", viewport: "1440x900", gpu_disabled: true,
+    checks: ["application loads from isolated backend", "Administrator World Launcher renders",
+      "Full Cognitive Workspace enables all seven features", "Baseline disables all seven features",
+      "named startup profile saves and remains selectable", "unsafe Clone is explicitly blocked",
+      "separate world is owner-confirmed", "new world appears in saved world list", "Resume selects the created world",
+      "original disposable world is restored"],
+    selected_world_after_restore: "Original world", created_world_id: worldRecord.id,
+    empty_at_creation: worldRecord.resident, screenshot: "world-launcher-1440x900.png"};
+  await writeFile(path.join(outputFolder, "browser-report.json"), JSON.stringify(report, null, 2) + "\n");
+} finally {
+  try { ws?.close(); } catch {}
+  browser.kill();
+  await new Promise(resolve => { if (browser.exitCode !== null) resolve(); else { browser.once("exit", resolve); setTimeout(resolve, 3000); } });
+  await rm(profile, {recursive: true, force: true});
+}

@@ -1,0 +1,51 @@
+{
+  "assignment": "YGG-WORLD-LIFECYCLE-STARTUP-040",
+  "source_commit": "8cfbad462c689f7c19addf144e6db2669fe34eb7",
+  "branch": "codex/world-lifecycle-startup-040",
+  "evidence": [
+    {
+      "path": "docs/qualification/YGG-WORLD-LIFECYCLE-STARTUP-040.md",
+      "sha256": "0d4dc9357ed8ae7da46e49367d458aec5643806369fd9a9a279b28b834a3878b"
+    },
+    {
+      "path": "evidence/world-lifecycle-startup-040-final/report.json",
+      "sha256": "bfb797ca0e94a9bb6cc64b6b1d4f265a2070b032ee122538bb18899d0b216f6a"
+    },
+    {
+      "path": "evidence/world-lifecycle-startup-040-final/browser-report.json",
+      "sha256": "619b3ef6b10a66c622b19e13a1386dd11e688e9409894203df2167c96eaf0e61"
+    },
+    {
+      "path": "evidence/world-lifecycle-startup-040-final/world-launcher-1440x900.png",
+      "sha256": "ce5fcce8a55768d02acf8ee34913dbb5484fb5b48f890db5c5d1c62527d7447c"
+    },
+    {
+      "path": "evidence/world-lifecycle-startup-040/browser-report.json",
+      "sha256": "220beb45920cbfa0814a5045e90517b61f3bc03914df9889f246501fcd97b948"
+    },
+    {
+      "path": "evidence/world-lifecycle-startup-040/world-launcher-1440x900.png",
+      "sha256": "e195187b8103b751d4bb3542163cdb2cd42cf5a08fd20967f4c251b2a86d2736"
+    },
+    {
+      "path": "evidence/world-lifecycle-startup-040-browser-rerun-2/browser-report.json",
+      "sha256": "89a5d742953a086ee28c15be2eef5d42406830a2fea9ee15d837553c395224b5"
+    },
+    {
+      "path": "evidence/world-lifecycle-startup-040-browser-rerun-2/world-launcher-1440x900.png",
+      "sha256": "4ffd14ed02e844c023a7958465e082b488aecae0a3ae140ef382ef8f5c2691ee"
+    },
+    {
+      "path": "evidence/world-lifecycle-startup-040-browser-rerun-3/report.json",
+      "sha256": "bfb797ca0e94a9bb6cc64b6b1d4f265a2070b032ee122538bb18899d0b216f6a"
+    },
+    {
+      "path": "evidence/world-lifecycle-startup-040-browser-rerun-3/browser-report.json",
+      "sha256": "6f8ff872acd47304ed1746e8b7f22066f3dfeecc98c4e72bf8830f64bdf90daf"
+    },
+    {
+      "path": "evidence/world-lifecycle-startup-040-browser-rerun-3/world-launcher-1440x900.png",
+      "sha256": "bcd47d95b630684572d1c223065d8c7cdcdf7e6af4d89098a4dc4788fe9c38be"
+    }
+  ]
+}

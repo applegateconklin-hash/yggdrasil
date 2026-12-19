@@ -3,11 +3,12 @@
 import argparse
 from contextlib import ExitStack, closing
 import json
+import os
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 from threading import Thread
-
-from playwright.sync_api import expect, sync_playwright
 
 from tests.support import MockProvider, until
 from tools.local_api import local_request
@@ -17,54 +18,20 @@ from yggdrasil.server import LocalServer
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
 from yggdrasil.world_manager import WorldManager, selected_world
+from yggdrasil.cognitive import SWITCHES
 
 
 def run(origin, out):
-    with sync_playwright() as agent:
-        browser = agent.chromium.launch(channel="chrome", headless=True)
-        page = browser.new_page(viewport={"width": 1420, "height": 1000})
-        errors = []
-        page.on("pageerror", lambda error: errors.append(str(error)))
-        page.on("dialog", lambda dialog: dialog.accept())
-        page.goto(origin)
-        expect(page.locator("#connection")).to_have_text("Local world online")
-        page.get_by_role("button", name="Administrator", exact=True).click()
-        page.get_by_role("button", name="World Manager", exact=True).click()
-        expect(page.get_by_role("heading", name="Original world", exact=True)).to_be_visible()
-        page.get_by_label("Checkpoint name").fill("Arrival")
-        page.get_by_role("button", name="Save checkpoint", exact=True).click()
-        expect(page.get_by_label("Saved checkpoint")).to_contain_text("Arrival")
-        with page.expect_navigation(wait_until="domcontentloaded"):
-            page.get_by_role("button", name="Restart simulation", exact=True).click()
-        expect(page.get_by_role("heading", name="World Manager", exact=True)).to_be_visible()
-        expect(page.locator("#resident-name")).to_have_text("Alder")
-        expect(page.get_by_label("Saved checkpoint")).to_contain_text("Arrival")
-        with page.expect_navigation(wait_until="domcontentloaded"):
-            page.get_by_role("button", name="Restore checkpoint", exact=True).click()
-        expect(page.get_by_label("Saved checkpoint")).to_contain_text("Before checkpoint restore")
-        page.get_by_label("World name", exact=True).fill("Copper Grove")
-        page.get_by_label("Terrain", exact=True).select_option("custom")
-        page.get_by_label("Terrain seed", exact=True).fill("1138")
-        page.get_by_role("button", name="Create another world").click()
-        expect(page.get_by_role("heading", name="Copper Grove")).to_be_visible()
-        state = local_request(origin, "/api/state", mode="admin")
-        assert state["identity"]["name"] == "Alder"
-        with page.expect_navigation(wait_until="domcontentloaded"):
-            page.get_by_role("button", name="Switch to Copper Grove").click()
-        expect(page.get_by_text("Copper Grove · Terrain seed 1138", exact=True)).to_be_visible()
-        expect(page.locator("#resident-name")).to_have_text("Willow")
-        page.get_by_label("World name", exact=True).fill("Second Grove")
-        page.get_by_label("Terrain", exact=True).select_option("reuse")
-        with page.expect_navigation(wait_until="domcontentloaded"):
-            page.get_by_role("button", name="Start fresh and archive current world").click()
-        expect(page.get_by_text("Second Grove · Terrain seed 1138", exact=True)).to_be_visible()
-        expect(page.get_by_text("Archived · Willow", exact=False)).to_be_visible()
-        page.screenshot(path=out / "world-manager.png", full_page=True)
-        with page.expect_navigation(wait_until="domcontentloaded"):
-            page.get_by_role("button", name="Switch to Original world").click()
-        expect(page.locator("#resident-name")).to_have_text("Alder")
-        assert not errors, errors
-        browser.close()
+    candidates = [
+        Path(os.environ.get("PROGRAMFILES", "C:/Program Files")) / "Google/Chrome/Application/chrome.exe",
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Google/Chrome/Application/chrome.exe",
+    ]
+    chrome = next((item for item in candidates if item.is_file()), None)
+    if chrome is None:
+        raise RuntimeError("Google Chrome is unavailable for the isolated browser qualification.")
+    script = Path(__file__).with_name("world_manager_browser_qualify.mjs")
+    subprocess.run(["node", str(script), origin, str(out), str(chrome)], check=True,
+                   cwd=Path(__file__).resolve().parents[1])
 
 
 def main():
@@ -103,9 +70,15 @@ def main():
         cleanup.callback(server.shutdown)
         run(server.origin, args.output)
         assert selected_world(base)[1] == original.store.world_id
-        report["checks"] = ["checkpoint preview and save", "same identity after restart", "verified pre-restore checkpoint",
-                            "separate creation", "switch and new awakening", "archive previous world", "return to original",
-                            "launcher selection resolution", "no browser errors"]
+        browser_report = json.loads((args.output / "browser-report.json").read_text(encoding="utf-8"))
+        world = manager.find(browser_report["created_world_id"])
+        fresh = manager.verify_world(world)
+        assert world.id != original.store.world_id
+        assert all(fresh["config"]["cognitive"][key] for key in SWITCHES)
+        assert fresh["config"]["model"] == "qwen3.8:27b"
+        report["checks"] = ["browser create/resume UI", "full and baseline profile controls", "unique empty world",
+                            "all seven features persisted", "model profile persisted", "original selection restored",
+                            "empty resident state reported before resume", "disposable source world identity and history retained"]
     (args.output / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 

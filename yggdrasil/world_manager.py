@@ -8,16 +8,22 @@ import os
 from pathlib import Path
 import sqlite3
 import uuid
+import shutil
 
 from .actions import Rejected
+from .cognitive import SWITCHES, flags as cognitive_flags
+from .inference import permitted_model
 from .migrations import valid_world_id, verify
 from .store import FileLease, Store, utc
 
 
 FIELD_SETS = {
-    "checkpoint": {"name"}, "rename": {"name"}, "create": {"name", "terrain", "seed"},
-    "restart": set(), "restore": {"confirm", "checkpoint"}, "fresh": {"confirm", "name", "terrain", "seed"},
-    "switch": {"target"},
+    "checkpoint": {"name"}, "rename": {"name"},
+    "restart": set(), "restore": {"confirm", "checkpoint"},
+    "fresh": {"confirm", "name", "terrain", "seed", "profile", "profile_id"},
+    "create": {"confirm", "name", "terrain", "seed", "profile", "profile_id"},
+    "switch": {"target"}, "profile-save": {"profile"},
+    "profile-template-preview": {"run_id", "arm"},
 }
 
 
@@ -51,6 +57,16 @@ CREATE TABLE IF NOT EXISTS manager_events (
     command TEXT NOT NULL,
     world TEXT NOT NULL,
     target TEXT
+);
+CREATE TABLE IF NOT EXISTS startup_profiles (
+    id TEXT PRIMARY KEY,
+    version INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    cognitive TEXT NOT NULL,
+    model TEXT NOT NULL,
+    model_settings TEXT NOT NULL,
+    provenance TEXT NOT NULL,
+    created TEXT NOT NULL
 );
 """
 
@@ -140,6 +156,57 @@ def confirm(data):
         raise Rejected("Confirm the operation explicitly.")
 
 
+def default_model_settings():
+    return {"context": 4096, "tokens": 640, "temperature": 0.65, "thinking": False}
+
+
+def validate_profile(profile):
+    if not isinstance(profile, dict) or profile.get("version") != 1:
+        raise Rejected("Unsupported startup profile version.")
+    name = label(profile.get("name"))
+    cognitive = cognitive_flags({"cognitive": profile.get("cognitive")})
+    settings = profile.get("model_settings")
+    if not isinstance(settings, dict) or set(settings) != set(default_model_settings()):
+        raise Rejected("Startup model settings are incomplete or unsupported.")
+    expected = default_model_settings()
+    for key, value in expected.items():
+        if key == "temperature":
+            if type(settings[key]) not in (int, float) or not 0 <= settings[key] <= 2:
+                raise Rejected("Startup temperature must be between 0 and 2.")
+        elif key == "thinking":
+            if settings[key] not in (False, "low", "medium", "high") or type(settings[key]) not in (bool, str):
+                raise Rejected("Choose a supported local-model thinking mode.")
+        elif type(settings[key]) is not int or not 1 <= settings[key] <= 32768:
+            raise Rejected(f"Invalid startup model setting: {key}.")
+    if not 4096 <= settings["context"] <= 8192 or not 192 <= settings["tokens"] <= 1600:
+        raise Rejected("Startup context or output limit is outside supported bounds.")
+    model = profile.get("model")
+    if not permitted_model(model):
+        raise Rejected("Choose an installed local model name.")
+    provenance = profile.get("provenance") or {"kind": "owner"}
+    try:
+        if not isinstance(provenance, dict) or len(json.dumps(provenance, ensure_ascii=False)) > 2048:
+            raise ValueError
+    except (TypeError, ValueError):
+        raise Rejected("Startup profile provenance must be a small JSON object.")
+    return {"version": 1, "name": name, "cognitive": cognitive, "model": model,
+            "model_settings": settings.copy(), "provenance": provenance}
+
+
+def preset_profiles():
+    off = {key: False for key in SWITCHES}
+    on = {key: True for key in SWITCHES}
+    settings = default_model_settings()
+    return [
+        {"id": uuid.uuid5(uuid.NAMESPACE_URL, "yggdrasil/startup-profile/full-cognitive-v1").hex,
+         "version": 1, "name": "Full Cognitive Workspace", "cognitive": on, "model": "qwen3.8:27b",
+         "model_settings": settings, "provenance": {"kind": "built-in", "key": "full-cognitive-v1"}},
+        {"id": uuid.uuid5(uuid.NAMESPACE_URL, "yggdrasil/startup-profile/baseline-v1").hex,
+         "version": 1, "name": "Baseline", "cognitive": off, "model": "qwen3.8:27b",
+         "model_settings": settings, "provenance": {"kind": "built-in", "key": "baseline-v1"}},
+    ]
+
+
 class WorldManager:
     def __init__(self, base, expected_base=None, *, create=False):
         self.base = Path(base).resolve()
@@ -157,6 +224,10 @@ class WorldManager:
             if not self.path.exists():
                 self.initialize(create)
             else:
+                with closing(sqlite3.connect(self.path, timeout=3)) as writable, writable:
+                    writable.executescript(SCHEMA)
+                with self.update() as db:
+                    self.seed_profiles(db)
                 with closing(readonly(self.path)) as db:
                     if db.execute("PRAGMA quick_check").fetchone() != ("ok",):
                         raise RuntimeError("The world registry failed integrity checks.")
@@ -181,6 +252,7 @@ class WorldManager:
             db.execute("PRAGMA foreign_keys=ON")
             db.executescript("BEGIN IMMEDIATE;\n" + SCHEMA)
             self.insert(db, item)
+            self.seed_profiles(db)
             db.execute("INSERT INTO selection VALUES(1,?,?)", (item.id, item.id))
         stage.rename(self.path)
 
@@ -234,11 +306,23 @@ class WorldManager:
                                                  "WHERE world=? ORDER BY created DESC", (current.id,))]
             events = [{"time": row[0], "operation": row[1], "world": row[2], "target": row[3]}
                       for row in db.execute("SELECT utc,command,world,target FROM manager_events ORDER BY id DESC LIMIT 16")]
+            profiles = [{"id": row[0], "version": row[1], "name": row[2],
+                         "cognitive": json.loads(row[3]), "model": row[4],
+                         "model_settings": json.loads(row[5]), "provenance": json.loads(row[6])}
+                        for row in db.execute("SELECT id,version,name,cognitive,model,model_settings,provenance "
+                                              "FROM startup_profiles ORDER BY created DESC")]
         active = self.active
         with active.store.lock:
             seed = active.store.db.execute("SELECT seed FROM region WHERE id='midgard'").fetchone()[0]
+            state = active.store.state(active.store.db)
+            metadata = json.loads(active.store.db.execute("SELECT startup_profile FROM world_metadata WHERE id=1").fetchone()[0])
         return {"current": current.id, "revision": active.runtime_id, "terrain_seed": seed, "checkpoints": checkpoints,
-                "worlds": [self.inspect(item, selected=current.id) for item in items], "history": events}
+                "worlds": [self.inspect(item, selected=current.id) for item in items], "history": events,
+                "profiles": profiles, "current_profile": metadata,
+                "cognitive": cognitive_flags(state["config"]),
+                "model": state["config"].get("model", "qwen3.8:27b"),
+                "model_settings": {key: state["config"].get(key, value)
+                                   for key, value in default_model_settings().items()}}
 
     def find(self, world_id):
         if not valid_world_id(world_id):
@@ -250,11 +334,21 @@ class WorldManager:
         return item
 
     def spawn(self, data, current, *, fresh=False):
+        confirm(data)
         name = label(data.get("name"))
         with closing(readonly(self.path)) as db:
             if db.execute("SELECT 1 FROM saved_worlds WHERE label_key=?", (name.casefold(),)).fetchone():
                 raise Rejected("A world with that name already exists.")
         policy = data.get("terrain", "new")
+        profile = None
+        profile_id = data.get("profile_id")
+        if profile_id:
+            profile = self.load_profile(profile_id)
+        if data.get("profile") is not None:
+            supplied = validate_profile(data["profile"])
+            if profile is not None and supplied != profile:
+                raise Rejected("The selected saved profile changed. Reload it before creating a world.")
+            profile = supplied
         if policy == "reuse":
             with self.active.store.lock:
                 seed = self.active.store.db.execute("SELECT seed FROM region WHERE id='midgard'").fetchone()[0]
@@ -272,15 +366,131 @@ class WorldManager:
         root.mkdir(exist_ok=True)
         holding = root / ("new-" + uuid.uuid4().hex)
         holding.mkdir()
-        with closing(Store(holding / "world.sqlite3", terrain_seed=seed)) as candidate, candidate.lock:
-            item = SavedWorld(candidate.world_id, name, True, utc(), forked_from=current.id if fresh else None)
-            state = verify(candidate.db, full=True)
-            if state["identity"] is not None:
-                raise RuntimeError("A new world must begin without an inherited identity.")
-        target = checked_path(self.base, item)
-        holding.rename(target.parent)
-        self.verify_world(item)
-        return item
+        item = None
+        target = None
+        try:
+            with closing(Store(holding / "world.sqlite3", terrain_seed=seed)) as candidate, candidate.lock:
+                item = SavedWorld(candidate.world_id, name, True, utc(), forked_from=current.id if fresh else None)
+                if profile:
+                    self.apply_profile(candidate, profile, profile_id)
+                state = verify(candidate.db, full=True)
+                if state["identity"] is not None:
+                    raise RuntimeError("A new world must begin without an inherited identity.")
+            target = checked_path(self.base, item)
+            holding.rename(target.parent)
+            self.verify_world(item)
+            return item
+        except BaseException:
+            candidate_dir = target.parent if target and target.parent.exists() else holding
+            if candidate_dir.resolve().parent == root.resolve() and candidate_dir.name.startswith("new-") or (
+                    candidate_dir.resolve().parent == root.resolve() and item and candidate_dir.name == item.id):
+                shutil.rmtree(candidate_dir, ignore_errors=True)
+            raise
+
+    def profiles(self):
+        with closing(readonly(self.path)) as db:
+            rows = db.execute("SELECT id,version,name,cognitive,model,model_settings,provenance,created "
+                              "FROM startup_profiles ORDER BY created DESC").fetchall()
+        return [{"id": row[0], "version": row[1], "name": row[2], "cognitive": json.loads(row[3]),
+                 "model": row[4], "model_settings": json.loads(row[5]),
+                 "provenance": json.loads(row[6]), "created": row[7]} for row in rows]
+
+    def save_profile(self, profile):
+        value = validate_profile(profile)
+        if value["provenance"].get("kind") == "test-lab-template":
+            source = value["provenance"]
+            run_id, arm_index = source.get("run_id"), source.get("arm_index")
+            if type(arm_index) is not int or not 1 <= arm_index <= 4:
+                raise Rejected("Test Lab profile provenance is invalid.")
+            reviewed = self.preview_test_lab_profile(
+                getattr(self, "test_lab", None), {"run_id": run_id, "arm": arm_index - 1})["profile"]
+            if any(reviewed[key] != value[key] for key in ("cognitive", "model", "model_settings", "provenance")):
+                raise Rejected("The Test Lab template changed after review. Review it again before saving.")
+        identifier = profile.get("id") or uuid.uuid4().hex
+        if not valid_world_id(identifier):
+            raise Rejected("Invalid startup profile identity.")
+        with self.update() as db:
+            existing = db.execute("SELECT provenance FROM startup_profiles WHERE id=?", (identifier,)).fetchone()
+            if existing and json.loads(existing[0]).get("kind") == "built-in":
+                raise Rejected("Built-in startup profiles are read-only. Save an edited copy as Custom.")
+            db.execute("INSERT INTO startup_profiles VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+                       "version=excluded.version,name=excluded.name,cognitive=excluded.cognitive,model=excluded.model,"
+                       "model_settings=excluded.model_settings,provenance=excluded.provenance",
+                       (identifier, value["version"], value["name"], json.dumps(value["cognitive"]),
+                        value["model"], json.dumps(value["model_settings"]), json.dumps(value["provenance"]), utc()))
+            self.audit(db, "profile-save", self.selection().id, identifier)
+        return identifier
+
+    def preview_test_lab_profile(self, lab, data):
+        if lab is None:
+            raise Rejected("Test Lab is unavailable; no profile was imported.")
+        run_id, arm_index = data.get("run_id"), data.get("arm")
+        if not isinstance(run_id, str) or not valid_world_id(run_id) or type(arm_index) is not int or not 0 <= arm_index < 4:
+            raise Rejected("Choose a valid completed Test Lab run and arm.")
+        directory = lab._checked_run_directory(run_id)
+        status = lab.status(run_id)
+        if status.get("state") != "COMPLETE":
+            raise Rejected("Only a completed Test Lab run can be reviewed as a profile template.")
+        config_path = directory / "config.json"
+        config_bytes = config_path.read_bytes()
+        from .test_lab import validate_config
+        config = validate_config(json.loads(config_bytes), mock_enabled=lab.mock_enabled)
+        if config["device"] == "mock" or config["model"] == "mock:fixture":
+            raise Rejected("Mock-only experiments cannot be promoted to a resident startup profile.")
+        if arm_index >= len(config["arms"]):
+            raise Rejected("That run does not contain the selected arm.")
+        fixture_sha = status.get("fixture_sha256")
+        if not isinstance(fixture_sha, str) or len(fixture_sha) != 64 or any(c not in "0123456789abcdef" for c in fixture_sha):
+            raise Rejected("The completed run has no verified fixture hash.")
+        arm = config["arms"][arm_index]
+        profile = validate_profile({
+            "version": 1, "name": f"{config['name']} · {arm['name']}",
+            "cognitive": arm["cognitive"], "model": config["model"],
+            "model_settings": {key: config[key] for key in default_model_settings()},
+            "provenance": {"kind": "test-lab-template", "run_id": run_id,
+                           "fixture_sha256": fixture_sha,
+                           "config_sha256": hashlib.sha256(config_bytes).hexdigest(),
+                           "arm": arm["name"], "arm_index": arm_index + 1},
+        })
+        return {"profile": profile, "source": {"run_id": run_id, "run_name": config["name"],
+                "state": status["state"], "fixture_sha256": fixture_sha,
+                "model": config["model"], "device": config["device"],
+                "arm": arm["name"], "features": profile["cognitive"],
+                "model_settings": profile["model_settings"],
+                "excluded": ["resident identity", "world database", "memories", "journals",
+                             "actions", "fixture data", "experiment results"]}}
+
+    @staticmethod
+    def seed_profiles(db):
+        for raw in preset_profiles():
+            profile = validate_profile(raw)
+            db.execute("INSERT OR IGNORE INTO startup_profiles VALUES(?,?,?,?,?,?,?,?)",
+                       (raw["id"], profile["version"], profile["name"],
+                        json.dumps(profile["cognitive"]), profile["model"],
+                        json.dumps(profile["model_settings"]), json.dumps(profile["provenance"]), utc()))
+
+    def load_profile(self, identifier):
+        if not valid_world_id(identifier):
+            raise Rejected("Choose a listed startup profile.")
+        with closing(readonly(self.path)) as db:
+            row = db.execute("SELECT version,name,cognitive,model,model_settings,provenance FROM startup_profiles "
+                             "WHERE id=?", (identifier,)).fetchone()
+        if not row:
+            raise Rejected("The startup profile is unavailable.")
+        return validate_profile({"version": row[0], "name": row[1], "cognitive": json.loads(row[2]),
+                                 "model": row[3], "model_settings": json.loads(row[4]),
+                                 "provenance": json.loads(row[5])})
+
+    def apply_profile(self, store, profile, profile_id=None):
+        checked = validate_profile(profile)
+        with store.transaction() as db:
+            state = store.state(db)
+            state["config"].update(checked["model_settings"])
+            state["config"]["model"] = checked["model"]
+            state["config"]["cognitive"] = checked["cognitive"].copy()
+            store.save(db, state)
+            db.execute("UPDATE world_metadata SET startup_profile=? WHERE id=1",
+                       (json.dumps({"id": profile_id, **checked}, ensure_ascii=False),))
 
     def checkpoint(self, store, name):
         requested = label(name)
@@ -326,6 +536,17 @@ class WorldManager:
         self.active = self.open(self.selection(), factory)
         return self.active
 
+    def validate_startup_profile(self):
+        with self.active.store.lock:
+            raw = self.active.store.db.execute("SELECT startup_profile FROM world_metadata WHERE id=1").fetchone()[0]
+        profile = json.loads(raw or "{}")
+        if not profile:
+            return False
+        validate_profile(profile)
+        # This is provenance for the settings selected at creation time. Residents and
+        # owners may change world settings later; startup never reapplies this snapshot.
+        return False
+
     def execute(self, action, data, factory, prepare, attach):
         if action not in FIELD_SETS or data.keys() - {"world", "revision"} - FIELD_SETS[action]:
             raise Rejected("Unknown World Manager operation or fields.")
@@ -337,10 +558,21 @@ class WorldManager:
             return {"checkpoint": saved, **self.describe()}
         if action == "create":
             item = self.spawn(data, current)
-            with self.update() as db:
-                self.insert(db, item)
-                self.audit(db, action, current.id, item.id)
+            try:
+                with self.update() as db:
+                    self.insert(db, item)
+                    self.audit(db, action, current.id, item.id)
+            except BaseException:
+                safe = checked_path(self.base, item).parent
+                if safe.exists() and safe.resolve().parent == (directory(self.base) / "worlds").resolve():
+                    shutil.rmtree(safe, ignore_errors=True)
+                raise
             return {"created": item.id, **self.describe()}
+        if action == "profile-save":
+            identifier = self.save_profile(data.get("profile"))
+            return {"profile_id": identifier, **self.describe()}
+        if action == "profile-template-preview":
+            return self.preview_test_lab_profile(getattr(self, "test_lab", None), data)
         if action == "rename":
             name = label(data.get("name"))
             with self.update() as db:

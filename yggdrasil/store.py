@@ -18,7 +18,7 @@ from .migrations import CURRENT_VERSION, STEPS, record_step, verify
 SCHEMA_VERSION = CURRENT_VERSION
 DEFAULTS = {
     "model": "qwen3.8:27b", "interval": 11, "timeout": 120, "retries": 1,
-    "context": 4096, "tokens": 640, "paused": False,
+    "context": 4096, "tokens": 640, "temperature": 0.65, "paused": False,
 }
 SCHEMA = """
 CREATE TABLE world (id INTEGER PRIMARY KEY CHECK(id = 1), state TEXT NOT NULL CHECK(json_valid(state)));

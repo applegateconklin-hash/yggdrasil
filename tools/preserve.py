@@ -29,7 +29,7 @@ def legacy_rows(db):
     return result
 
 
-def application_rows(db, tables=None, *, through_schema=None, through_event=None):
+def application_rows(db, tables=None, *, through_schema=None, through_event=None, columns_by_table=None):
     """Fingerprint complete application rows and column layouts."""
     available = {row[0] for row in db.execute(
         "SELECT name FROM sqlite_schema WHERE type='table' AND name NOT GLOB 'sqlite_*'"
@@ -40,8 +40,12 @@ def application_rows(db, tables=None, *, through_schema=None, through_event=None
     fingerprints = {}
     for name in sorted(selected):
         quoted = '"' + name.replace('"', '""') + '"'
-        columns = [column[0] for column in db.execute(f"SELECT * FROM {quoted} LIMIT 0").description]
-        order = ", ".join(f"{position} COLLATE BINARY" for position in range(1, len(columns) + 1))
+        available_columns = [column[0] for column in db.execute(f"SELECT * FROM {quoted} LIMIT 0").description]
+        columns = list((columns_by_table or {}).get(name, available_columns))
+        if not columns or not set(columns) <= set(available_columns):
+            raise RuntimeError("Migration removed an existing application column.")
+        select_columns = ", ".join('"' + column.replace('"', '""') + '"' for column in columns)
+        order = ", ".join(f'"{column.replace(chr(34), chr(34)*2)}" COLLATE BINARY' for column in columns)
         predicate, params = "", ()
         if name == "schema_migrations" and through_schema is not None:
             predicate, params = " WHERE version <= ?", (through_schema,)
@@ -49,7 +53,7 @@ def application_rows(db, tables=None, *, through_schema=None, through_event=None
             predicate, params = " WHERE id <= ?", (through_event,)
         digest = hashlib.sha256()
         count = 0
-        for row in db.execute(f"SELECT * FROM {quoted}{predicate} ORDER BY {order}", params):
+        for row in db.execute(f"SELECT {select_columns} FROM {quoted}{predicate} ORDER BY {order}", params):
             encoded = json.dumps(tuple(row), ensure_ascii=True, separators=(",", ":"),
                                  default=lambda value: {"blob_hex": value.hex()})
             digest.update(encoded.encode("ascii") + b"\n")
@@ -114,7 +118,9 @@ def capture(source, directory, *, resident=None, operation="baseline"):
         verify(db, expected=final, full=True)
         if legacy_rows(db) != original:
             raise RuntimeError("Verification did not reproduce the original records.")
-        if application_rows(db, before, through_schema=previous) != before:
+        preserved_columns = {name: record["columns"] for name, record in before.items()}
+        if application_rows(db, before, through_schema=previous,
+                            columns_by_table=preserved_columns) != before:
             raise RuntimeError("Verification did not reproduce all existing application records.")
         after = application_rows(db)
         head = db.execute("SELECT max(id) FROM events").fetchone()[0]

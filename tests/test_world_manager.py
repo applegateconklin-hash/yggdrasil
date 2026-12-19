@@ -1,6 +1,7 @@
 from contextlib import closing
 from pathlib import Path
 import sqlite3
+import json
 from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
@@ -10,6 +11,8 @@ from urllib.error import HTTPError
 from tests.support import MockProvider, until
 from tools.local_api import local_request
 from yggdrasil.actions import Rejected
+from yggdrasil import migrations
+from yggdrasil.cognitive import SWITCHES
 from yggdrasil.knowledge import LocalArchive
 from yggdrasil.server import LocalServer
 from yggdrasil.simulation import Simulation
@@ -83,7 +86,7 @@ class ManagedWorldsTests(unittest.TestCase):
         with self.assertRaisesRegex(Rejected, "explicitly"):
             self.execute("restore", checkpoint=checkpoint)
         path = self.active.store.backups / (checkpoint + ".sqlite3")
-        other = self.execute("create", name="Unrelated")["created"]
+        other = self.execute("create", name="Unrelated", confirm=True)["created"]
         other_path = checked_path(self.base, self.manager.find(other))
         original_bytes = path.read_bytes()
         with closing(sqlite3.connect(other_path)) as unsafe, closing(sqlite3.connect(path)) as out:
@@ -104,7 +107,7 @@ class ManagedWorldsTests(unittest.TestCase):
     def test_independent_creation_fresh_archive_and_persistent_selection(self):
         original_history = self.historical()
         seed = self.manager.describe()["terrain_seed"]
-        world = self.execute("create", name="Second world", terrain="custom", seed=1742)["created"]
+        world = self.execute("create", name="Second world", terrain="custom", seed=1742, confirm=True)["created"]
         self.assertEqual(self.manager.selection().id, self.base_id)
         self.assertEqual(self.historical(), original_history)
         alternate = self.manager.find(world)
@@ -143,7 +146,7 @@ class ManagedWorldsTests(unittest.TestCase):
     def test_failed_cutover_preserves_previous_recoverable_world(self):
         prior = self.active
         history = self.historical()
-        candidate = self.execute("create", name="Failing test target")["created"]
+        candidate = self.execute("create", name="Failing test target", confirm=True)["created"]
         self.injected_failure = candidate
         with self.assertRaisesRegex(Rejected, "previous world was restored"):
             self.execute("switch", target=candidate)
@@ -242,3 +245,132 @@ class ManagedWorldsTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
             thread.join(timeout=2)
+
+    def test_startup_profiles_apply_only_to_a_confirmed_new_world_and_survive_restart(self):
+        history = self.historical()
+        profile = next(item for item in self.manager.describe()["profiles"]
+                       if item["name"] == "Full Cognitive Workspace")
+        created = self.execute("create", name="Profiled world", confirm=True,
+                               profile_id=profile["id"])
+        world_id = created["created"]
+        self.assertEqual(self.manager.selection().id, self.base_id)
+        self.assertEqual(self.historical(), history)
+        record = self.manager.find(world_id)
+        with closing(sqlite3.connect(checked_path(self.base, record))) as db:
+            state = __import__("json").loads(db.execute("SELECT state FROM world WHERE id=1").fetchone()[0])
+            metadata = __import__("json").loads(db.execute(
+                "SELECT startup_profile FROM world_metadata WHERE id=1").fetchone()[0])
+        self.assertTrue(all(state["config"]["cognitive"][key] for key in SWITCHES))
+        self.assertEqual(metadata["id"], profile["id"])
+        self.assertEqual(metadata["version"], 1)
+        self.assertEqual(metadata["provenance"]["kind"], "built-in")
+        baseline = next(item for item in created["profiles"] if item["name"] == "Baseline")
+        baseline_id = self.execute("create", name="Baseline profile world", confirm=True,
+                                   profile_id=baseline["id"])["created"]
+        with closing(sqlite3.connect(checked_path(self.base, self.manager.find(baseline_id)))) as db:
+            baseline_state = json.loads(db.execute("SELECT state FROM world WHERE id=1").fetchone()[0])
+        self.assertEqual(baseline_state["config"]["cognitive"], dict.fromkeys(SWITCHES, False))
+
+        custom = {"version": 1, "name": "Resident selected settings",
+                  "cognitive": {key: key in {"memory", "intentions"} for key in SWITCHES},
+                  "model": "qwen3.8:27b",
+                  "model_settings": {"context": 8192, "tokens": 1200, "temperature": 0.8, "thinking": False},
+                  "provenance": {"kind": "owner"}}
+        custom_id = self.manager.save_profile(custom)
+        custom_world = self.execute("create", name="Custom profile world", confirm=True,
+                                    profile_id=custom_id)["created"]
+        with closing(sqlite3.connect(checked_path(self.base, self.manager.find(custom_world)))) as db:
+            custom_state = json.loads(db.execute("SELECT state FROM world WHERE id=1").fetchone()[0])
+        self.assertEqual(custom_state["config"]["cognitive"], custom["cognitive"])
+        self.assertEqual(custom_state["config"]["context"], 8192)
+        self.assertEqual(custom_state["config"]["tokens"], 1200)
+        self.assertEqual(custom_state["config"]["temperature"], 0.8)
+        self.execute("switch", target=world_id)
+        self.manager.validate_startup_profile()
+        before = self.active.store.state(self.active.store.db)
+        self.manager.close()
+        reopened = WorldManager(self.base, self.base_id)
+        try:
+            reopened.start(self.make_world)
+            reopened.validate_startup_profile()
+            after = reopened.active.store.state(reopened.active.store.db)
+            self.assertEqual(after["config"], before["config"])
+            self.assertEqual(after["identity"], before["identity"])
+            self.assertEqual(reopened.active.store.db.execute("SELECT count(*) FROM memories").fetchone()[0], 0)
+        finally:
+            reopened.close()
+
+    def test_profile_validation_and_legacy_settings_are_fail_closed_without_mutation(self):
+        from yggdrasil.world_manager import validate_profile
+        with self.assertRaises(Rejected):
+            validate_profile({"version": 99})
+        before = self.active.store.state(self.active.store.db)
+        with self.active.store.transaction() as db:
+            db.execute("UPDATE world_metadata SET startup_profile=? WHERE id=1",
+                       ('{"version":1,"name":"Tampered","model":"qwen3.8:27b",'
+                        '"cognitive":{"memory":true},"model_settings":'
+                        '{"context":4096,"tokens":640,"temperature":0.65,"thinking":false}}',))
+        self.manager.validate_startup_profile()
+        self.assertEqual(self.active.store.state(self.active.store.db), before)
+
+    def test_interrupted_creation_removes_unregistered_world_and_preserves_source(self):
+        before = self.historical()
+        world_root = Path(self.manager.base.parent) / ".world-manager" / self.manager.path.parent.name / "worlds"
+        with patch.object(self.manager, "verify_world", side_effect=RuntimeError("synthetic verification interruption")):
+            with self.assertRaisesRegex(RuntimeError, "verification interruption"):
+                self.execute("create", name="Interrupted world", confirm=True)
+        self.assertEqual(self.manager.selection().id, self.base_id)
+        self.assertEqual(self.historical(), before)
+        self.assertFalse(any(item.name.startswith("new-") or len(item.name) == 32 for item in world_root.iterdir()))
+        with closing(sqlite3.connect(self.manager.path)) as db:
+            self.assertIsNone(db.execute("SELECT 1 FROM saved_worlds WHERE label='Interrupted world'").fetchone())
+
+    def test_test_lab_template_requires_review_and_imports_only_validated_settings(self):
+        from tempfile import TemporaryDirectory
+        from uuid import uuid4
+        from yggdrasil.test_lab import TestLab
+
+        with TemporaryDirectory() as temp:
+            lab = TestLab(Path(temp) / "lab", mock_enabled=True)
+            self.manager.test_lab = lab
+            run_id = uuid4().hex
+            folder = lab.root / "runs" / run_id
+            folder.mkdir()
+            config = {"name": "Disposable cognition trial", "model": "qwen3.8:27b", "device": "cpu",
+                      "cpu_threads": 8, "context": 4096, "tokens": 640, "temperature": 0.65,
+                      "thinking": False, "decisions": 200, "fixture": "fresh", "speed": "fast",
+                      "arms": [{"name": "Full", "opportunities": True, "cognitive": dict.fromkeys(SWITCHES, True),
+                                "habituation": False}]}
+            (folder / "config.json").write_text(json.dumps(config), encoding="utf-8")
+            (folder / "status.json").write_text(json.dumps({"state": "COMPLETE", "fixture_sha256": "a" * 64}),
+                                                encoding="utf-8")
+            preview = self.manager.preview_test_lab_profile(lab, {"run_id": run_id, "arm": 0})
+            self.assertEqual(preview["source"]["run_id"], run_id)
+            self.assertEqual(preview["profile"]["cognitive"], dict.fromkeys(SWITCHES, True))
+            self.assertNotIn("fixture", preview["profile"])
+            self.assertNotIn("decisions", preview["profile"])
+            saved = self.manager.save_profile(preview["profile"])
+            created = self.execute("create", name="Reviewed profile world", confirm=True,
+                                   profile_id=saved)["created"]
+            source = self.manager.find(created)
+            with closing(sqlite3.connect(checked_path(self.base, source))) as db:
+                state = json.loads(db.execute("SELECT state FROM world WHERE id=1").fetchone()[0])
+                memory_count = db.execute("SELECT count(*) FROM memories").fetchone()[0]
+                world_profile = json.loads(db.execute(
+                    "SELECT startup_profile FROM world_metadata WHERE id=1").fetchone()[0])
+            self.assertEqual(state["identity"], None)
+            self.assertEqual(memory_count, 0)
+            self.assertEqual(world_profile["provenance"]["run_id"], run_id)
+
+    def test_schema_16_staged_upgrade_adds_optional_profile_metadata_without_state_changes(self):
+        with self.active.store.lock:
+            state_before = self.active.store.state(self.active.store.db)
+            self.active.store.db.execute("ALTER TABLE world_metadata DROP COLUMN startup_profile")
+            self.active.store.db.execute("DELETE FROM schema_migrations WHERE version=16")
+            self.active.store.db.execute("PRAGMA user_version=15")
+            self.active.store.db.commit()
+            migrations.upgrade(self.active.store.db)
+            self.assertEqual(self.active.store.state(self.active.store.db), state_before)
+            self.assertEqual(self.active.store.db.execute("PRAGMA user_version").fetchone()[0], 16)
+            self.assertEqual(self.active.store.db.execute(
+                "SELECT startup_profile FROM world_metadata WHERE id=1").fetchone()[0], "{}")

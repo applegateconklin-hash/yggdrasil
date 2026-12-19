@@ -141,8 +141,16 @@ class Ollama:
         if not has_local_weights(metadata):
             raise InferenceError("Selected model does not expose a local weight manifest.")
         options = (metadata.get("thinking") or {}).get("values", [])
-        think = "low" if "low" in options and False not in options else False
-        generation_options = {"num_ctx": config["context"], "num_predict": config["tokens"], "temperature": 0.65}
+        if "thinking" in config:
+            think = config["thinking"]
+        else:
+            # Preserve the established legacy model profile for worlds created before
+            # owner-selectable startup profiles (for example, Qwen's offered low mode).
+            think = "low" if "low" in options and False not in options else False
+        if think is not False and think not in options:
+            raise InferenceError(f"Selected thinking mode {think!r} is unavailable for {model}.")
+        generation_options = {"num_ctx": config["context"], "num_predict": config["tokens"],
+                              "temperature": config.get("temperature", 0.65)}
         if self.cpu_threads is not None:
             generation_options.update(num_gpu=0, num_thread=self.cpu_threads)
         result = self.request("/api/chat", {

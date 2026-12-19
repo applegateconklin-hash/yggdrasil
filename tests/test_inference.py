@@ -126,3 +126,32 @@ class InferenceShutdownTests(unittest.TestCase):
                 if threads is not None:
                     expected.update(num_gpu=0, num_thread=threads)
                 self.assertEqual(options, expected)
+
+    def test_startup_model_profile_settings_reach_ollama_request(self):
+        model = "test:local"
+        metadata = {"model_info": {"fixture": True},
+                    "modelfile": "FROM C:/fixture/blobs/sha256-" + "a" * 64,
+                    "thinking": {"values": ["low"]}}
+        replies = [{"models": [{"name": model}]}, metadata,
+                   {"done": True, "message": {"content": '{"choice":"idle"}'}}]
+        config = {"model": model, "context": 8192, "tokens": 1200, "temperature": 0.4,
+                  "thinking": "low", "timeout": 120}
+        provider = Ollama()
+        with patch.object(provider, "request", side_effect=replies) as request:
+            provider.complete("system", "observation", {}, config)
+        payload = request.call_args.args[1]
+        self.assertEqual(payload["think"], "low")
+        self.assertEqual(payload["options"], {"num_ctx": 8192, "num_predict": 1200, "temperature": 0.4})
+
+    def test_unavailable_startup_thinking_mode_fails_before_chat(self):
+        model = "test:local"
+        metadata = {"model_info": {"fixture": True},
+                    "modelfile": "FROM C:/fixture/blobs/sha256-" + "a" * 64,
+                    "thinking": {"values": [False]}}
+        provider = Ollama()
+        config = {"model": model, "context": 4096, "tokens": 640, "temperature": .65,
+                  "thinking": "high", "timeout": 120}
+        with patch.object(provider, "request", side_effect=[{"models": [{"name": model}]}, metadata]) as request:
+            with self.assertRaisesRegex(InferenceError, "thinking mode"):
+                provider.complete("system", "observation", {}, config)
+        self.assertEqual(request.call_count, 2)

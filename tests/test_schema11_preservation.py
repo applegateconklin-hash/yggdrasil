@@ -1,4 +1,4 @@
-"""Disposable, structurally verified schema-11 to 15 preservation rehearsal."""
+"""Disposable, structurally verified schema-11 to current-schema preservation rehearsal."""
 
 import hashlib
 import json
@@ -72,7 +72,7 @@ class Schema11PreservationTests(unittest.TestCase):
                 ).fetchone()), (0, first_read))
             sim.stop()
 
-            # Reconstruct only the additive schema 12–15 objects on a world
+            # Reconstruct the additive schema 12–16 objects on a world
             # populated by actual fixture actions, not by forged action rows.
             with closing(sqlite3.connect(source)) as db:
                 db.execute("DROP TABLE cognitive_exposures")
@@ -81,7 +81,8 @@ class Schema11PreservationTests(unittest.TestCase):
                 db.execute("DROP TABLE local_passages")
                 db.execute("DROP TABLE intentions")
                 db.execute("DROP INDEX ia_history_by_passage")
-                db.execute("DELETE FROM schema_migrations WHERE version IN (12,13,14,15)")
+                db.execute("ALTER TABLE world_metadata DROP COLUMN startup_profile")
+                db.execute("DELETE FROM schema_migrations WHERE version IN (12,13,14,15,16)")
                 db.execute("PRAGMA user_version=11")
                 db.commit()
                 migrations.verify(db, expected=11, full=True)
@@ -116,7 +117,7 @@ class Schema11PreservationTests(unittest.TestCase):
                                resident="Rowan", operation="upgrade")
             self.assertEqual((baseline["verified_schema"], upgraded["verified_schema"],
                               rollback["verified_schema"], repeated["verified_schema"]),
-                             (11, 15, 11, 15))
+                             (11, 16, 11, 16))
             self.assertEqual(repeated["application_tables"], upgraded["application_tables"])
             self.assertEqual(digest(root / "upgraded" / "world.sqlite3"), staged_sha)
             self.assertEqual(digest(source), original_sha)
