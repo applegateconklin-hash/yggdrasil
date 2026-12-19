@@ -48,6 +48,26 @@ def close_to_resident(state):
     return state["identity"] is not None and visible_visitor(state)
 
 
+def journal_allowance(db, state, actor):
+    """Count committed diary events in the preceding rolling world hour."""
+    policy = state["config"].get("behavior", {"version": 1, "journal_limit": None})
+    if (not isinstance(policy, dict) or policy.get("version") != 1
+            or (policy.get("journal_limit") is not None and
+                (type(policy["journal_limit"]) is not int or not 0 <= policy["journal_limit"] <= 1000))):
+        raise Rejected("Unsupported resident behavior policy.")
+    limit = policy.get("journal_limit")
+    if limit is None:
+        return {"limit": None, "used": 0, "remaining": None, "next_tick": None}
+    rows = db.execute(
+        "SELECT e.tick FROM events e JOIN event_witnesses w ON w.event_id=e.id "
+        "WHERE e.kind='reflect' AND e.origin='inhabitant' AND w.actor=? "
+        "AND e.tick>? AND e.tick<=? ORDER BY e.tick",
+        (actor, state["tick"] - 3600, state["tick"])).fetchall()
+    used = len(rows)
+    return {"limit": limit, "used": used, "remaining": max(0, limit - used),
+            "next_tick": rows[used - limit][0] + 3600 if used >= limit and limit else None}
+
+
 def offer(state, db, store, archive, habitat=None, presence=None, research=None, wildlife=()):
     if state["identity"] is None:
         return {"awaken": "Choose your own name (title) and describe yourself as you are now (body)."}
@@ -66,6 +86,8 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None,
         "remember": "Save a discovery or interpretation (body), citing a supporting observed event ID (evidence).",
         "intent_start": "Save a voluntary intention (title, next step in body, optional available resource link).",
     })
+    if journal_allowance(db, state, actor)["remaining"] == 0:
+        choices.pop("reflect")
     for intent in mimir.intention_page(db, actor, state.get("intentions_offset", 0)):
         choices[f"intent_update:{intent['id']}"] = (
             f"Revise or change the status of your intention: {intent['title']}.")

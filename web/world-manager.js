@@ -72,6 +72,7 @@ export function createWorldManager(api, {report, reload}) {
       }
       current = {...result, available: true};
       paint();
+      if (selectedProfile) setDraft(selectedProfile, selectedProfileId);
       report(command === "checkpoint" ? "Checkpoint verified and saved." :
         command === "rename" ? "World name updated." :
         command === "profile-save" ? "Startup profile saved." : "Separate world created.");
@@ -123,10 +124,12 @@ export function createWorldManager(api, {report, reload}) {
     const card = node("article", undefined, "archive-book world-manager-world");
     card.append(node("h4", world.name), node("p", [
       world.selected ? "Selected" : world.archived ? "Archived" : "Saved",
+      (world.classification || "permanent").toUpperCase(),
       world.resident || "Awaiting awakening",
       world.available ? world.last_activity : "Unavailable",
     ].filter(Boolean).join(" · "), "muted"),
     node("p", "Created " + (world.created || "unknown") + " · Last event " + (world.last_event || "none recorded"), "muted"));
+    if (world.starting_hash) card.append(node("p", "Matched start SHA-256: " + world.starting_hash, "muted"));
     const letter = world.startup_parameters?.welcome_letter;
     card.append(node("p", letter ? `Welcome letter ${letter.enabled ? "on" : "off"} · version ${letter.letter_version}` :
       "Welcome letter not configured (legacy world)", "muted"));
@@ -248,6 +251,22 @@ export function createWorldManager(api, {report, reload}) {
       node("p", `${selected.resident || "Awaiting awakening"} · Last activity ${selected.last_activity || "not recorded"} · Profile ${current.current_profile?.name || "Legacy / owner-configured"}`, "muted"),
       profileWorkspace());
 
+    const journal = current.journal || {};
+    const journalLimit = input("number", current.behavior?.journal_limit ?? 10);
+    journalLimit.min = "0"; journalLimit.max = "1000"; journalLimit.step = "1";
+    const unlimited = input("checkbox"); unlimited.checked = current.behavior?.journal_limit === null;
+    journalLimit.disabled = unlimited.checked;
+    unlimited.addEventListener("change", () => { journalLimit.disabled = unlimited.checked; });
+    const usage = journal.limit === null ? "Unlimited" :
+      `${journal.used ?? "Unknown"}/${journal.limit ?? "Unknown"} completed entries in the rolling world hour`;
+    const minutes = journal.next_tick == null ? "" :
+      ` · Next available in ${Math.max(0, Math.ceil((journal.next_tick - current.world_tick) / 60))} world minutes`;
+    root.append(node("h3", "Resident journal allowance"), node("p", usage + minutes, "muted"),
+      field("Completed entries per rolling 60 world minutes", journalLimit),
+      field("Unlimited journal entries", unlimited),
+      action("Apply journal allowance", event => update(event.currentTarget, "behavior",
+        {limit: unlimited.checked ? null : Number(journalLimit.value)})));
+
     const checkpoint = input("text"); checkpoint.maxLength = 64;
     const save = node("div", undefined, "fields");
     save.append(node("h3", "Checkpoints"), field("Checkpoint name", checkpoint),
@@ -268,6 +287,22 @@ export function createWorldManager(api, {report, reload}) {
       }, "danger"));
     }
     root.append(save, node("h3", "Resume an existing world"), ...current.worlds.map(worldCard));
+    const history = node("div", undefined, "world-lab-events");
+    for (const event of current.world_events || []) {
+      history.append(node("p", `${event.utc || "Time unavailable"} · ${event.origin || "Unknown"} · ` +
+        `${event.kind || "Unknown action"} · ${event.summary || "No recorded result"}`, "world-lab-event"));
+    }
+    root.append(node("h3", "Selected world events"), history.childElementCount ? history :
+      node("p", "No events recorded for this world.", "muted"));
+    const inventory = current.content_inventory || {};
+    const details = node("details");
+    details.append(node("summary", `World content · ${inventory.library?.length ?? "?"} books · ` +
+      `${inventory.places?.length ?? "?"} places · ${inventory.objects?.length ?? "?"} objects`));
+    for (const [title, items] of [["Books", inventory.library], ["Places", inventory.places], ["Objects and tools", inventory.objects]]) {
+      details.append(node("h4", title));
+      for (const item of items || []) details.append(node("p", `${item.title || item.name} · ${item.subject || item.place || item.id}`, "muted"));
+    }
+    root.append(details);
 
     const name = input("text"); name.maxLength = 64; name.placeholder = "New world name";
     const welcomeLetter = input("checkbox"); welcomeLetter.checked = true;
@@ -288,9 +323,20 @@ export function createWorldManager(api, {report, reload}) {
       node("p", "Only Midgard is available in this release. The seed controls the generated terrain within it.", "muted"),
       field("Terrain seed policy", terrain), seedField,
       field("Include Matthew's welcome letter on first awakening", welcomeLetter),
+      action("Create test world", event => {
+        if (confirm(`Create isolated TEST world “${name.value.trim()}”?`)) {
+          update(event.currentTarget, "create", {...parameters(), classification: "test", confirm: true});
+        }
+      }),
+      action("Create matched test pair", event => {
+        if (confirm(`Create two isolated TEST worlds with the same starting state named “${name.value.trim()}”?`)) {
+          const {terrain: ignoredTerrain, seed: ignoredSeed, ...shared} = parameters();
+          update(event.currentTarget, "create-matched", {...shared, count: 2, confirm: true});
+        }
+      }),
       action("Create separate world", event => {
         if (confirm(`Create a separate persistent world named “${name.value.trim()}” using ${currentProfileData().name}? Welcome letter: ${welcomeLetter.checked ? "on" : "off"}.`)) {
-          update(event.currentTarget, "create", {...parameters(), confirm: true});
+          update(event.currentTarget, "create", {...parameters(), classification: "permanent", confirm: true});
         }
       }),
       action("Start fresh and archive selected world", event => {

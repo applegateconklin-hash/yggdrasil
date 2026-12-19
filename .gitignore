@@ -3,3 +3,4 @@
 /evidence/runs/
 __pycache__/
 *.py[cod]
+/evidence/private-reset-inventory-*.json

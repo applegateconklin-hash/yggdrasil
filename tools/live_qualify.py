@@ -241,10 +241,11 @@ class LiveQualification:
     def library(self):
         self.navigate("library")
         catalog = self.visitor("object", id="shelves", verb="browse")
-        reading = self.visitor("object", id="shelves", verb="read", resource="book-lever")
+        first = catalog["results"][0]
+        reading = self.visitor("object", id="shelves", verb="read", resource=first["id"])
         self.check("visitor_browsed_archive_and_read_real_text",
-                   any(book["id"] == "book-lever" for book in catalog["results"]) and
-                   "A lever trades distance" in reading["reading"]["body"])
+                   reading["reading"]["id"] == first["id"] and
+                   len(reading["reading"]["body"].strip()) > 100)
 
     def run(self, profile, log):
         # Own the backend PID directly. The native shortcut has its own qualification.

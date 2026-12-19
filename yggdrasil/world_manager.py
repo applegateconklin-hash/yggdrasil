@@ -9,21 +9,25 @@ from pathlib import Path
 import sqlite3
 import uuid
 import shutil
+import secrets
 
-from .actions import Rejected
+from .actions import Rejected, journal_allowance
 from .cognitive import SWITCHES, flags as cognitive_flags
 from .inference import permitted_model
 from .migrations import valid_world_id, verify
 from .store import FileLease, Store, utc
 from . import welcome
+from .world import PLACES, OBJECTS
 
 
 FIELD_SETS = {
     "checkpoint": {"name"}, "rename": {"name"},
     "restart": set(), "restore": {"confirm", "checkpoint"},
     "fresh": {"confirm", "name", "terrain", "seed", "profile", "profile_id", "welcome_letter"},
-    "create": {"confirm", "name", "terrain", "seed", "profile", "profile_id", "welcome_letter"},
+    "create": {"confirm", "name", "terrain", "seed", "profile", "profile_id", "welcome_letter", "classification"},
+    "create-matched": {"confirm", "name", "profile", "profile_id", "welcome_letter", "count"},
     "switch": {"target"}, "profile-save": {"profile"},
+    "behavior": {"limit"},
     "profile-template-preview": {"run_id", "arm"},
 }
 
@@ -68,6 +72,12 @@ CREATE TABLE IF NOT EXISTS startup_profiles (
     model_settings TEXT NOT NULL,
     provenance TEXT NOT NULL,
     created TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS world_lab (
+    world TEXT PRIMARY KEY REFERENCES saved_worlds(id),
+    classification TEXT NOT NULL CHECK(classification IN ('test','permanent')),
+    comparison_group TEXT,
+    starting_hash TEXT
 );
 """
 
@@ -199,6 +209,11 @@ def preset_profiles():
     on = {key: True for key in SWITCHES}
     settings = default_model_settings()
     return [
+        {"id": uuid.uuid5(uuid.NAMESPACE_URL, "yggdrasil/startup-profile/full-cognitive-fresh-v1").hex,
+         "version": 1, "name": "FULL COGNITIVE WORKSPACE — FRESH START", "cognitive": on,
+         "model": "qwen3.8:27b", "model_settings": settings,
+         "provenance": {"kind": "built-in", "key": "full-cognitive-fresh-v1",
+                        "library": "vesper-library-expansion-001", "welcome_letter": True}},
         {"id": uuid.uuid5(uuid.NAMESPACE_URL, "yggdrasil/startup-profile/full-cognitive-v1").hex,
          "version": 1, "name": "Full Cognitive Workspace", "cognitive": on, "model": "qwen3.8:27b",
          "model_settings": settings, "provenance": {"kind": "built-in", "key": "full-cognitive-v1"}},
@@ -306,6 +321,8 @@ class WorldManager:
         with closing(readonly(self.path)) as db:
             items = [SavedWorld(*row) for row in db.execute(
                 "SELECT id,label,managed,created,archived,forked_from FROM saved_worlds ORDER BY managed,created DESC")]
+            lab = {row[0]: {"classification": row[1], "comparison_group": row[2], "starting_hash": row[3]}
+                   for row in db.execute("SELECT world,classification,comparison_group,starting_hash FROM world_lab")}
             checkpoints = [{"id": row[0], "name": row[1], "created": row[2], "resident": row[3]}
                            for row in db.execute("SELECT id,label,created,resident FROM named_checkpoints "
                                                  "WHERE world=? ORDER BY created DESC", (current.id,))]
@@ -323,11 +340,23 @@ class WorldManager:
             metadata = json.loads(active.store.db.execute("SELECT startup_profile FROM world_metadata WHERE id=1").fetchone()[0])
             startup_parameters = json.loads(active.store.db.execute(
                 "SELECT startup_parameters FROM world_metadata WHERE id=1").fetchone()[0])
+            journal = (journal_allowance(active.store.db, state, active.store.resident_id)
+                       if state["identity"] else {"limit": state["config"].get("behavior", {}).get("journal_limit"),
+                                                   "used": 0, "remaining": None, "next_tick": None})
+            world_events = active.store.events(active.store.db, limit=100)
         return {"current": current.id, "revision": active.runtime_id, "terrain_seed": seed, "checkpoints": checkpoints,
-                "worlds": [self.inspect(item, selected=current.id) for item in items], "history": events,
+                "worlds": [self.inspect(item, selected=current.id) | lab.get(item.id, {"classification": "permanent"})
+                           for item in items], "history": events,
+                "world_events": world_events,
+                "content_inventory": {"library": active.archive.browse(),
+                                      "places": [{"id": key, "name": value["name"]} for key, value in PLACES.items()],
+                                      "objects": [{"id": key, "name": value["name"], "place": value["place"]}
+                                                  for key, value in OBJECTS.items()]},
                 "profiles": profiles, "current_profile": metadata, "startup_parameters": startup_parameters,
                 "cognitive": cognitive_flags(state["config"]),
                 "model": state["config"].get("model", "qwen3.8:27b"),
+                "journal": journal, "world_tick": state["tick"],
+                "behavior": state["config"].get("behavior", {"version": 1, "journal_limit": None}),
                 "model_settings": {key: state["config"].get(key, value)
                                    for key, value in default_model_settings().items()}}
 
@@ -386,6 +415,7 @@ class WorldManager:
                 with candidate.transaction() as db:
                     candidate_state = candidate.state(db)
                     candidate_state["config"]["welcome_letter"] = welcome_enabled
+                    candidate_state["config"]["behavior"] = {"version": 1, "journal_limit": 10}
                     candidate.save(db, candidate_state)
                     db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1",
                                (json.dumps(welcome.startup_parameters(welcome_enabled)),))
@@ -606,10 +636,14 @@ class WorldManager:
             saved = self.checkpoint(self.active.store, data.get("name"))
             return {"checkpoint": saved, **self.describe()}
         if action == "create":
+            classification = data.get("classification", "permanent")
+            if classification not in {"test", "permanent"}:
+                raise Rejected("Choose a test or permanent world.")
             item = self.spawn(data, current)
             try:
                 with self.update() as db:
                     self.insert(db, item)
+                    db.execute("INSERT INTO world_lab(world,classification) VALUES(?,?)", (item.id, classification))
                     self.audit(db, action, current.id, item.id)
             except BaseException:
                 safe = checked_path(self.base, item).parent
@@ -617,9 +651,63 @@ class WorldManager:
                     shutil.rmtree(safe, ignore_errors=True)
                 raise
             return {"created": item.id, **self.describe()}
+        if action == "create-matched":
+            confirm(data)
+            count = data.get("count", 2)
+            if type(count) is not int or not 2 <= count <= 4:
+                raise Rejected("Create two to four matched test worlds.")
+            base_name = label(data.get("name"))
+            seed = secrets.randbits(32)
+            group = uuid.uuid4().hex
+            created = []
+            committed = False
+            try:
+                for index in range(count):
+                    item = self.spawn({**data, "name": f"{base_name} {index + 1}",
+                                       "terrain": "custom", "seed": seed}, current)
+                    created.append(item)
+                digests = []
+                for item in created:
+                    path = checked_path(self.base, item)
+                    with closing(readonly(path)) as source:
+                        state = verify(source, full=True)
+                        region = source.execute("SELECT seed FROM region WHERE id='midgard'").fetchone()[0]
+                    digest = hashlib.sha256(json.dumps({"state": state, "terrain_seed": region,
+                        "library_manifest": "vesper-library-expansion-001"}, sort_keys=True).encode()).hexdigest()
+                    digests.append(digest)
+                if len(set(digests)) != 1:
+                    raise RuntimeError("Matched worlds did not start from identical simulation state.")
+                with self.update() as db:
+                    for item in created:
+                        self.insert(db, item)
+                        db.execute("INSERT INTO world_lab VALUES(?,?,?,?)", (item.id, "test", group, digests[0]))
+                        self.audit(db, "create-matched", current.id, item.id)
+                committed = True
+                return {"created": [item.id for item in created], "starting_hash": digests[0], **self.describe()}
+            except BaseException:
+                if not committed:
+                    root = (directory(self.base) / "worlds").resolve()
+                    for item in created:
+                        target = checked_path(self.base, item).parent
+                        if target.exists() and target.resolve().parent == root and not target.is_symlink():
+                            shutil.rmtree(target)
+                raise
         if action == "profile-save":
             identifier = self.save_profile(data.get("profile"))
             return {"profile_id": identifier, **self.describe()}
+        if action == "behavior":
+            limit = data.get("limit")
+            if limit is not None and (type(limit) is not int or not 0 <= limit <= 1000):
+                raise Rejected("Journal allowance must be unlimited or 0–1,000 entries per world hour.")
+            with self.active.store.transaction() as db:
+                state = self.active.store.state(db)
+                state["config"]["behavior"] = {"version": 1, "journal_limit": limit}
+                self.active.store.event(db, state, "administrator", "behavior", "Journal allowance updated.",
+                                        journal_limit=limit)
+                self.active.store.save(db, state)
+            with self.update() as db:
+                self.audit(db, "behavior", current.id, str(limit))
+            return self.describe()
         if action == "profile-template-preview":
             return self.preview_test_lab_profile(getattr(self, "test_lab", None), data)
         if action == "rename":

@@ -14,6 +14,9 @@ from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
 from tools.smoke import command
 
+SEED_BOOK = LocalArchive().browse()[0]
+SEED_EXCERPT = LocalArchive().read(SEED_BOOK["id"])["body"][:32]
+
 
 def keyboard_walk(page, origin, key, axis, target, positive):
     page.locator("#map").focus()
@@ -238,8 +241,8 @@ def browser_checks(origin, output, headed):
         page.get_by_role("button", name="Interact").click()
         page.get_by_role("button", name="Local computer").click()
         page.get_by_role("button", name="Browse books").click()
-        page.get_by_role("button", name="The Long Arm").click()
-        expect(page.get_by_role("dialog").get_by_text("A lever trades distance", exact=False)).to_be_visible()
+        page.get_by_role("button", name=SEED_BOOK["title"]).click()
+        expect(page.get_by_role("dialog").get_by_text(SEED_EXCERPT, exact=False)).to_be_visible()
         page.screenshot(path=output / "reading.png", full_page=True)
         page.get_by_role("button", name="Close reading").click()
         page.get_by_role("button", name="Open shared files").click()
@@ -341,7 +344,7 @@ def main():
     provider = MockProvider([
         {"choice": "awaken", "title": "Alder", "body": "I am interested in the soft light by the window."},
         {"choice": "browse"},
-        {"choice": "read:book-lever"},
+        {"choice": "read:" + SEED_BOOK["id"]},
         {"choice": "write", "title": "Window notes", "body": "The cedar leaf catches the light.",
          "folder": "Observations", "shared": True},
         {"choice": "reflect", "title": "Unfiled garden journal",

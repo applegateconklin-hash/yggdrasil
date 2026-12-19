@@ -1,10 +1,12 @@
 """Knowledge providers return bounded resource records and cannot execute actions."""
 
+import hashlib
+import json
+from pathlib import Path
 import re
+import zipfile
 from dataclasses import asdict, dataclass
 from typing import Protocol
-
-from .library_texts import ADDITIONS
 
 
 @dataclass(frozen=True)
@@ -26,9 +28,35 @@ class KnowledgeProvider(Protocol):
     def read(self, resource_id: str) -> dict | None: ...
 
 
-EXTRA = [Reading(key, title, subject, content.strip(), "Original MIDGARD library text, Brokkr Engineering.")
-         for key, title, subject, content in ADDITIONS]
-BUILTIN = {work.id: work for work in EXTRA}
+SEED_MANIFEST_SHA256 = "89fac2811d22d79f12b1eac3a5a344ca2c769a27200a5704d6c8160d42c01749"
+
+
+def load_seed_books():
+    root = Path(__file__).resolve().parent / "library_data"
+    raw = (root / "manifest.json").read_bytes()
+    if hashlib.sha256(raw).hexdigest() != SEED_MANIFEST_SHA256:
+        raise RuntimeError("The approved library manifest failed verification.")
+    manifest = json.loads(raw)
+    entries = manifest["books"]
+    if (manifest.get("release") != "vesper-library-expansion-001"
+            or len(entries) != 100 or manifest.get("distinct_books") != 100
+            or len({entry["id"] for entry in entries}) != 100):
+        raise RuntimeError("The approved 100-book seed manifest is incomplete.")
+    expected = {entry["id"] + ".txt" for entry in entries}
+    books = {}
+    with zipfile.ZipFile(root / "texts.zip") as bundle:
+        if set(bundle.namelist()) != expected or len(bundle.namelist()) != 100 or bundle.testzip():
+            raise RuntimeError("The approved library text bundle is incomplete.")
+        for entry in entries:
+            payload = bundle.read(entry["id"] + ".txt")
+            if hashlib.sha256(payload).hexdigest() != entry["installed_sha256"]:
+                raise RuntimeError("A seed book failed content verification.")
+            books[entry["id"]] = Reading(entry["id"], entry["title"], entry["subject"],
+                                         payload.decode("utf-8"), entry["edition_url"], entry["license"])
+    return books
+
+
+BUILTIN = load_seed_books()
 CATALOG_PAGE = 8
 
 

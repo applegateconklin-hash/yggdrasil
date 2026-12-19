@@ -1,0 +1,17 @@
+{
+  "source": "9325acc6936b26cedf8378c22a1739967915fe3c",
+  "working_tree_dirty": true,
+  "browser": "Installed Google Chrome in headless Windows mode, mock cognition",
+  "checks": [
+    "browser create/resume UI",
+    "full and baseline profile controls",
+    "unique empty world",
+    "all seven features persisted",
+    "model profile persisted",
+    "original selection restored",
+    "empty resident state reported before resume",
+    "disposable source world identity and history retained",
+    "welcome letter enabled by default, delivered once, and version recorded",
+    "owner can disable the letter and setting persists in both config and startup metadata"
+  ]
+}

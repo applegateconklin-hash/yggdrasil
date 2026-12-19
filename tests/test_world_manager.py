@@ -67,6 +67,35 @@ class ManagedWorldsTests(unittest.TestCase):
             return {table: [tuple(row) for row in sim.store.db.execute(f"SELECT * FROM {table} ORDER BY 1")]
                     for table in ("artifacts", "memories", "decisions", "messages")}
 
+    def test_matched_test_worlds_are_isolated_and_begin_identically(self):
+        before = self.historical()
+        profile = next(item for item in self.manager.profiles() if item["name"] == "Full Cognitive Workspace")
+        result = self.execute("create-matched", name="Comparison", count=2,
+                              profile_id=profile["id"], confirm=True)
+        left, right = result["created"]
+        self.assertNotEqual(left, right)
+        self.assertNotEqual(left, self.base_id)
+        self.assertEqual(self.historical(), before)
+        worlds = {item["id"]: item for item in result["worlds"]}
+        self.assertEqual(worlds[left]["classification"], "test")
+        self.assertEqual(worlds[left]["starting_hash"], worlds[right]["starting_hash"])
+        self.assertEqual(worlds[left]["comparison_group"], worlds[right]["comparison_group"])
+        self.assertEqual(worlds[left]["starting_hash"], result["starting_hash"])
+        for identifier in (left, right):
+            with closing(Store(checked_path(self.base, self.manager.find(identifier)), create=False)) as store:
+                state = store.state(store.db)
+                self.assertIsNone(state["identity"])
+                self.assertEqual(state["config"]["behavior"]["journal_limit"], 10)
+                self.assertTrue(all(state["config"]["cognitive"].values()))
+                self.assertEqual(store.db.execute("SELECT count(*) FROM memories").fetchone()[0], 0)
+                self.assertEqual(store.db.execute("SELECT count(*) FROM artifacts").fetchone()[0], 0)
+        archive = LocalArchive()
+        self.assertEqual(len(archive.browse()), 100)
+        self.assertTrue(all(archive.read(book["id"])["body"].strip() for book in archive.browse()))
+        self.assertTrue(all(archive.read(key) is None for key in
+            ("book-light", "book-lever", "book-ledger", "book-questions", "book-edges",
+             "book-rhythm", "book-leaf", "book-moth")))
+
     def test_restart_checkpoints_and_lineage_rejection(self):
         original = self.active
         saved_history = self.historical()

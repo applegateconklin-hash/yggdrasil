@@ -74,9 +74,9 @@ class MimirCorrectionTests(unittest.TestCase):
         second = self.step("read:" + key)
         self.assertEqual((first["details"]["page"], second["details"]["page"]), (1, 1))
         self.assertFalse(second["details"]["new_passage"])
-        completed = self.observation()["choices"]
-        self.assertNotIn("read_unread:" + key, completed)
-        self.assertIn("all pages have reading records", completed["read:" + key])
+        continuation = self.observation()["choices"]
+        self.assertIn("read_unread:" + key, continuation)
+        self.assertIn("page 2", continuation["read_unread:" + key])
 
         # Introduce a second passage through normal authored-library storage.
         with self.store.transaction() as db:
@@ -89,7 +89,7 @@ class MimirCorrectionTests(unittest.TestCase):
             self.store.save(db, state)
         self.step("read:fixture-pages")
         pending = self.observation()["choices"]
-        self.assertIn("pages without reading records remain", pending["read:fixture-pages"])
+        self.assertIn("pages without reading", pending["read:fixture-pages"])
         self.assertIn("read_unread:fixture-pages", pending)
         self.step("idle")
         self.sim.stop()
@@ -97,7 +97,7 @@ class MimirCorrectionTests(unittest.TestCase):
         advanced = self.step("read_unread:fixture-pages")
         self.assertEqual(advanced["details"]["page"], 2)
         self.assertTrue(advanced["details"]["new_passage"])
-        self.assertIn("all pages have reading records", self.observation()["choices"]["read:fixture-pages"])
+        self.assertIn("all pages have reading", self.observation()["choices"]["read:fixture-pages"])
 
     def test_route_and_nearby_objects_reach_bounded_model_context(self):
         self.assertIn("Walking through the crossing opens routes", SYSTEM)

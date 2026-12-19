@@ -50,19 +50,20 @@ class MakingTests(unittest.TestCase):
     def test_reading_pages_notes_and_authored_revisions(self):
         catalog = self.sim.archive.browse()
         self.assertGreaterEqual(len(catalog), 18)
-        self.assertTrue({"Science", "Engineering", "Practical skills", "Literature", "Art", "Music", "History",
-                         "Nature", "Philosophy"} <= {book["subject"] for book in catalog})
+        self.assertTrue({"Woodworking", "Carpentry", "Drawing fundamentals", "Gardening fundamentals"}
+                        <= {book["subject"] for book in catalog})
         self.step({"choice": "browse"})
         self.step({"choice": "catalog_next"})
-        start = self.step({"choice": "read:book-river-lines"})
+        self.step({"choice": "browse"})
+        start = self.step({"choice": "read:library-001-ia-woodworkforbegin00grif"})
         self.assertGreater(start["activity"]["pages"], 2)
         self.assertEqual(start["activity"]["page"], 0)
-        middle = self.step({"choice": "next_page:book-river-lines"})
+        middle = self.step({"choice": "next_page:library-001-ia-woodworkforbegin00grif"})
         self.assertEqual(middle["activity"]["page"], 1)
-        self.step({"choice": "bookmark:book-river-lines"})
-        self.step({"choice": "reading_note:book-river-lines", "title": "Drawings at the bank",
+        self.step({"choice": "bookmark:library-001-ia-woodworkforbegin00grif"})
+        self.step({"choice": "reading_note:library-001-ia-woodworkforbegin00grif", "title": "Drawings at the bank",
                    "body": "Water levels are a confounder."})
-        bookmarked = self.step({"choice": "open_bookmark:book-river-lines"})
+        bookmarked = self.step({"choice": "open_bookmark:library-001-ia-woodworkforbegin00grif"})
         self.assertEqual(bookmarked["activity"]["page"], 1)
 
         drafted = self.step({"choice": "draft", "title": "A story by the gate", "body": "First draft."})
@@ -84,7 +85,7 @@ class MakingTests(unittest.TestCase):
         with self.sim.store.lock:
             self.assertEqual(self.sim.store.db.execute("SELECT page,bookmark FROM reading_progress").fetchone()[1], 1)
             self.assertEqual(self.sim.store.db.execute("SELECT resource,page FROM reading_notes").fetchone()[0],
-                             "book-river-lines")
+                             "library-001-ia-woodworkforbegin00grif")
 
     def test_crafting_place_plant_gift_proposal_and_restart(self):
         gift = self.steward("gift", kind="wood", units=3)

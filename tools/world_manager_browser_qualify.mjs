@@ -52,7 +52,7 @@ try {
       if (value) return value;
       await delay(100);
     }
-    const detail = await evaluate("({page:(document.querySelector('#panel')?.innerText || document.body.innerText).slice(-1100),fields:[...document.querySelectorAll('input')].map(x=>[x.getAttribute('aria-label'),x.value,x.checked])})");
+    const detail = await evaluate("({start:(document.querySelector('#panel')?.innerText || document.body.innerText).slice(0,800),page:(document.querySelector('#panel')?.innerText || document.body.innerText).slice(-1100),status:document.querySelector('[role=status]')?.innerText,fields:[...document.querySelectorAll('input')].map(x=>[x.getAttribute('aria-label'),x.value,x.checked])})");
     throw new Error(`Timed out waiting for ${description}. Current page: ${JSON.stringify(detail)}`);
   };
   const click = async label => {
@@ -84,6 +84,16 @@ try {
   const featuresOff = await evaluate("['Memory','Working','Procedural','Curiosity','Interests','Intentions','Learning'].every(x => document.querySelector(`[aria-label=\"${x}\"]`)?.checked === false)");
   if (!featuresOff) throw new Error("Baseline preset did not disable all seven features.");
   await evaluate(`(() => { const s=document.querySelector('[aria-label="Preset or saved profile"]'); const o=[...s.options].find(x=>x.textContent==='Full Cognitive Workspace'); s.value=o.value; s.dispatchEvent(new Event('change',{bubbles:true})); })()`);
+  await setValue("Unlimited journal entries", false);
+  await setValue("Completed entries per rolling 60 world minutes", 2);
+  await click("Apply journal allowance");
+  await waitFor("document.querySelector('#panel')?.innerText.includes('0/2 completed entries')", "saved journal allowance");
+  await setValue("World name", "Browser Test Fixture");
+  await click("Create test world");
+  await waitFor("document.querySelector('#panel')?.innerText.includes('Browser Test Fixture') && document.querySelector('#panel')?.innerText.includes('TEST')", "isolated test-world creation");
+  await setValue("World name", "Browser Matched Fixture");
+  await click("Create matched test pair");
+  await waitFor("document.querySelector('#panel')?.innerText.includes('Browser Matched Fixture 1') && document.querySelector('#panel')?.innerText.includes('Browser Matched Fixture 2')", "matched test-world creation");
   await setValue("Include Matthew's welcome letter on first awakening", false);
   await setValue("World name", "Browser No Letter Fixture");
   await click("Create separate world");
@@ -105,6 +115,7 @@ try {
     checks: ["application loads from isolated backend", "Administrator World Launcher renders",
       "Full Cognitive Workspace enables all seven features", "Baseline disables all seven features",
       "named startup profile saves and remains selectable", "unsafe Clone is explicitly blocked",
+    "journal allowance changes the selected world", "test world and matched pair appear with TEST classification",
     "new-world welcome letter defaults on", "owner can create a world with the welcome letter off",
     "separate world is owner-confirmed", "new world appears in saved world list", "Resume selects the created world",
       "original disposable world is restored"],

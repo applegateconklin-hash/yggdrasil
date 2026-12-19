@@ -1,0 +1,403 @@
+  3 awaken Ilex chose a name and described themself.
+C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\yggdrasil\ecology.py:51: ResourceWarning: unclosed <socket.socket [closed] fd=1756, family=2, type=1, proto=0>
+  or any(distance_to_line(x, y, a, b) < 35 + radius for a, b in TRAIL_SEGMENTS))
+ResourceWarning: Enable tracemalloc to get the object allocation traceback
+======================================================================
+ERROR: test_driver_uses_v1_routes_catalog_and_a_live_visitor_turn (tests.test_live_qualify.LiveDriverTests.test_driver_uses_v1_routes_catalog_and_a_live_visitor_turn)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_live_qualify.py", line 37, in test_driver_uses_v1_routes_catalog_and_a_live_visitor_turn
+    driver.library()
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\live_qualify.py", line 244, in library
+    reading = self.visitor("object", id="shelves", verb="read", resource="book-lever")
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\live_qualify.py", line 73, in visitor
+    return self.post("visitor/" + action, fields)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\live_qualify.py", line 68, in post
+    return request(self.port, "/api/" + action, data or {})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\smoke.py", line 23, in request
+    return local_request(f"http://127.0.0.1:{port}", path, body, mode=mode)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\local_api.py", line 27, in local_request
+    return send(path, payload, {"Authorization": "Bearer " + token})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\local_api.py", line 16, in send
+    with urlopen(Request(origin + endpoint, data, request_headers | extra), timeout=8) as response:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\urllib\request.py", line 215, in urlopen
+    return opener.open(url, data, timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\urllib\request.py", line 521, in open
+    response = meth(req, response)
+               ^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\urllib\request.py", line 630, in http_response
+    response = self.parent.error(
+               ^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\urllib\request.py", line 559, in error
+    return self._call_chain(*args)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\urllib\request.py", line 492, in _call_chain
+    result = func(*args)
+             ^^^^^^^^^^^
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\urllib\request.py", line 639, in http_error_default
+    raise HTTPError(req.full_url, code, msg, hdrs, fp)
+urllib.error.HTTPError: HTTP Error 400: Bad Request
+
+======================================================================
+ERROR: test_same_sealed_checkpoint_and_runtime_for_both_variants (tests.test_mimir_cpu_opportunity.CPUOpportunityHarnessTests.test_same_sealed_checkpoint_and_runtime_for_both_variants)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_cpu_opportunity.py", line 27, in test_same_sealed_checkpoint_and_runtime_for_both_variants
+    source, source_hash = fixture(root, "journals")
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_cpu_opportunity.py", line 55, in fixture
+    setup_fixture(path, scenario)
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 129, in setup_fixture
+    apply("reflect", title="Light and attention", body=(
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 124, in apply
+    return actions.execute(db, state, {"choice": choice, **data}, f"fixture-{sequence}", {})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\yggdrasil\actions.py", line 301, in execute
+    raise Rejected("Action or target is no longer available.")
+yggdrasil.actions.Rejected: Action or target is no longer available.
+
+======================================================================
+ERROR: test_arm_marks_post_commit_boundary_violation_blocked (tests.test_mimir_memory_gpu.MemoryHarnessTests.test_arm_marks_post_commit_boundary_violation_blocked)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_memory_gpu.py", line 296, in test_arm_marks_post_commit_boundary_violation_blocked
+    source, digest = fixture(path, "journals")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_cpu_opportunity.py", line 55, in fixture
+    setup_fixture(path, scenario)
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 129, in setup_fixture
+    apply("reflect", title="Light and attention", body=(
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 124, in apply
+    return actions.execute(db, state, {"choice": choice, **data}, f"fixture-{sequence}", {})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\yggdrasil\actions.py", line 301, in execute
+    raise Rejected("Action or target is no longer available.")
+yggdrasil.actions.Rejected: Action or target is no longer available.
+
+======================================================================
+ERROR: test_commit_crossing_cutoff_is_observed_and_fails_closed (tests.test_mimir_memory_gpu.MemoryHarnessTests.test_commit_crossing_cutoff_is_observed_and_fails_closed)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_memory_gpu.py", line 265, in test_commit_crossing_cutoff_is_observed_and_fails_closed
+    store, sim, before = self.controlled_case(Path(root), MockProvider(), guard,
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_memory_gpu.py", line 143, in controlled_case
+    source, _ = fixture(root, "journals")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_cpu_opportunity.py", line 55, in fixture
+    setup_fixture(path, scenario)
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 129, in setup_fixture
+    apply("reflect", title="Light and attention", body=(
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 124, in apply
+    return actions.execute(db, state, {"choice": choice, **data}, f"fixture-{sequence}", {})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\yggdrasil\actions.py", line 301, in execute
+    raise Rejected("Action or target is no longer available.")
+yggdrasil.actions.Rejected: Action or target is no longer available.
+
+======================================================================
+ERROR: test_controlled_guard_accepts_before_cutoff_and_rejects_late_response (tests.test_mimir_memory_gpu.MemoryHarnessTests.test_controlled_guard_accepts_before_cutoff_and_rejects_late_response)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_memory_gpu.py", line 155, in test_controlled_guard_accepts_before_cutoff_and_rejects_late_response
+    store, sim, before = self.controlled_case(Path(root), MockProvider(), guard)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_memory_gpu.py", line 143, in controlled_case
+    source, _ = fixture(root, "journals")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_cpu_opportunity.py", line 55, in fixture
+    setup_fixture(path, scenario)
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 129, in setup_fixture
+    apply("reflect", title="Light and attention", body=(
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 124, in apply
+    return actions.execute(db, state, {"choice": choice, **data}, f"fixture-{sequence}", {})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\yggdrasil\actions.py", line 301, in execute
+    raise Rejected("Action or target is no longer available.")
+yggdrasil.actions.Rejected: Action or target is no longer available.
+
+======================================================================
+ERROR: test_cutoff_preserves_committed_partial_trace_without_late_action (tests.test_mimir_memory_gpu.MemoryHarnessTests.test_cutoff_preserves_committed_partial_trace_without_late_action)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_memory_gpu.py", line 403, in test_cutoff_preserves_committed_partial_trace_without_late_action
+    source, digest = fixture(path, "journals")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_cpu_opportunity.py", line 55, in fixture
+    setup_fixture(path, scenario)
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 129, in setup_fixture
+    apply("reflect", title="Light and attention", body=(
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 124, in apply
+    return actions.execute(db, state, {"choice": choice, **data}, f"fixture-{sequence}", {})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\yggdrasil\actions.py", line 301, in execute
+    raise Rejected("Action or target is no longer available.")
+yggdrasil.actions.Rejected: Action or target is no longer available.
+
+======================================================================
+ERROR: test_delay_after_valid_answer_rolls_back_before_commit (tests.test_mimir_memory_gpu.MemoryHarnessTests.test_delay_after_valid_answer_rolls_back_before_commit)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_memory_gpu.py", line 200, in test_delay_after_valid_answer_rolls_back_before_commit
+    store, sim, before = self.controlled_case(Path(root), provider, guard)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_memory_gpu.py", line 143, in controlled_case
+    source, _ = fixture(root, "journals")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_cpu_opportunity.py", line 55, in fixture
+    setup_fixture(path, scenario)
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 129, in setup_fixture
+    apply("reflect", title="Light and attention", body=(
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 124, in apply
+    return actions.execute(db, state, {"choice": choice, **data}, f"fixture-{sequence}", {})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\yggdrasil\actions.py", line 301, in execute
+    raise Rejected("Action or target is no longer available.")
+yggdrasil.actions.Rejected: Action or target is no longer available.
+
+======================================================================
+ERROR: test_expired_cutoff_refuses_arm_before_copy_or_model_call (tests.test_mimir_memory_gpu.MemoryHarnessTests.test_expired_cutoff_refuses_arm_before_copy_or_model_call)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_memory_gpu.py", line 464, in test_expired_cutoff_refuses_arm_before_copy_or_model_call
+    source, digest = fixture(path, "journals")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_cpu_opportunity.py", line 55, in fixture
+    setup_fixture(path, scenario)
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 129, in setup_fixture
+    apply("reflect", title="Light and attention", body=(
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 124, in apply
+    return actions.execute(db, state, {"choice": choice, **data}, f"fixture-{sequence}", {})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\yggdrasil\actions.py", line 301, in execute
+    raise Rejected("Action or target is no longer available.")
+yggdrasil.actions.Rejected: Action or target is no longer available.
+
+======================================================================
+ERROR: test_foreign_late_receipt_with_recycled_event_id_is_excluded (tests.test_mimir_memory_gpu.MemoryHarnessTests.test_foreign_late_receipt_with_recycled_event_id_is_excluded)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_memory_gpu.py", line 126, in test_foreign_late_receipt_with_recycled_event_id_is_excluded
+    source, digest = fixture(path, "journals")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_cpu_opportunity.py", line 55, in fixture
+    setup_fixture(path, scenario)
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 129, in setup_fixture
+    apply("reflect", title="Light and attention", body=(
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 124, in apply
+    return actions.execute(db, state, {"choice": choice, **data}, f"fixture-{sequence}", {})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\yggdrasil\actions.py", line 301, in execute
+    raise Rejected("Action or target is no longer available.")
+yggdrasil.actions.Rejected: Action or target is no longer available.
+
+======================================================================
+ERROR: test_launcher_preflight_and_shared_deadline_attribute_exact_arm_receipts (tests.test_mimir_memory_gpu.MemoryHarnessTests.test_launcher_preflight_and_shared_deadline_attribute_exact_arm_receipts)
+Exercise main(), not just arm(), without a socket or owned model child.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_memory_gpu.py", line 105, in test_launcher_preflight_and_shared_deadline_attribute_exact_arm_receipts
+    gpu.main()
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_memory_gpu.py", line 502, in main
+    source, source_hash = sealed_journals_fixture(root)
+                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_memory_gpu.py", line 246, in sealed_journals_fixture
+    source, _ = fixture(root, "journals")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_cpu_opportunity.py", line 55, in fixture
+    setup_fixture(path, scenario)
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 129, in setup_fixture
+    apply("reflect", title="Light and attention", body=(
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 124, in apply
+    return actions.execute(db, state, {"choice": choice, **data}, f"fixture-{sequence}", {})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\yggdrasil\actions.py", line 301, in execute
+    raise Rejected("Action or target is no longer available.")
+yggdrasil.actions.Rejected: Action or target is no longer available.
+
+======================================================================
+ERROR: test_partial_arm_keeps_trace_and_result_after_cycle_cutoff (tests.test_mimir_memory_gpu.MemoryHarnessTests.test_partial_arm_keeps_trace_and_result_after_cycle_cutoff)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_memory_gpu.py", line 600, in test_partial_arm_keeps_trace_and_result_after_cycle_cutoff
+    source, digest = fixture(path, "journals")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_cpu_opportunity.py", line 55, in fixture
+    setup_fixture(path, scenario)
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 129, in setup_fixture
+    apply("reflect", title="Light and attention", body=(
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 124, in apply
+    return actions.execute(db, state, {"choice": choice, **data}, f"fixture-{sequence}", {})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\yggdrasil\actions.py", line 301, in execute
+    raise Rejected("Action or target is no longer available.")
+yggdrasil.actions.Rejected: Action or target is no longer available.
+
+======================================================================
+ERROR: test_selected_pair_order_is_used_by_disposable_driver (tests.test_mimir_memory_gpu.MemoryHarnessTests.test_selected_pair_order_is_used_by_disposable_driver)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_memory_gpu.py", line 343, in test_selected_pair_order_is_used_by_disposable_driver
+    source, digest = fixture(path, "journals")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_cpu_opportunity.py", line 55, in fixture
+    setup_fixture(path, scenario)
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 129, in setup_fixture
+    apply("reflect", title="Light and attention", body=(
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 124, in apply
+    return actions.execute(db, state, {"choice": choice, **data}, f"fixture-{sequence}", {})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\yggdrasil\actions.py", line 301, in execute
+    raise Rejected("Action or target is no longer available.")
+yggdrasil.actions.Rejected: Action or target is no longer available.
+
+======================================================================
+ERROR: test_trace_delay_recovers_pre_cutoff_commit_once (tests.test_mimir_memory_gpu.MemoryHarnessTests.test_trace_delay_recovers_pre_cutoff_commit_once)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_memory_gpu.py", line 233, in test_trace_delay_recovers_pre_cutoff_commit_once
+    source, digest = fixture(path, "journals")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_cpu_opportunity.py", line 55, in fixture
+    setup_fixture(path, scenario)
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 129, in setup_fixture
+    apply("reflect", title="Light and attention", body=(
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 124, in apply
+    return actions.execute(db, state, {"choice": choice, **data}, f"fixture-{sequence}", {})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\yggdrasil\actions.py", line 301, in execute
+    raise Rejected("Action or target is no longer available.")
+yggdrasil.actions.Rejected: Action or target is no longer available.
+
+======================================================================
+ERROR: test_trace_identity_refuses_missing_duplicate_reordered_and_foreign_pairs (tests.test_mimir_memory_gpu.MemoryHarnessTests.test_trace_identity_refuses_missing_duplicate_reordered_and_foreign_pairs)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_memory_gpu.py", line 551, in test_trace_identity_refuses_missing_duplicate_reordered_and_foreign_pairs
+    source, digest = sealed_journals_fixture(path)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_memory_gpu.py", line 246, in sealed_journals_fixture
+    source, _ = fixture(root, "journals")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_cpu_opportunity.py", line 55, in fixture
+    setup_fixture(path, scenario)
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 129, in setup_fixture
+    apply("reflect", title="Light and attention", body=(
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 124, in apply
+    return actions.execute(db, state, {"choice": choice, **data}, f"fixture-{sequence}", {})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\yggdrasil\actions.py", line 301, in execute
+    raise Rejected("Action or target is no longer available.")
+yggdrasil.actions.Rejected: Action or target is no longer available.
+
+======================================================================
+ERROR: test_two_counterbalanced_pairs_have_sealed_starts_and_exact_actions (tests.test_mimir_memory_gpu.MemoryHarnessTests.test_two_counterbalanced_pairs_have_sealed_starts_and_exact_actions)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_memory_gpu.py", line 475, in test_two_counterbalanced_pairs_have_sealed_starts_and_exact_actions
+    source, digest = fixture(path, "journals")
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_cpu_opportunity.py", line 55, in fixture
+    setup_fixture(path, scenario)
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 129, in setup_fixture
+    apply("reflect", title="Light and attention", body=(
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 124, in apply
+    return actions.execute(db, state, {"choice": choice, **data}, f"fixture-{sequence}", {})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\yggdrasil\actions.py", line 301, in execute
+    raise Rejected("Action or target is no longer available.")
+yggdrasil.actions.Rejected: Action or target is no longer available.
+
+======================================================================
+ERROR: test_two_hundred_action_pair_has_exact_qualified_counts_and_blind_packet (tests.test_mimir_memory_gpu.MemoryHarnessTests.test_two_hundred_action_pair_has_exact_qualified_counts_and_blind_packet)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_memory_gpu.py", line 520, in test_two_hundred_action_pair_has_exact_qualified_counts_and_blind_packet
+    source, digest = sealed_journals_fixture(path)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_memory_gpu.py", line 246, in sealed_journals_fixture
+    source, _ = fixture(root, "journals")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_cpu_opportunity.py", line 55, in fixture
+    setup_fixture(path, scenario)
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 129, in setup_fixture
+    apply("reflect", title="Light and attention", body=(
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 124, in apply
+    return actions.execute(db, state, {"choice": choice, **data}, f"fixture-{sequence}", {})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\yggdrasil\actions.py", line 301, in execute
+    raise Rejected("Action or target is no longer available.")
+yggdrasil.actions.Rejected: Action or target is no longer available.
+
+======================================================================
+ERROR: test_two_hundred_real_mock_journal_versions_reach_blind_packet (tests.test_mimir_memory_gpu.MemoryHarnessTests.test_two_hundred_real_mock_journal_versions_reach_blind_packet)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_memory_gpu.py", line 582, in test_two_hundred_real_mock_journal_versions_reach_blind_packet
+    source, digest = sealed_journals_fixture(path)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_memory_gpu.py", line 246, in sealed_journals_fixture
+    source, _ = fixture(root, "journals")
+                ^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_cpu_opportunity.py", line 55, in fixture
+    setup_fixture(path, scenario)
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 129, in setup_fixture
+    apply("reflect", title="Light and attention", body=(
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 124, in apply
+    return actions.execute(db, state, {"choice": choice, **data}, f"fixture-{sequence}", {})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\yggdrasil\actions.py", line 301, in execute
+    raise Rejected("Action or target is no longer available.")
+yggdrasil.actions.Rejected: Action or target is no longer available.
+
+======================================================================
+ERROR: test_synthetic_mimir_and_test_lab_fixtures_do_not_receive_owner_letter (tests.test_welcome_letter.WelcomeLetterTests.test_synthetic_mimir_and_test_lab_fixtures_do_not_receive_owner_letter)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_welcome_letter.py", line 174, in test_synthetic_mimir_and_test_lab_fixtures_do_not_receive_owner_letter
+    setup_fixture(comparison, "journals")
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 129, in setup_fixture
+    apply("reflect", title="Light and attention", body=(
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tools\mimir_qualify.py", line 124, in apply
+    return actions.execute(db, state, {"choice": choice, **data}, f"fixture-{sequence}", {})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\yggdrasil\actions.py", line 301, in execute
+    raise Rejected("Action or target is no longer available.")
+yggdrasil.actions.Rejected: Action or target is no longer available.
+
+======================================================================
+FAIL: test_same_fixture_and_clock_produce_same_simulated_trace (tests.test_mimir_accelerated.AcceleratedMimirTests.test_same_fixture_and_clock_produce_same_simulated_trace)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_accelerated.py", line 96, in test_same_fixture_and_clock_produce_same_simulated_trace
+    self.assertEqual(first[2]["consecutive_reflections"], 23)
+AssertionError: 10 != 23
+
+======================================================================
+FAIL: test_reading_can_revisit_or_progress_after_an_interruption (tests.test_mimir_correction.MimirCorrectionTests.test_reading_can_revisit_or_progress_after_an_interruption)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_mimir_correction.py", line 78, in test_reading_can_revisit_or_progress_after_an_interruption
+    self.assertNotIn("read_unread:" + key, completed)
+AssertionError: 'read_unread:library-001-ia-woodworkforbegin00grif' unexpectedly found in {'move:library': 'Walk toward The Archive.', 'move:crossroads': 'Walk toward Birch Crossing.', 'move:garden': 'Walk toward Fern Garden.', 'move:workshop': 'Walk toward The Foundry.', 'move:arrival': 'Walk toward South Gate.', 'idle': 'Wait and do nothing for a little while.', 'reflect': 'Write a private journal entry (title, body).', 'profile': 'Update your self-description, name, interest, prefer', 'remember': 'Save a discovery or interpretation (body), citing a ', 'intent_start': 'Save a voluntary intention (title, next step in body', 'rest': 'Take a longer rest at the local resting place.', 'forecast': 'Read the world weather and short forecast on the hom', 'mail_send': 'Use the home terminal to send Matthew an independent', 'read_welcome_letter': 'Read or revisit the owner-authored welcome letter le', 'browse': 'Browse the complete offline catalog at the terminal ', 'search': 'Search full text and topics at the terminal or archi', 'read:library-001-ia-woodworkforbegin00grif': 'Reopen Woodwork for beginners at saved page 1; pages', 'read_unread:library-001-ia-woodworkforbegin00grif': 'Read page 2 of Woodwork for beginners, which has no ', 'read:library-001-pg-20763': 'Open Carpentry for Boys In a Simple Language, Includ', 'read:library-001-pg-41668': 'Open Rustic Carpentry (Rustic construction) at its f', 'read:library-001-pg-41268': "Open Manual Training Toys for the Boy's Workshop (Wo", 'read:library-001-pg-26672': 'Open Bookbinding, and the Care of Books A Handbook f', 'read:library-001-pg-38681': 'Open Practical Basketry (Basketry) at its first page', 'read:library-001-pg-38248': 'Open Pottery, for Artists, Craftsmen & Teachers (Pot', 'read:library-001-pg-34854': 'Open Handicraft for Girls A Tentative Course in Need', 'catalog_next': 'Browse the next library page.', 'next_page:library-001-ia-woodworkforbegin00grif': 'Turn the current work to the next section.', 'bookmark:library-001-ia-woodworkforbegin00grif': 'Bookmark the current page for returning later.', 'reading_note:library-001-ia-woodworkforbegin00grif': 'Save a persistent reading note for this page (title,', 'write': 'Create a persistent document using the terminal (tit', 'draft': 'Start a persistent private draft (title, body, optio', 'open:creation-11': 'Open your creation A thought.', 'organize:creation-11': 'Move A thought (folder) or change its visitor access', 'inspect:bed': 'Look closely at the Bed.', 'inspect:desk': 'Look closely at the Writing desk.', 'inspect:bookshelf': 'Look closely at the Home bookshelf.', 'inspect:terminal': 'Look closely at the Local computer.', 'inspect:chest': 'Look closely at the Personal storage.', 'proposal': 'Propose a larger building for owner review (title, b'}
+
+======================================================================
+FAIL: test_no_socket_owned_gpu_path_completes_both_arms_and_releases (tests.test_test_lab_gpu_final.GpuFinalTests.test_no_socket_owned_gpu_path_completes_both_arms_and_releases)
+Run the direct-start/preflight/arm path with only transport and OS mocked.
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\world-lab-resident-controls-043\tests\test_test_lab_gpu_final.py", line 267, in test_no_socket_owned_gpu_path_completes_both_arms_and_releases
+    self.assertEqual(main(), 0)
+AssertionError: 1 != 0
+
+----------------------------------------------------------------------
+Ran 267 tests in 83.967s
+
+FAILED (failures=3, errors=18, skipped=2)

@@ -1,0 +1,26 @@
+{
+  "browser": "Google Chrome headless",
+  "viewport": "1440x900",
+  "gpu_disabled": true,
+  "checks": [
+    "application loads from isolated backend",
+    "Administrator World Launcher renders",
+    "Full Cognitive Workspace enables all seven features",
+    "Baseline disables all seven features",
+    "named startup profile saves and remains selectable",
+    "unsafe Clone is explicitly blocked",
+    "journal allowance changes the selected world",
+    "test world and matched pair appear with TEST classification",
+    "new-world welcome letter defaults on",
+    "owner can create a world with the welcome letter off",
+    "separate world is owner-confirmed",
+    "new world appears in saved world list",
+    "Resume selects the created world",
+    "original disposable world is restored"
+  ],
+  "selected_world_after_restore": "Original world",
+  "created_world_id": "9d346cbb48ca4372ab5e7bdffb43436c",
+  "welcome_disabled_world_id": "9d346cbb48ca4372ab5e7bdffb43436c",
+  "empty_at_creation": true,
+  "screenshot": "world-launcher-1440x900.png"
+}
