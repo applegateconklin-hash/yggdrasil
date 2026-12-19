@@ -228,25 +228,55 @@ class RunningProgram:
 
     def _watch(self):
         while not self.closed and self.process.poll() is None:
+            if self._stage_storage_exceeded():
+                self.terminate("storage_limit")
+                return
             self.poll()
             time.sleep(.05)
+
+    def _stage_storage_exceeded(self) -> bool:
+        """Stop a live worker once its disposable project exceeds its grant."""
+        pending = [self.stage / "work"]
+        nodes = files = total = 0
+        try:
+            while pending:
+                with os.scandir(pending.pop()) as entries:
+                    for item in entries:
+                        nodes += 1
+                        if nodes > self.limits.file_count * 4 or item.is_symlink():
+                            return True
+                        if item.is_dir(follow_symlinks=False):
+                            pending.append(item.path)
+                        elif item.is_file(follow_symlinks=False):
+                            files += 1
+                            size = item.stat(follow_symlinks=False).st_size
+                            total += size
+                            if (files > self.limits.file_count or size > self.limits.file_bytes
+                                    or total > self.limits.storage_bytes):
+                                return True
+                        else:
+                            return True
+        except FileNotFoundError:
+            # The guest may replace a file or directory during this scan.
+            return False
+        except OSError:
+            return True
+        return False
 
     def _emit(self, stream: str, chunk: bytes):
         if not chunk:
             return
         with self.condition:
-            allowed = self.limits.console_bytes - self.output_size
-            if allowed <= 0:
-                if self.termination is None:
-                    self.termination = "output_limit"
-                    self.process.kill()
-                return
-            chunk = chunk[:allowed]
-            self.output_size += len(chunk)
-            content = self._decoders[stream].decode(chunk)
-            if content:
-                self.cursor += 1
-                self.events.append({"sequence": self.cursor, "stream": stream, "text": content})
+            for offset in range(0, len(chunk), 256):
+                allowed = self.limits.console_bytes - self.output_size
+                if allowed <= 0:
+                    break
+                piece = chunk[offset:offset + min(256, allowed)]
+                self.output_size += len(piece)
+                content = self._decoders[stream].decode(piece)
+                if content:
+                    self.cursor += 1
+                    self.events.append({"sequence": self.cursor, "stream": stream, "text": content})
             self.condition.notify_all()
             if self.output_size >= self.limits.console_bytes and self.termination is None:
                 self.termination = "output_limit"

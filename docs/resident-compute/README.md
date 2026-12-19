@@ -12,6 +12,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m tools.resident_compute.bootstrap_runtime
 .\.venv\Scripts\python.exe -m unittest discover -s tests/resident_compute -v
 .\.venv\Scripts\python.exe -m tools.resident_compute.demo evidence\046-05a\demo.json
+.\.venv\Scripts\python.exe -m tools.resident_compute.isolation_probe evidence\046-05a\isolation.json
 .\.venv\Scripts\python.exe -m tools.resident_compute.benchmark evidence\046-05a\benchmark.json
 ```
 
@@ -33,7 +34,7 @@ Each call checks synthetic installation/world/resident/environment identity and 
 
 The WASI guest receives `/sandbox` only. Wasmtime runs with no inherited host environment, network, TCP, UDP, HTTP or neural-network capability. Its linear memory is capped at 128 MiB, fuel at 10 billion units, and wall execution at 15 seconds. On Windows, a per-worker Job Object caps native committed process memory at 512 MiB and kills the worker if its supervisor handle closes. The supervisor caps accumulated output at 64 KiB and each result at 16 KiB, checks files (64 total, 256 KiB each, 2 MiB live project), revision history (32 snapshots, 8 MiB total), two concurrent workers per runtime instance and one pending `input()` request. The idle input timeout is 10 seconds. These are laboratory defaults, exposed through `Limits` for reviewed configuration.
 
-`input()` is instrumented only to report `waiting_for_input`. This instrumentation is an observation aid, not a security boundary. A direct `sys.stdin.readline()` can still receive piped input but may be reported as `running`. Cancellation kills the Wasmtime worker independently of a resident model. A game can persist `save.json`; the adapter does not claim arbitrary Python heap snapshots.
+`input()` is instrumented only to report `waiting_for_input`. This instrumentation is an observation aid, not a security boundary. A direct `sys.stdin.readline()` can still receive piped input but may be reported as `running`. Cancellation kills the Wasmtime worker independently of a resident model. A live stage scan stops oversize files, with final quota checks before import. A game can persist `save.json`; the adapter does not claim arbitrary Python heap snapshots. [Qualification results](QUALIFICATION-046-05A.md) include measured performance and remaining limits.
 
 ## Synthetic action sequence
 

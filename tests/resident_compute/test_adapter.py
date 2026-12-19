@@ -300,6 +300,8 @@ class GenuineWasiTests(AdapterFixture):
         self.assertEqual(state, "output_limit")
         state, _ = self.run_program("open('large.bin','wb').write(b'x' * 300000)\n")
         self.assertEqual(state, "storage_limit")
+        state, _ = self.run_program("open('large.bin','wb').write(b'x' * 300000)\ninput('continue? ')\n")
+        self.assertEqual(state, "storage_limit")
         state, events = self.run_program("from pathlib import Path\nprint(Path('/etc/passwd').exists())\nprint(Path('C:/Users').exists())\n")
         self.assertEqual(state, "completed")
         self.assertIn("False", "".join(e["text"] for e in events))
@@ -318,6 +320,21 @@ class GenuineWasiTests(AdapterFixture):
         self.assertIn("NETWORK_DENIED", transcript)
         self.assertNotIn("NETWORK_OPEN", transcript)
         self.assertNotIn("large.bin", [f["path"] for f in self.adapter.list_files(self.adapter.context(), self.project)["files"]])
+
+    def test_output_pagination_smallest_budget(self):
+        self.write("print('X' * 3000)\n")
+        eid = self.adapter.execute(self.adapter.context(), self.project, "main.py")["execution_id"]
+        self.assertEqual(wait_for(self.adapter, eid), "completed")
+        cursor = 0
+        parts = []
+        while True:
+            page = self.adapter.read_output(self.adapter.context(), eid, after=cursor, budget=1024)
+            parts.extend(event["text"] for event in page["events"])
+            if not page["more"]:
+                break
+            self.assertGreater(page["next"], cursor)
+            cursor = page["next"]
+        self.assertEqual("".join(parts), "X" * 3000 + "\n")
 
     def test_separate_active_residents(self):
         second = ExecutionAdapterV1.create_environment(self.root, "install-A", "world-B", "resident-B", RUNTIME)

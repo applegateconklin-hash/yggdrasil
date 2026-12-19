@@ -1,0 +1,79 @@
+{
+  "checks": {
+    "cpu_fuel": {
+      "output_bytes": 1184,
+      "peak_working_set_bytes": 87248896,
+      "process_cpu_seconds": 0.6719,
+      "state": "execution_timeout",
+      "stdout_excerpt": ""
+    },
+    "host_file_and_other_environment": {
+      "output_bytes": 18,
+      "peak_working_set_bytes": 87375872,
+      "process_cpu_seconds": 0.4219,
+      "state": "completed",
+      "stdout_excerpt": "False\nFalse\nFalse\n"
+    },
+    "host_process": {
+      "output_bytes": 15,
+      "peak_working_set_bytes": 87261184,
+      "process_cpu_seconds": 0.4062,
+      "state": "completed",
+      "stdout_excerpt": "DENIED OSError\n"
+    },
+    "inherited_environment": {
+      "output_bytes": 5,
+      "peak_working_set_bytes": 87277568,
+      "process_cpu_seconds": 0.25,
+      "state": "completed",
+      "stdout_excerpt": "None\n"
+    },
+    "loopback_network": {
+      "output_bytes": 15,
+      "peak_working_set_bytes": 87437312,
+      "process_cpu_seconds": 0.2656,
+      "state": "completed",
+      "stdout_excerpt": "DENIED OSError\n"
+    },
+    "memory": {
+      "output_bytes": 424,
+      "peak_working_set_bytes": 87318528,
+      "process_cpu_seconds": 0.5,
+      "state": "memory_limit",
+      "stdout_excerpt": ""
+    },
+    "output": {
+      "output_bytes": 65536,
+      "peak_working_set_bytes": 87375872,
+      "process_cpu_seconds": 0.2344,
+      "state": "output_limit",
+      "stdout_excerpt": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+    },
+    "storage": {
+      "output_bytes": 0,
+      "peak_working_set_bytes": 87330816,
+      "process_cpu_seconds": 0.2812,
+      "state": "storage_limit",
+      "stdout_excerpt": ""
+    }
+  },
+  "gpu_used": false,
+  "limits": {
+    "concurrent_programs": 2,
+    "console_bytes": 65536,
+    "file_bytes": 262144,
+    "file_count": 64,
+    "fuel": 10000000000,
+    "history_bytes": 8388608,
+    "host_process_bytes": 536870912,
+    "idle_seconds": 10.0,
+    "output_bytes": 16384,
+    "pending_inputs": 1,
+    "storage_bytes": 2097152,
+    "wall_seconds": 15.0,
+    "wasm_memory_bytes": 134217728
+  },
+  "runtime": "CPython 3.13.15 WASI / Wasmtime 51.0.2",
+  "schema": 1,
+  "synthetic": true
+}
