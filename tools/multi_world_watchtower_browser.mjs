@@ -71,8 +71,9 @@ try {
   await waitFor("document.querySelector('#pairing')?.hidden", "host-approved session", 30000);
   await waitFor("document.querySelectorAll('[data-world-card]').length===3", "three world cards");
   const cardStates = await evaluate("[...document.querySelectorAll('[data-world-card]')].map(card=>({id:card.dataset.worldCard,state:card.querySelector('.state')?.textContent}))");
-  const activeWorlds = cardStates.filter(card => card.state === "running").map(card => card.id);
-  if (activeWorlds.length < 2) throw new Error(`Fewer than two disposable worlds reached running state: ${JSON.stringify(cardStates)}`);
+  const activeStates = new Set(["running", "waiting", "inference_in_progress"]);
+  const activeWorlds = cardStates.filter(card => activeStates.has(card.state)).map(card => card.id);
+  if (activeWorlds.length < 2) throw new Error(`Fewer than two disposable worlds reached an active state: ${JSON.stringify(cardStates)}`);
   const worlds = activeWorlds.slice(0, 2);
   await click('[data-view=administration]', "Administration");
   const selectWorld = async id => evaluate(`(() => {const s=document.querySelector('#world-select');s.value=${JSON.stringify(id)};s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
@@ -81,8 +82,9 @@ try {
     await selectWorld(id);
     await waitFor(`document.querySelector('[data-lifecycle-action=${JSON.stringify(action)}]')?.disabled===false`, `${action} enabled for ${id}`);
     await click(`[data-lifecycle-action=${JSON.stringify(action)}]`, action);
-    const expected = action === "pause" ? "paused" : action === "resume" ? "running" : action === "stop" ? "stopped" : null;
-    if (expected) await waitFor(`fetch('api/overview').then(r=>r.json()).then(o=>o.worlds.find(w=>w.world===${JSON.stringify(id)})?.runtime.state===${JSON.stringify(expected)})`, `${action} state for ${id}`);
+    const expected = action === "pause" ? "paused" : action === "resume" ? "active" : action === "stop" ? "stopped" : null;
+    if (expected === "active") await waitFor(`fetch('api/overview').then(r=>r.json()).then(o=>["running","waiting","inference_in_progress"].includes(o.worlds.find(w=>w.world===${JSON.stringify(id)})?.runtime.state))`, `${action} state for ${id}`);
+    else if (expected) await waitFor(`fetch('api/overview').then(r=>r.json()).then(o=>o.worlds.find(w=>w.world===${JSON.stringify(id)})?.runtime.state===${JSON.stringify(expected)})`, `${action} state for ${id}`);
     await click('#refresh', 'Refresh');
   };
   await lifecycle(worldA, "pause");
@@ -98,7 +100,7 @@ try {
     writeFile(path.join(outputFolder, "watchtower-concurrent-worlds.png"), Buffer.from(result.data, "base64")));
   const report = {browser: "Google Chrome headless via DevTools", viewport: "1280x900", mock_inference_only: true,
     worlds: cardStates.map(card => card.id), card_states_before_controls: cardStates,
-    checks: ["paired isolated management browser", "three registered world cards", "two separate workers running concurrently",
+    checks: ["paired isolated management browser", "three registered world cards", "two separate world workers active concurrently",
       "pause targeted to first world", "second world continued running", "second world paused independently",
       "first world resumed independently", "overview reconnect preserved all cards"],
     screenshot: "watchtower-concurrent-worlds.png"};

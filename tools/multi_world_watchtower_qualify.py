@@ -9,63 +9,19 @@ import sys
 import tempfile
 import threading
 import time
+import uuid
 
 from tests.support import MockProvider, until
+from yggdrasil.desktop import Settings
 from yggdrasil.inference_broker import InferenceBroker
 from yggdrasil.knowledge import LocalArchive
-from yggdrasil.management import Management, ManagementServer, ROLES
+from yggdrasil.management import Management, ManagementServer, ROLES, RuntimeBridge
+from yggdrasil.server import LocalServer
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
 from yggdrasil.watchtower import DeviceAccess
 from yggdrasil.world_manager import WorldManager
 from yggdrasil.world_workers import WorldWorkers
-
-
-class ConcurrentFixtureBridge:
-    supports_concurrency = True
-
-    def __init__(self, base):
-        self.base = base
-        self.broker = InferenceBroker()
-        def factory(path, world, broker, installation):
-            store = Store(path, create=False, expected_world=world)
-            provider = MockProvider([{"choice": "awaken", "title": "Resident " + world[:5],
-                                     "body": "An isolated browser-qualification resident."}])
-            return Simulation(store, provider, LocalArchive(), held=True, inference_broker=broker,
-                              installation_id=installation)
-        self.workers = WorldWorkers(base, "watchtower-browser-fixture", factory, broker=self.broker)
-
-    def status_for(self, world):
-        record = self.workers._record(world)
-        if world in self.workers.workers:
-            sim = self.workers.workers[world][0]
-            snapshot = sim.snapshot()
-            record.update(instance=record["runtime"], activity=snapshot["activity"],
-                          location=snapshot["place"], status=snapshot["status"],
-                          world_tick=snapshot["tick"], resident_id=sim.store.resident_id)
-        else:
-            record["instance"] = None
-        return record
-
-    def status(self):
-        worlds = self.workers.list()
-        active = next((row for row in worlds if row["state"] not in {"stopped", "failure"}), None)
-        return self.status_for(active["world"]) if active else {"state": "stopped", "world": None, "instance": None}
-
-    def perform(self, action, world, instance, data):
-        return self.perform_world(action, world, instance, data)
-
-    def perform_world(self, action, world, instance, data):
-        if action == "start":
-            return self.status_for(world) if world in self.workers.workers else self.workers.start(world)
-        if action in {"pause", "resume", "restart", "stop"}:
-            result = self.workers.operate(world, action)
-            return self.status_for(world) if action != "stop" else result
-        raise ValueError("Unsupported fixture operation")
-
-    def close(self):
-        self.workers.close()
-        self.broker.close()
 
 
 def main():
@@ -80,7 +36,10 @@ def main():
             first = store.world_id
             with store.transaction() as db:
                 state = store.state(db)
-                state["config"].update(paused=False, interval=2, retries=0)
+                state["config"].update(paused=False, interval=3600, retries=0)
+                state['identity']={'id':store.resident_id,'name':'Synthetic primary',
+                    'description':'A disposable browser-qualification resident.',
+                    **{key:[] for key in ('interest','preference','goal','project','relationship')}}
                 store.save(db, state)
         manager = WorldManager(base, first)
         world_ids = [first]
@@ -93,16 +52,28 @@ def main():
             from yggdrasil.world_manager import checked_path
             with closing(Store(checked_path(base, item), create=False, expected_world=item.id)) as store, store.transaction() as db:
                 state = store.state(db)
-                state["config"].update(paused=False, interval=2, retries=0)
+                state["config"].update(paused=False, interval=3600, retries=0)
+                state['identity']={'id':store.resident_id,'name':'Synthetic '+name,
+                    'description':'A disposable browser-qualification resident.',
+                    **{key:[] for key in ('interest','preference','goal','project','relationship')}}
                 store.save(db, state)
-        with closing(Store(base, create=False, expected_world=first)) as store, store.transaction() as db:
-            state = store.state(db)
-            state["config"].update(paused=False, interval=2, retries=0)
-            store.save(db, state)
         worlds = world_ids
-        manager.close()
-
-        bridge = ConcurrentFixtureBridge(base)
+        broker=InferenceBroker()
+        installation='watchtower-browser-'+first
+        def make_primary(store):
+            return Simulation(store,MockProvider(),LocalArchive(),held=True,
+                inference_broker=broker,installation_id=installation)
+        primary=manager.start(make_primary)
+        primary.release_hold()
+        def worker_factory(path,world,shared_broker,shared_installation):
+            return Simulation(Store(path,create=False,expected_world=world),MockProvider(),LocalArchive(),
+                held=True,inference_broker=shared_broker,installation_id=shared_installation)
+        workers=WorldWorkers(base,installation,worker_factory,broker=broker)
+        app=LocalServer(0,primary)
+        app.manager=manager; app.world_workers=workers; app.inference_broker=broker
+        app_thread=threading.Thread(target=app.serve_forever,kwargs={'poll_interval':.02},daemon=True)
+        app_thread.start()
+        bridge=RuntimeBridge(Settings(port=app.server_port,world=base,world_id=first))
         service = Management(base, root / "management", bridge, first)
         access = DeviceAccess(root / "management" / "devices.sqlite3", "browser-fixture",
                               "https://fixture.invalid", pairing_modes=ROLES)
@@ -113,10 +84,12 @@ def main():
         thread.start()
         try:
             code = access.challenge(["observe", "mail", "control"])["code"]
+            for world in worlds[1:]:
+                service.perform('browser-fixture','start',{'world':world,'instance':None,
+                    'request_id':str(uuid.uuid4()),'data':{}})
             for world in worlds:
-                bridge.workers.start(world)
-            for world in worlds:
-                until(lambda: bridge.status_for(world).get("resident") is not None, timeout=8)
+                until(lambda: service.runtime_for(world).get("state") in {
+                    'running','waiting','inference_in_progress'}, timeout=8)
             chrome = os.environ.get("YGGDRASIL_CHROME") or r"C:\Program Files\Google\Chrome\Application\chrome.exe"
             if not Path(chrome).is_file():
                 raise RuntimeError("Installed Google Chrome is unavailable for browser qualification.")
@@ -149,7 +122,8 @@ def main():
             server.shutdown()
             thread.join(3)
             server.server_close()
-            bridge.close()
+            app.shutdown();app.server_close();app_thread.join(3)
+            workers.close();manager.close();broker.close()
 
 
 if __name__ == "__main__":

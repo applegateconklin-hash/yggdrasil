@@ -139,7 +139,7 @@ test_workbench_recipe_card_requires_real_stock (test_mimir_correction.MimirCorre
 test_same_sealed_checkpoint_and_runtime_for_both_variants (test_mimir_cpu_opportunity.CPUOpportunityHarnessTests.test_same_sealed_checkpoint_and_runtime_for_both_variants) ... ok
 test_absolute_supervisor_interrupts_inflight_loopback_before_socket_timeout (test_mimir_memory_gpu.MemoryHarnessTests.test_absolute_supervisor_interrupts_inflight_loopback_before_socket_timeout) ... ok
 test_arm_marks_post_commit_boundary_violation_blocked (test_mimir_memory_gpu.MemoryHarnessTests.test_arm_marks_post_commit_boundary_violation_blocked) ... ok
-test_commit_crossing_cutoff_is_observed_and_fails_closed (test_mimir_memory_gpu.MemoryHarnessTests.test_commit_crossing_cutoff_is_observed_and_fails_closed) ... ok
+test_commit_crossing_cutoff_is_observed_and_fails_closed (test_mimir_memory_gpu.MemoryHarnessTests.test_commit_crossing_cutoff_is_observed_and_fails_closed) ... FAIL
 test_controlled_guard_accepts_before_cutoff_and_rejects_late_response (test_mimir_memory_gpu.MemoryHarnessTests.test_controlled_guard_accepts_before_cutoff_and_rejects_late_response) ... ok
 test_cutoff_preserves_committed_partial_trace_without_late_action (test_mimir_memory_gpu.MemoryHarnessTests.test_cutoff_preserves_committed_partial_trace_without_late_action) ... ok
 test_delay_after_valid_answer_rolls_back_before_commit (test_mimir_memory_gpu.MemoryHarnessTests.test_delay_after_valid_answer_rolls_back_before_commit) ... ok
@@ -319,9 +319,23 @@ test_schema_17_staged_upgrade_adds_optional_startup_metadata_without_state_chang
 test_startup_profiles_apply_only_to_a_confirmed_new_world_and_survive_restart (test_world_manager.ManagedWorldsTests.test_startup_profiles_apply_only_to_a_confirmed_new_world_and_survive_restart) ... ok
 test_test_lab_template_requires_review_and_imports_only_validated_settings (test_world_manager.ManagedWorldsTests.test_test_lab_template_requires_review_and_imports_only_validated_settings) ... ok
 test_world_settings_export_is_valid_disposable_test_lab_config (test_world_manager.ManagedWorldsTests.test_world_settings_export_is_valid_disposable_test_lab_config) ... ok
+test_owner_api_starts_and_controls_secondary_world_without_switching_primary (test_world_workers.ConcurrentWorldWorkerTests.test_owner_api_starts_and_controls_secondary_world_without_switching_primary) ... ok
 test_two_registered_worlds_run_and_pause_independently (test_world_workers.ConcurrentWorldWorkerTests.test_two_registered_worlds_run_and_pause_independently) ... ok
 
+======================================================================
+FAIL: test_commit_crossing_cutoff_is_observed_and_fails_closed (test_mimir_memory_gpu.MemoryHarnessTests.test_commit_crossing_cutoff_is_observed_and_fails_closed)
 ----------------------------------------------------------------------
-Ran 317 tests in 164.600s
+TimeoutError: Qualification absolute deadline passed.
 
-OK (skipped=2)
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\ygg-046-03-concurrent-worlds\tests\test_mimir_memory_gpu.py", line 277, in test_commit_crossing_cutoff_is_observed_and_fails_closed
+    with self.assertRaisesRegex(TimeoutError, "committed after"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "committed after" does not match "Qualification absolute deadline passed."
+
+----------------------------------------------------------------------
+Ran 318 tests in 164.987s
+
+FAILED (failures=1, skipped=2)

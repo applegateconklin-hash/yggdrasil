@@ -24,15 +24,17 @@ from .archive import browse as browse_personal_archive, detail as archive_detail
 from .actions import Rejected
 from .diagnostics import LIMIT as DIAGNOSTIC_LIMIT
 from .inference import Ollama
+from .inference_broker import InferenceBroker
 from .knowledge import LocalArchive
 from .internet_archive import Settings as ResearchSettings
 from .migrations import CURRENT_VERSION, valid_world_id
 from .simulation import Simulation
 from .sky import SkySettings
-from .store import FileLease
+from .store import FileLease, Store
 from .test_lab import TEST_LAB_API_VERSION, TestLab
 from .terrain import CHUNK, SIZE
 from .world_manager import WorldManager, registry_path
+from .world_workers import WorldWorkers
 from .watchtower import COOKIE, TOKEN, DeviceAccess, safe_origin
 
 PROJECT = Path(__file__).resolve().parent.parent
@@ -110,6 +112,8 @@ class LocalServer(ThreadingHTTPServer):
         self.sessions = LocalSessions()
         self.flow = threading.RLock()
         self.manager = None
+        self.world_workers = None
+        self.inference_broker = None
         self.ollama_port = ollama_port
         self.watchtower = None
         self.test_lab = test_lab
@@ -136,7 +140,57 @@ class LocalServer(ThreadingHTTPServer):
             "world": world_key(sim.store.path) if sim else None, "model": model,
             "world_id": sim.store.world_id if sim else None, "schema_version": CURRENT_VERSION,
             "world_runtime": sim.runtime_id if sim else None,
+            "concurrent_worlds": self.world_workers is not None,
         }
+
+    def world_runtime(self, world):
+        """Owner-only, world-scoped runtime sample for WATCHTOWER."""
+        if not valid_world_id(world) or self.manager is None or self.world_workers is None:
+            raise RequestDenied(404, "Choose a registered world.")
+        item = self.manager.find(world)
+        active = self.manager.active
+        sim = active if active and active.store.world_id == world else self.world_workers.simulation(world)
+        if sim is None:
+            return {"world": world, "state": "stopped", "instance": None}
+        snapshot = sim.snapshot(mode="admin", controller=None, owner_view=True)
+        status = snapshot["status"]
+        activity = snapshot["activity"]
+        if status.get("stopping"):
+            phase = "stopping"
+        elif status.get("busy"):
+            phase = "inference_in_progress"
+        elif status.get("error") or not status.get("worker_alive"):
+            phase = "failure"
+        elif status.get("paused"):
+            phase = "paused"
+        else:
+            phase = "running"
+        return {"world": item.id, "instance": sim.runtime_id, "state": phase,
+                "status": status, "activity": activity, "location": snapshot.get("place"),
+                "world_tick": snapshot.get("tick"), "pid": os.getpid(),
+                "execution": "in-process-thread"}
+
+    def command_world_runtime(self, world, instance, action):
+        if not valid_world_id(world) or self.manager is None or self.world_workers is None:
+            raise RequestDenied(404, "Choose a registered world.")
+        current = self.world_runtime(world)
+        if action == "start":
+            if current["state"] != "stopped" or instance is not None:
+                raise RequestDenied(409, "This world already has a runtime. Refresh before operating.")
+            try:
+                self.world_workers.start(world)
+            except (OSError, RuntimeError, ValueError) as exc:
+                raise RequestDenied(409, f"World worker could not start: {exc}") from exc
+        else:
+            if (current["state"] in {"stopped", "unknown", "stopping"}
+                    or current["state"] == "failure" and action not in {"stop", "restart"}
+                    or current["instance"] != instance):
+                raise RequestDenied(409, "World is stopped or its runtime changed. Refresh before operating.")
+            try:
+                self.world_workers.operate(world, action)
+            except (OSError, RuntimeError, ValueError) as exc:
+                raise RequestDenied(409, f"World worker operation failed: {exc}") from exc
+        return self.world_runtime(world)
 
 
 class LocalHandler(BaseHTTPRequestHandler):
@@ -383,6 +437,11 @@ class LocalHandler(BaseHTTPRequestHandler):
                 raise RequestDenied(403, "Manage worlds on the Windows host in Administrator mode.")
             manager = self.server.manager
             self.response(200, {"available": bool(manager), **(manager.describe() if manager else {})})
+        elif path == "/api/admin/watchtower-world-runtime":
+            if mode != "admin" or self.private_transport:
+                raise RequestDenied(403, "Multi-world runtime diagnostics are available to the local owner only.")
+            world = query.get("world", [""])[0]
+            self.response(200, self.server.world_runtime(world))
         elif path == "/api/internet-archive":
             if mode not in {"admin", "observer"} or self.private_transport:
                 raise RequestDenied(403, "Reading records are available to the local owner.")
@@ -581,6 +640,15 @@ class LocalHandler(BaseHTTPRequestHandler):
             return
         if family != mode:
             self.response(403, {"error": f"Switch to {family} mode to use this capability."})
+            return
+        if family == "admin" and action == "watchtower-world-command":
+            if self.private_transport or self.server.world_workers is None:
+                raise RequestDenied(403, "Concurrent world controls are available to the local owner only.")
+            if set(data) != {"world", "instance", "action"} or data["action"] not in {
+                    "start", "stop", "pause", "resume", "restart"}:
+                raise Rejected("Choose a supported world and lifecycle action.")
+            result = self.server.command_world_runtime(data["world"], data["instance"], data["action"])
+            self.response(200, result)
             return
         sim = self.server.sim
         if family == "admin" and action == "shutdown" and sim is None and self.server.manager:
@@ -783,6 +851,7 @@ def main():
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     manager = None
+    server = None
     leases = []
     try:
         if not all(1 <= port <= 65535 for port in (args.port, args.ollama_port)):
@@ -837,12 +906,28 @@ def main():
             manager = WorldManager(args.data, args.world_id, create=create, empty=empty)
             manager.test_lab = lab
             server.manager = manager
+            broker = InferenceBroker()
+            server.inference_broker = broker
+            installation_id = hashlib.sha256(os.fsencode(os.path.normcase(str(args.data.resolve())))).hexdigest()[:32]
             proxy = None
 
             def make_world(store):
                 provider = Ollama(args.ollama_port, cpu_threads=args.ollama_cpu_threads)
                 return Simulation(store, provider, LocalArchive(), sky_settings=sky_settings,
-                                  research_settings=research_settings, held=True)
+                                  research_settings=research_settings, held=True,
+                                  inference_broker=broker, installation_id=installation_id)
+
+            def make_worker(path, world, shared_broker, shared_installation):
+                store = Store(path, create=False, expected_world=world)
+                try:
+                    provider = Ollama(args.ollama_port, cpu_threads=args.ollama_cpu_threads)
+                    return Simulation(store, provider, LocalArchive(), sky_settings=sky_settings,
+                                      research_settings=research_settings, held=True,
+                                      inference_broker=shared_broker,
+                                      installation_id=shared_installation)
+                except BaseException:
+                    store.close()
+                    raise
 
             def prepare_world(world):
                 if not args.watchtower_origin:
@@ -860,6 +945,7 @@ def main():
                     proxy.watchtower = access
 
             server.make_world, server.prepare_world, server.attach_world = make_world, prepare_world, attach_world
+            server.world_workers = WorldWorkers(args.data, installation_id, make_worker, broker=broker)
             sim = manager.start(make_world) if manager.selection() else None
             if sim:
                 manager.validate_startup_profile()
@@ -888,11 +974,20 @@ def main():
         LOG.error("Launch failed: %s", exc)
         return 1
     finally:
-        try:
-            if manager:
+        if server and server.world_workers:
+            try:
+                server.world_workers.close()
+            except (OSError, RuntimeError, ValueError):
+                LOG.exception("One or more secondary world workers did not stop cleanly.")
+        if manager:
+            try:
                 manager.close()
                 LOG.info("World saved. Backend stopped.")
-        finally:
-            for lease in reversed(leases):
-                lease.close()
+            except (OSError, RuntimeError, ValueError, sqlite3.Error):
+                LOG.exception("The selected world runtime did not stop cleanly.")
+        if server and server.inference_broker:
+            if not server.inference_broker.close():
+                LOG.error("Inference admission broker did not reconcile all queued requests before shutdown.")
+        for lease in reversed(leases):
+            lease.close()
     return 0

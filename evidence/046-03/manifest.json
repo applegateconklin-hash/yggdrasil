@@ -13,9 +13,24 @@
       "sha256": "b875a1670d7b30a3889592ba9f40e39d7dea3757e5b03b27d1e3af8937372ab8"
     },
     {
+      "path": "full-cpu-regression-integrated-attempt-01.log",
+      "bytes": 53137,
+      "sha256": "700a16d6ad16aaee13d366da39edfb3de2c60586199e72915d0722851ca165f1"
+    },
+    {
+      "path": "full-cpu-regression-integrated-final.log",
+      "bytes": 52247,
+      "sha256": "b1b55af20805763decb9ddf04e3c0d7a167aa617fecb98ec0accb5df5daedce6"
+    },
+    {
+      "path": "full-cpu-regression-integrated-pass-01.log",
+      "bytes": 52247,
+      "sha256": "485189a85e2db3214eba98b4814383ca4f2b9f17c4bc1c880adda37d6fc5ba30"
+    },
+    {
       "path": "full-cpu-regression.log",
-      "bytes": 52037,
-      "sha256": "79dd63852cfbcb342294e3591cdd6d74f79abb7823800615c0224d9a9f6a1d5b"
+      "bytes": 53137,
+      "sha256": "700a16d6ad16aaee13d366da39edfb3de2c60586199e72915d0722851ca165f1"
     },
     {
       "path": "browser-concurrent-001/pairing-requested",
@@ -101,6 +116,16 @@
       "path": "browser-concurrent-final/watchtower-concurrent-worlds.png",
       "bytes": 53630,
       "sha256": "2869a21f53035cd7fd218a817c584fe2445a5a5df66c6753555b2e95d76d2f5a"
+    },
+    {
+      "path": "browser-host-final-002/browser-report.json",
+      "bytes": 1008,
+      "sha256": "feb11da5a969ca9fd119dbd3600122c51dcc11935f97c6c6399059f58e274e18"
+    },
+    {
+      "path": "browser-host-final-002/watchtower-concurrent-worlds.png",
+      "bytes": 45850,
+      "sha256": "55c635caef3864cffb9546f5ff4d9fd4f2c61bbffbdf3e5cbdcceaa50d464b84"
     }
   ]
 }

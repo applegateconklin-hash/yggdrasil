@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 from http.server import ThreadingHTTPServer
 import json
+import re
 import sqlite3
 from pathlib import Path
 from secrets import token_urlsafe
@@ -34,11 +35,20 @@ ASSETS = {"/": ("management.html", "text/html; charset=utf-8"),
 
 
 class RuntimeBridge:
-    """Single active runtime only. No second scheduler or inference service."""
+    """Owner-local bridge to the backend's shared, world-scoped worker host."""
 
     def __init__(self, settings):
         self.settings = settings
         self.lifecycle = Lifecycle(settings)
+
+    @property
+    def supports_concurrency(self):
+        """Only expose multi-world operations when the live host advertises them."""
+        try:
+            status = desktop.probe(self.settings)
+        except (OSError, RuntimeError, ValueError):
+            return False
+        return bool(status and status.get("ready") and status.get("concurrent_worlds") is True)
 
     def status(self):
         probe = desktop.probe(self.settings)
@@ -64,13 +74,34 @@ class RuntimeBridge:
                 "pid": probe["pid"], "world_tick": state["tick"]}
 
     def status_for(self, world):
-        current = self.status()
-        if current.get("world") == world:
-            return current
-        if current["state"] in {"disconnected", "starting", "stopping"}:
+        if not isinstance(world, str) or not re.fullmatch(r"[0-9a-f]{32}", world, re.ASCII):
             return {"state": "unknown", "world": world, "instance": None,
-                    "error": "The host cannot authoritatively sample another runtime while disconnected."}
-        return {"state": "stopped", "world": world, "instance": None}
+                    "error": "Invalid registered world identity."}
+        primary = desktop.probe(self.settings)
+        if primary is None:
+            return {"state": "stopped", "world": world, "instance": None}
+        if primary and primary.get("ready") and primary.get("world_id") == world:
+            return self.status()
+        try:
+            return self.lifecycle.owner_api("/api/admin/watchtower-world-runtime?world=" + world)
+        except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+            return {"state": "unknown", "world": world, "instance": None,
+                    "error": f"The host could not authoritatively sample this world: {exc}"}
+
+    def perform_world(self, action, world, instance, data):
+        if not isinstance(world, str) or not re.fullmatch(r"[0-9a-f]{32}", world, re.ASCII):
+            raise Rejected("Choose a registered world.")
+        current = self.status()
+        _, selected = desktop.resolve_world(self.settings)
+        if current.get("world") == world or (
+                action == "start" and current.get("state") == "stopped" and selected == world):
+            return self.perform(action, world, instance, data)
+        if current.get("state") == "stopped":
+            raise RequestDenied(409, "Start the selected YGGDRASIL backend before starting a secondary world.")
+        if action not in {"start", "stop", "pause", "resume", "restart"}:
+            raise Rejected("Unsupported concurrent world operation.")
+        return self.lifecycle.owner_api("/api/admin/watchtower-world-command",
+                                        {"world": world, "instance": instance, "action": action})
 
     def perform(self, action, world, instance, data):
         if action == "start":

@@ -25,6 +25,12 @@ class WorldWorkers:
         with self.lock:
             return [self._record(item.id,item.label) for item in items]
 
+    def simulation(self, world):
+        """Return this process's registered simulation, if it is owned here."""
+        with self.lock:
+            entry = self.workers.get(world)
+            return entry[0] if entry else None
+
     def _record(self, world, name=None):
         item=next((x for x in self.catalog.registered()[0] if x.id==world),None)
         if item is None: raise ValueError("World is not registered with this installation.")
