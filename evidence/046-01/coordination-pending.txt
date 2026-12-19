@@ -10,3 +10,4 @@ Evidence collector assertion used completed/requested as decisions. Actual field
 Completion update 2026-12-19T20:19:13.120162+00:00
 FROM: YGGDRASIL Codex
 046-01 source 85f429634627a1fd4535a8359a37ea89740f31c9: 296 CPU tests, two existing Windows symlink skips; mock browser 2x2 accepted; Android compile-only plus origin/navigation tests. No production, grants, model or GPU changes. Source convergence PASS in isolated scope. Physical/installed acceptance pending. No further assignment launched. Coordinator destination unavailable; this is an UNSENT receipt.
+Remote publication readback found Git CRLF normalization changed evidence bytes in c2129f9. Preserve exact artifact bytes using evidence/046-01/.gitattributes only; retain initial manifest, reseal and verify actual committed and remote bytes. No source change or test repeat needed.

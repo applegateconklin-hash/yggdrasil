@@ -1,7 +1,13 @@
 {
-  "version": 1,
+  "version": 2,
   "tested_source": "85f429634627a1fd4535a8359a37ea89740f31c9",
+  "byte_policy": "exact original bytes; evidence-directory -text",
   "files": [
+    {
+      "path": ".gitattributes",
+      "bytes": 9,
+      "sha256": "48747480eddba024928d03be9bf83dc579e5515768647507a767e8187a85c9ab"
+    },
     {
       "path": "android-compile.log",
       "bytes": 654,
@@ -34,8 +40,8 @@
     },
     {
       "path": "coordination-pending.txt",
-      "bytes": 2276,
-      "sha256": "f52900964935a239b5996708ac53884473d5a3a724088ce17f6d203e76e28d12"
+      "bytes": 2560,
+      "sha256": "126e137d86829eec1964a3df683df77d2a4cbbd38674ee31c6d643ea8cfcd290"
     },
     {
       "path": "empty-world-lab.jpg",
@@ -76,6 +82,11 @@
       "path": "lifecycle-merge.txt",
       "bytes": 178,
       "sha256": "f149ba8521baba96e965664c1ec94ee37cbdebef772b23d48c0472ec33ecb751"
+    },
+    {
+      "path": "manifest-initial-working-tree.json",
+      "bytes": 6378,
+      "sha256": "4d87c17474c6db9ca8e6839db61493f8c0b947bd5f508c4d677ebadbfb4caf8f"
     },
     {
       "path": "midgard.jpg",
