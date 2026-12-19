@@ -90,8 +90,12 @@ def validate_config(value, *, mock_enabled=False):
         raise ValueError("The total run budget is 2,000 accepted decisions.")
     seen = set()
     for arm in arms:
-        if not isinstance(arm, dict) or set(arm) != {"name", "opportunities", "cognitive", "habituation"}:
+        if not isinstance(arm, dict) or set(arm) not in ({"name", "opportunities", "cognitive", "habituation"},
+                                                        {"name", "opportunities", "cognitive", "habituation", "journal_limit"}):
             raise ValueError("An arm has an unsupported setting.")
+        limit = arm.get("journal_limit")
+        if limit is not None and (type(limit) is not int or not 0 <= limit <= 1000):
+            raise ValueError("Journal allowance must be Unlimited or 0–1,000 completed entries per rolling world hour.")
         name = arm["name"]
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 32 or name in seen:
             raise ValueError("Give each arm a distinct short name.")
@@ -102,7 +106,10 @@ def validate_config(value, *, mock_enabled=False):
         if not isinstance(cognitive, dict) or set(cognitive) != set(SWITCHES) or any(
                 type(v) is not bool for v in cognitive.values()):
             raise ValueError("Supply all supported cognitive workspace switches as Booleans.")
-    return json.loads(json.dumps(value))
+    result = json.loads(json.dumps(value))
+    for arm in result["arms"]:
+        arm.setdefault("journal_limit", None)
+    return result
 
 
 class TestLab:
@@ -500,6 +507,7 @@ class TestLab:
         return {"deleted": deleted, "retained": retained}
 
     def actions(self, identifier, arm, after=0):
+        from .reading_events import display
         identifier = clean_id(identifier)
         if type(arm) is not int or not 1 <= arm <= 4 or type(after) is not int or after < 0:
             raise ValueError("Invalid Test Lab action cursor.")
@@ -508,7 +516,8 @@ class TestLab:
             return {"actions": []}
         with path.open(encoding="utf-8") as source:
             rows = [json.loads(line) for line in source if line.strip()]
-        return {"actions": [row for row in rows if row["event_id"] > after][-50:]}
+        return {"actions": [row | {"display": display(row["kind"], row["summary"], row.get("details"))}
+                            for row in rows if row["event_id"] > after][-50:]}
 
     def start(self, data):
         request_id = clean_id(data.get("request_id"))

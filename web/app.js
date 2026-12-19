@@ -451,7 +451,7 @@ function showSky() {
 }
 
 function eventList(events) {
-  return list(events, event => append(node("li", undefined, "event"), node("p", event.summary),
+  return list(events, event => append(node("li", undefined, "event"), node("p", event.display || event.summary),
     node("small", String(event.id) + " · " + event.origin.toUpperCase() + " · " +
       new Date(event.utc).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}),
     event.origin === "admin" ? "admin" : "")), "No events recorded.");

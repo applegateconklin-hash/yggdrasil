@@ -321,7 +321,7 @@ export function createTestLab({api, report}) {
     if (state.current_arm && ["running", "paused", "COMPLETE", "CANCELLED", "BLOCKED"].includes(state.state)) {
       const tail = await api(`test-lab/actions/${runId}/${state.current_arm}?after=${lastAction}`);
       for (const row of tail.actions) {
-        log.append(el("li", `#${row.event_id} · ${row.kind} · ${row.summary}`));
+        log.append(el("li", `#${row.event_id} · ${row.kind} · ${row.display || row.summary}`));
         lastAction = Math.max(lastAction, row.event_id);
       }
     }

@@ -196,7 +196,7 @@ class MemoryHarnessTests(unittest.TestCase):
 
         with TemporaryDirectory() as root:
             provider = TimedProvider()
-            with AbsoluteDeadline(time.time() + .15) as guard:
+            with AbsoluteDeadline(time.time() + 1.5) as guard:
                 store, sim, before = self.controlled_case(Path(root), provider, guard)
                 original = sim.actions.execute
                 reached_action = []
@@ -204,7 +204,7 @@ class MemoryHarnessTests(unittest.TestCase):
                 def delayed(*args):
                     reached_action.append(True)
                     result = original(*args)
-                    time.sleep(.22)
+                    time.sleep(1.7)
                     return result
 
                 sim.actions.execute = delayed

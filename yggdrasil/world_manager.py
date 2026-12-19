@@ -453,7 +453,10 @@ class WorldManager:
                 with candidate.transaction() as db:
                     candidate_state = candidate.state(db)
                     candidate_state["config"]["welcome_letter"] = welcome_enabled
-                    candidate_state["config"]["behavior"] = {"version": 1, "journal_limit": 10}
+                    candidate_state["config"]["behavior"] = {"version": 1, "journal_limit":
+                        profile["provenance"]["journal_limit"] if profile and
+                        profile.get("provenance", {}).get("kind") == "test-lab-template" and
+                        "journal_limit" in profile["provenance"] else 10}
                     if current is None:
                         candidate_state["config"]["paused"] = True
                     candidate.save(db, candidate_state)
@@ -536,12 +539,14 @@ class WorldManager:
             "provenance": {"kind": "test-lab-template", "run_id": run_id,
                            "fixture_sha256": fixture_sha,
                            "config_sha256": hashlib.sha256(config_bytes).hexdigest(),
-                           "arm": arm["name"], "arm_index": arm_index + 1},
+                           "arm": arm["name"], "arm_index": arm_index + 1,
+                           "journal_limit": arm["journal_limit"]},
         })
         return {"profile": profile, "source": {"run_id": run_id, "run_name": config["name"],
                 "state": status["state"], "fixture_sha256": fixture_sha,
                 "model": config["model"], "device": config["device"],
                 "arm": arm["name"], "features": profile["cognitive"],
+                "journal_limit": arm["journal_limit"],
                 "model_settings": profile["model_settings"],
                 "excluded": ["resident identity", "world database", "memories", "journals",
                              "actions", "fixture data", "experiment results"]}}
@@ -816,7 +821,8 @@ class WorldManager:
                 "tokens": settings["tokens"], "temperature": settings["temperature"],
                 "thinking": settings["thinking"], "decisions": 50, "fixture": "fresh",
                 "speed": "fast", "arms": [{"name": "World settings", "opportunities": True,
-                    "habituation": False, "cognitive": cognitive_flags(state["config"])}]})
+                    "habituation": False, "cognitive": cognitive_flags(state["config"]),
+                    "journal_limit": state["config"].get("behavior", {}).get("journal_limit")}]})
             return {"config": config, "source_world": current.id,
                     "excluded": ["identity", "memories", "journals", "events", "world database"]}
         if action == "rename":

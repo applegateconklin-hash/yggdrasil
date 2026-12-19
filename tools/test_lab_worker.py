@@ -27,7 +27,8 @@ from tools.qualify_cpu_ollama import QualificationJob, isolated_ollama
 from tools.release_switch_qualify import port
 from yggdrasil.inference import Ollama
 from yggdrasil.knowledge import LocalArchive
-from yggdrasil.actions import schema
+from yggdrasil.actions import schema, journal_allowance
+from yggdrasil.reading_events import display as reading_display
 from yggdrasil.simulation import SYSTEM, Simulation
 from yggdrasil.store import FileLease, Store
 from yggdrasil.test_lab import validate_config
@@ -326,9 +327,9 @@ def prepare(root, config):
                                tokens=config["tokens"], timeout=240, retries=1, paused=False)
         if config["fixture"] == "fresh":
             from yggdrasil.welcome import startup_parameters
-            state["config"]["welcome_letter"] = False
+            state["config"]["welcome_letter"] = True
             db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1",
-                       (json.dumps(startup_parameters(False)),))
+                       (json.dumps(startup_parameters(True)),))
         store.save(db, state)
     return source, digest(source)
 
@@ -339,11 +340,12 @@ def export_csv(trace_path, output):
         return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
     with trace_path.open(encoding="utf-8") as source, output.open("w", encoding="utf-8-sig", newline="") as target:
         writer = csv.writer(target)
-        writer.writerow(("event_id", "tick", "kind", "summary", "details"))
+        writer.writerow(("event_id", "utc", "tick", "kind", "summary", "details", "display"))
         for line in source:
             row = json.loads(line)
-            writer.writerow((row["event_id"], row["tick"], row["kind"], safe(row["summary"]),
-                             safe(json.dumps(row["details"], ensure_ascii=False))))
+            writer.writerow((row["event_id"], row.get("utc", ""), row["tick"], row["kind"], safe(row["summary"]),
+                             safe(json.dumps(row["details"], ensure_ascii=False)),
+                             safe(reading_display(row["kind"], row["summary"], row["details"]))))
 
 
 def required_gpu_seconds(measured_probe_seconds, requested_decisions):
@@ -462,23 +464,33 @@ def run_arm(root, index, arm, source, source_hash, config, control, guard, provi
     with closing(Store(world, create=False)) as store, store.transaction() as db:
         state = store.state(db)
         state["config"]["cognitive"] = arm["cognitive"]
+        state["config"]["behavior"] = {"version": 1, "journal_limit": arm.get("journal_limit")}
         store.save(db, state)
         after = db.execute("SELECT coalesce(max(id),0) FROM events").fetchone()[0]
     trace_path = folder / "actions.jsonl"
     started = time.monotonic()
     problem = None
     completed = None
+    blocked_journal_opportunities = []
+    pending_policy = {}
+    final_policy = None
     with closing(Store(world, create=False)) as store, trace_path.open("w", encoding="utf-8") as trace:
         sim = Simulation(store, provider, LocalArchive(), clock=VirtualClock(), controlled=True,
                          opportunities_enabled=arm["opportunities"], decision_guard=guard)
         start_tick = sim.tick()
         try:
             def on_action(row):
+                row["display"] = reading_display(row["kind"], row["summary"], row["details"])
+                if pending_policy.get("remaining") == 0:
+                    blocked_journal_opportunities.append({"world_tick": pending_policy["world_tick"],
+                        "next_tick": pending_policy["next_tick"], "selected_action": row["kind"],
+                        "event_id": row["event_id"]})
+                row["journal_policy"] = pending_policy.copy()
                 append_bounded(trace, row, MAX_ACTION_TRACE_BYTES, "Action trace")
                 count = on_action.count = on_action.count + 1
                 elapsed = time.monotonic() - started
                 remaining_actions = config["decisions"] - count + (len(config["arms"]) - index) * config["decisions"]
-                control.update(state="running", current_arm=index, resident_activity=row["summary"],
+                control.update(state="running", current_arm=index, resident_activity=row["display"],
                                completed=count, requested=config["decisions"],
                                wall_seconds=round(time.monotonic() - control.started_wall, 2),
                                simulated_seconds=round(sum(a.get("simulated_seconds") or 0 for a in control.status["arms"])
@@ -487,7 +499,9 @@ def run_arm(root, index, arm, source, source_hash, config, control, guard, provi
                                estimated_remaining_seconds=round(elapsed / count * remaining_actions, 1),
                                last_latency_seconds=getattr(provider, "last_latency_seconds", None),
                                tokens_per_second=getattr(provider, "tokens_per_second", None),
-                               last_action={key: row[key] for key in ("event_id", "kind", "summary")})
+                               last_action={key: row[key] for key in ("event_id", "kind", "summary", "display")},
+                               journal_policy=pending_policy.copy(),
+                               blocked_journal_opportunities=len(blocked_journal_opportunities))
                 if config["device"] == "gpu" and not control.status.get("synthetic_gpu_mock_transport"):
                     total_done = sum(a["qualified"] for a in control.status["arms"]) + count
                     remaining = len(config["arms"]) * config["decisions"] - total_done
@@ -496,15 +510,30 @@ def run_arm(root, index, arm, source, source_hash, config, control, guard, provi
                                          * 1.25 * remaining, 2)
                         control.update(forecast_remaining_seconds=forecast)
             on_action.count = 0
+            def before_cycle(current):
+                control.before_cycle(current, config["speed"])
+                with current.store.lock:
+                    current_state = current.store.state(current.store.db)
+                    identity = current_state["identity"]
+                    usage = (journal_allowance(current.store.db, current_state, identity["id"])
+                             if identity else {"limit": arm.get("journal_limit"), "used": 0,
+                                               "remaining": None, "next_tick": None})
+                    pending_policy.clear()
+                    pending_policy.update(usage, world_tick=current_state["tick"])
             completed = run_until_actions(sim, target=config["decisions"], lab_target=True,
                                           wall_limit=max(1, control.cutoff - time.time()),
                                           simulated_limit=config["decisions"] * 3600,
                                           max_cycles=config["decisions"] * 3,
-                                          before_cycle=lambda current: control.before_cycle(current, config["speed"]),
+                                          before_cycle=before_cycle,
                                           on_action=on_action)
         except BaseException as exc:
             problem = exc
         finally:
+            with store.lock:
+                current_state = store.state(store.db)
+                identity = current_state["identity"]
+                if identity:
+                    final_policy = journal_allowance(store.db, current_state, identity["id"])
             sim.stop()
     actual, traced, recovered = reconcile_action_trace(world, trace_path, after)
     pair_set = set(actual)
@@ -524,6 +553,7 @@ def run_arm(root, index, arm, source, source_hash, config, control, guard, provi
         "unqualified_durable": len(actual) - qualified, "accounting_match": valid,
         "late_events": [event for event, decision in guard.late_commit_pairs if (event, decision) in pair_set],
         "measure": measure(world, after=after),
+        "journal_policy": final_policy, "blocked_journal_opportunities": blocked_journal_opportunities,
         "wall_seconds": round(time.monotonic() - started, 3),
         "simulated_seconds": completed["simulated_seconds"] if completed else round(sim.tick() - start_tick, 3),
         "disposition": "COMPLETE" if problem is None and valid and qualified == config["decisions"] else "BLOCKED",
@@ -543,11 +573,14 @@ def report(root, config, status):
              f"Device/model: {config['device']} / {config['model']}",
              f"Profile: context {config['context']}, output {config['tokens']}, temperature {config['temperature']}, "
              f"thinking {config['thinking']}, speed {config['speed']}", "",
-             "| Arm | Qualified | Durable | Journals | Moves | Distinct passages | Environment interactions |",
-             "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
+             "| Arm | Journal limit/hour | Used | Blocked offers | Qualified | Durable | Journals | Moves | Distinct passages | Environment interactions |",
+             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for arm in status.get("arms", []):
         metric = arm["measure"]
-        lines.append(f"| {arm['arm']} | {arm['qualified']} | {arm['durable']} | "
+        policy = arm.get("journal_policy") or {}
+        lines.append(f"| {arm['arm']} | {policy.get('limit') if policy.get('limit') is not None else 'Unlimited'} | "
+                     f"{policy.get('used', 'Unavailable')} | {len(arm.get('blocked_journal_opportunities', []))} | "
+                     f"{arm['qualified']} | {arm['durable']} | "
                      f"{metric['kinds'].get('reflect', 0)} | {metric['kinds'].get('move', 0)} | "
                      f"{metric['distinct_local_passages']} | {metric['unique_environment_interactions']} |")
     lines.extend(("", "Mock inference is a functional fixture, not evidence of autonomous behavior."

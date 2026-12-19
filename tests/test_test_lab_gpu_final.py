@@ -188,6 +188,8 @@ class GpuFinalTests(unittest.TestCase):
         run_id = uuid4().hex
         run = lab.root / "runs" / run_id
         run.mkdir()
+        from yggdrasil.test_lab import validate_config
+        sample = validate_config(sample, mock_enabled=True)
         (run / "config.json").write_text(json.dumps(sample), encoding="utf-8")
         token = "fixture-launch-token"
         self.launch_token = token

@@ -128,12 +128,14 @@ class ManagedWorldsTests(unittest.TestCase):
 
     def test_world_settings_export_is_valid_disposable_test_lab_config(self):
         from yggdrasil.test_lab import validate_config
+        self.execute("behavior", limit=10)
         exported = self.execute("profile-export")
         self.assertEqual(exported["source_world"], self.base_id)
         config = validate_config(exported["config"])
         self.assertEqual(config["fixture"], "fresh")
         self.assertEqual(config["device"], "cpu")
         self.assertEqual(len(config["arms"]), 1)
+        self.assertEqual(config["arms"][0]["journal_limit"], 10)
         self.assertNotIn("identity", config)
         self.assertNotIn("journal", config)
 
@@ -428,13 +430,14 @@ class ManagedWorldsTests(unittest.TestCase):
                       "cpu_threads": 8, "context": 4096, "tokens": 640, "temperature": 0.65,
                       "thinking": False, "decisions": 200, "fixture": "fresh", "speed": "fast",
                       "arms": [{"name": "Full", "opportunities": True, "cognitive": dict.fromkeys(SWITCHES, True),
-                                "habituation": False}]}
+                                "habituation": False, "journal_limit": 0}]}
             (folder / "config.json").write_text(json.dumps(config), encoding="utf-8")
             (folder / "status.json").write_text(json.dumps({"state": "COMPLETE", "fixture_sha256": "a" * 64}),
                                                 encoding="utf-8")
             preview = self.manager.preview_test_lab_profile(lab, {"run_id": run_id, "arm": 0})
             self.assertEqual(preview["source"]["run_id"], run_id)
             self.assertEqual(preview["profile"]["cognitive"], dict.fromkeys(SWITCHES, True))
+            self.assertEqual(preview["source"]["journal_limit"], 0)
             self.assertNotIn("fixture", preview["profile"])
             self.assertNotIn("decisions", preview["profile"])
             saved = self.manager.save_profile(preview["profile"])
@@ -447,6 +450,7 @@ class ManagedWorldsTests(unittest.TestCase):
                 world_profile = json.loads(db.execute(
                     "SELECT startup_profile FROM world_metadata WHERE id=1").fetchone()[0])
             self.assertEqual(state["identity"], None)
+            self.assertEqual(state["config"]["behavior"]["journal_limit"], 0)
             self.assertEqual(memory_count, 0)
             self.assertEqual(world_profile["provenance"]["run_id"], run_id)
 

@@ -70,10 +70,13 @@ class MimirCorrectionTests(unittest.TestCase):
         self.assertFalse(self.step("browse")["details"]["catalog_result"]["changed"])
         key = self.archive.browse()[0]["id"]
         first = self.step("read:" + key)
+        self.assertIn("Opened book", first["display"])
+        self.assertIn("Passage 1", first["display"])
         self.step("reflect", title="A thought", body="An interruption between two reading sessions.")
         second = self.step("read:" + key)
         self.assertEqual((first["details"]["page"], second["details"]["page"]), (1, 1))
         self.assertFalse(second["details"]["new_passage"])
+        self.assertIn("Revisited previously read passage", second["display"])
         continuation = self.observation()["choices"]
         self.assertIn("read_unread:" + key, continuation)
         self.assertIn("page 2", continuation["read_unread:" + key])
@@ -87,7 +90,9 @@ class MimirCorrectionTests(unittest.TestCase):
                         "Test", event))
             state["recent_readings"].append("fixture-pages")
             self.store.save(db, state)
-        self.step("read:fixture-pages")
+        opening = self.step("read:fixture-pages")
+        self.assertIn("Opened book", opening["display"])
+        self.assertIn("Passage 1 of 2", opening["display"])
         pending = self.observation()["choices"]
         self.assertIn("pages without reading", pending["read:fixture-pages"])
         self.assertIn("read_unread:fixture-pages", pending)
@@ -97,6 +102,8 @@ class MimirCorrectionTests(unittest.TestCase):
         advanced = self.step("read_unread:fixture-pages")
         self.assertEqual(advanced["details"]["page"], 2)
         self.assertTrue(advanced["details"]["new_passage"])
+        self.assertIn("Completed book", advanced["display"])
+        self.assertIn("100% encountered", advanced["display"])
         self.assertIn("all pages have reading", self.observation()["choices"]["read:fixture-pages"])
 
     def test_route_and_nearby_objects_reach_bounded_model_context(self):

@@ -418,7 +418,18 @@ class Actions:
             page = state["activity"]["page"]
             seen = db.execute("SELECT 1 FROM local_passages WHERE actor=? AND resource=? AND page=?",
                               (self.store.resident_id, target, page)).fetchone()
-            event_details.update(page=page + 1, new_passage=not bool(seen))
+            total = state["activity"]["pages"]
+            prior = db.execute("SELECT count(*) FROM local_passages WHERE actor=? AND resource=?",
+                               (self.store.resident_id, target)).fetchone()[0]
+            first_open = not db.execute("SELECT 1 FROM reading_progress WHERE actor=? AND resource=?",
+                                        (self.store.resident_id, target)).fetchone()
+            encountered = prior + (not bool(seen))
+            reading = self.archive.read(target)
+            event_details.update(page=page + 1, new_passage=not bool(seen), first_open=first_open,
+                                 book_title=reading["title"], total_passages=total,
+                                 passages_read=encountered,
+                                 reading_percent=round(encountered / total * 100, 1),
+                                 completed_book=bool(not seen and encountered == total))
             if seen:
                 memory = None
         if kind in {"browse", "catalog_next", "search"}:

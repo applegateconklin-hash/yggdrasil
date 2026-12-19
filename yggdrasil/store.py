@@ -162,23 +162,29 @@ class Store:
         return event
 
     def events(self, db, limit=50, before=None):
+        from .reading_events import display
         rows = db.execute("SELECT * FROM events WHERE (? IS NULL OR id < ?) ORDER BY id DESC LIMIT ?",
                           (before, before, limit))
-        return [dict(row) | {"details": json.loads(row["details"])} for row in rows]
+        return [dict(row) | {"details": details,
+                "display": display(row["kind"], row["summary"], details)} for row in rows
+                for details in (json.loads(row["details"]),)]
 
     def write_action_log(self, output):
+        from .reading_events import display
         writer = csv.writer(output)
-        writer.writerow(("id", "utc", "tick", "origin", "kind", "summary", "details"))
+        writer.writerow(("id", "utc", "tick", "origin", "kind", "summary", "details", "display"))
         # A separate WAL reader sees one consistent history without locking
         # the simulation's connection during a potentially large export.
         with closing(sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)) as db:
             rows = db.execute("SELECT id, utc, tick, origin, kind, summary, details "
                               "FROM events WHERE origin = 'inhabitant' ORDER BY id")
             for row in rows:
+                details = json.loads(row[6])
+                presented = display(row[4], row[5], details)
                 writer.writerow("'" + value if isinstance(value, str)
                                 and (value.startswith(("\t", "\r", "\n"))
                                      or value.lstrip().startswith(("=", "+", "-", "@", "＝", "＋", "－", "＠")))
-                                else value for value in row)
+                                else value for value in (*row, presented))
 
     def remember(self, db, event, kind, content, *, actor=None):
         memory_id = db.execute("INSERT INTO memories(event_id, kind, content) VALUES(?,?,?)",

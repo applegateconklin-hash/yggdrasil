@@ -310,7 +310,7 @@ export function createWorldManager(api, {report, reload}) {
     const history = node("div", undefined, "world-lab-events");
     for (const event of current.world_events || []) {
       history.append(node("p", `${event.utc || "Time unavailable"} · ${event.origin || "Unknown"} · ` +
-        `${event.kind || "Unknown action"} · ${event.summary || "No recorded result"}`, "world-lab-event"));
+        `${event.kind || "Unknown action"} · ${event.display || event.summary || "No recorded result"}`, "world-lab-event"));
     }
     root.append(node("h3", "Selected world events"), history.childElementCount ? history :
       node("p", "No events recorded for this world.", "muted"));

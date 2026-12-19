@@ -60,14 +60,14 @@ def run_until_actions(simulation, *, target=50, wall_limit=3600, simulated_limit
             raise TimeoutError(f"Wall-time cutoff after {len(actions)} accepted actions.")
         with simulation.store.lock:
             rows = simulation.store.db.execute(
-                "SELECT id,tick,kind,summary,details FROM events "
+                "SELECT id,utc,tick,kind,summary,details FROM events "
                 "WHERE id>? AND origin='inhabitant' ORDER BY id", (last_event,)).fetchall()
             last_event = simulation.store.db.execute("SELECT coalesce(max(id),0) FROM events").fetchone()[0]
         if len(rows) > 1:
             raise RuntimeError("A controlled cycle committed multiple resident actions.")
         if rows:
             row = rows[0]
-            action = {"event_id": row["id"], "tick": row["tick"], "kind": row["kind"],
+            action = {"event_id": row["id"], "utc": row["utc"], "tick": row["tick"], "kind": row["kind"],
                       "summary": row["summary"], "details": json.loads(row["details"])}
             actions.append(action)
             if on_action:

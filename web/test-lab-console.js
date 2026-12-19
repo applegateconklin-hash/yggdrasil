@@ -3,7 +3,7 @@ const SWITCHES = ["memory", "working", "procedural", "curiosity", "interests", "
 const ACTIVE = new Set(["starting", "running", "paused"]);
 const STATUS_LABEL = {COMPLETE: "Complete", BLOCKED: "Blocked", FAILED: "Failed", CANCELLED: "Cancelled",
   INTERRUPTED: "Interrupted", running: "Running", paused: "Paused", starting: "Starting"};
-const blankArm = (name, memory = false) => ({name, opportunities: true, habituation: false,
+const blankArm = (name, memory = false) => ({name, opportunities: true, habituation: false, journal_limit: null,
   cognitive: Object.fromEntries(SWITCHES.map(key => [key, key === "memory" && memory]))});
 const initial = () => ({name: "Memory comparison", model: "qwen3.8:27b", device: "cpu", cpu_threads: 8,
   context: 4096, tokens: 640, temperature: .65, thinking: false, decisions: 50,
@@ -332,6 +332,14 @@ export function createTestLabConsole({api, report, onNavigate}) {
     metrics.append(metric("Wall time", seconds(s.wall_seconds), "Recorded elapsed time"),
       metric("Simulated time", seconds(s.simulated_seconds), "Recorded simulated time"));
     progressBox.append(metrics);
+    if (s.journal_policy) {
+      const policy = s.journal_policy;
+      progressBox.append(node("p", policy.limit === null ? "Current journal allowance: Unlimited" :
+        `Current journal allowance: ${policy.used}/${policy.limit} completed · ${policy.remaining} remaining` +
+        (policy.remaining === 0 ? (policy.limit === 0 ? " · unavailable while allowance is zero" :
+          ` · next eligible world time ${isNum(policy.next_tick) ? `T+${formatNum(policy.next_tick)} s` : "unknown"}`) : "") +
+        ` · blocked opportunities ${s.blocked_journal_opportunities ?? 0}`, "muted"));
+    }
     if (progress) {
       const armGrid = node("div", undefined, "arm-progress-grid");
       for (let index = 0; index < progress.cfg.arms.length; index++) {
@@ -349,6 +357,13 @@ export function createTestLabConsole({api, report, onNavigate}) {
               state === "COMPLETE" ? "Complete" : "Unavailable"));
         card.append(node("p", count === null ? `Unavailable / ${progress.cfg.decisions} accepted decisions` :
           `${formatNum(count)} / ${formatNum(progress.cfg.decisions)} accepted decisions`));
+        if (finished?.journal_policy) {
+          const policy = finished.journal_policy;
+          const next = policy.remaining === 0 ? (policy.limit === 0 ? " · no next eligible time at zero allowance" :
+            isNum(policy.next_tick) ? ` · next at world T+${formatNum(policy.next_tick)} s` : " · next time unknown") : "";
+          card.append(node("small", `Journals: ${policy.limit == null ? "Unlimited" :
+            `${policy.used}/${policy.limit} completed`}${next} · blocked opportunities ${finished.blocked_journal_opportunities?.length ?? 0}`));
+        }
         if (count !== null) { const p = node("progress"); p.max = progress.cfg.decisions; p.value = Math.min(count, progress.cfg.decisions);
           p.setAttribute("aria-label", `Arm ${index + 1}: ${count} of ${progress.cfg.decisions} accepted decisions`); card.append(p); }
         armGrid.append(card);
@@ -380,7 +395,7 @@ export function createTestLabConsole({api, report, onNavigate}) {
       ["Configuration SHA-256", s.config_sha256 || "Unavailable"], ["Model digest", s.model_digest || "Unavailable"],
       ["Inference latency", isNum(s.last_latency_seconds) ? seconds(s.last_latency_seconds) : "Unavailable"],
       ["Inference rate", isNum(s.tokens_per_second) ? `${formatNum(s.tokens_per_second)} tokens/s` : "Unavailable"],
-      ["Latest accepted action", s.last_action?.summary || "Unavailable"], ["Detailed backend error", s.error || "None recorded"]]) {
+      ["Latest accepted action", s.last_action?.display || s.last_action?.summary || "Unavailable"], ["Detailed backend error", s.error || "None recorded"]]) {
       table.append(node("dt", label), node("dd", value));
     }
     tech.append(table); panel.append(tech);
@@ -405,13 +420,15 @@ export function createTestLabConsole({api, report, onNavigate}) {
       ["Distinct environmental interactions", arm => isNum(arm.measure?.unique_environment_interactions) ? arm.measure.unique_environment_interactions : null, "interactions"],
       ["Distinct local reading passages", arm => isNum(arm.measure?.distinct_local_passages) ? arm.measure.distinct_local_passages : null, "passages"],
       ["Near-duplicate journal entries", arm => isNum(arm.measure?.near_duplicate_journals) ? arm.measure.near_duplicate_journals : null, "entries"],
+      ["Journal allowance", arm => arm.journal_policy?.limit ?? "Unlimited", "entries / world hour"],
+      ["Blocked journal opportunities", arm => arm.blocked_journal_opportunities?.length ?? 0, "decisions"],
       ["Completed linked intentions", arm => isNum(arm.measure?.linked_completed_intentions) ? arm.measure.linked_completed_intentions : null, "intentions"],
     ];
     const body = node("tbody");
     for (const [label, get, unit] of rows) {
       const row = node("tr"); row.append(node("th", label, "sticky-first"));
       const values = arms.map(get);
-      for (const value of values) row.append(node("td", value === null ? "Unavailable" : `${formatNum(value)} ${unit}`));
+      for (const value of values) row.append(node("td", value === null ? "Unavailable" : `${isNum(value) ? formatNum(value) : value} ${unit}`));
       if (arms.length > 1) {
         const delta = values.every(isNum) ? values.at(-1) - values[0] : null;
         row.append(node("td", delta === null ? "Unavailable" : `${delta > 0 ? "+" : ""}${formatNum(delta)} ${unit}`));
@@ -512,6 +529,21 @@ export function createTestLabConsole({api, report, onNavigate}) {
       body.append(tr);
     }
     matrix.append(body); tableWrap.append(matrix); features.append(tableWrap); advanced.append(features);
+    const journalSection = node("section", undefined, "form-section");
+    journalSection.append(node("h2", "Journal allowance"),
+      node("p", "Completed entries per rolling 60 world minutes. Each arm has its own policy.", "muted"));
+    const journalFields = node("div", undefined, "field-grid advanced-grid");
+    draft.arms.forEach((arm, index) => {
+      const mode = selectInput(`arm_${index}_journal_mode`, [["unlimited", "Unlimited"], ["limited", "Limited"]],
+        arm.journal_limit == null ? "unlimited" : "limited");
+      const count = textInput(`arm_${index}_journal_limit`, arm.journal_limit ?? 10, "number");
+      count.min = "0"; count.max = "1000"; count.disabled = arm.journal_limit == null;
+      const countField = field(`${arm.name} completed entries`, count, "0–1,000 per world hour.");
+      countField.hidden = arm.journal_limit == null;
+      mode.addEventListener("change", () => { count.disabled = mode.value === "unlimited"; countField.hidden = count.disabled; });
+      journalFields.append(field(`${arm.name} journal policy`, mode), countField);
+    });
+    journalSection.append(journalFields); advanced.append(journalSection);
     const settingsSection = node("section", undefined, "form-section advanced-model-settings");
     settingsSection.append(node("h2", "Model and execution settings"));
     const settings = node("div", undefined, "field-grid advanced-grid");
@@ -562,6 +594,7 @@ export function createTestLabConsole({api, report, onNavigate}) {
     const arms = draft.arms.map((arm, index) => ({
       name: String(data.get(`arm_${index}_name`) ?? arm.name).trim(),
       opportunities: data.has(`arm_${index}_opportunities`), habituation: false,
+      journal_limit: data.get(`arm_${index}_journal_mode`) === "unlimited" ? null : Number(data.get(`arm_${index}_journal_limit`)),
       cognitive: Object.fromEntries(SWITCHES.map(key => [key, data.has(`arm_${index}_${key}`)])),
     }));
     draft = {name: String(data.get("name") ?? draft.name).trim(), model: String(data.get("model") ?? draft.model),
@@ -599,6 +632,7 @@ export function createTestLabConsole({api, report, onNavigate}) {
     if (!Number.isInteger(value.decisions) || value.decisions < 1 || value.decisions > 1000) errors.push("Decisions per arm must be 1–1,000.");
     if (value.arms.length < 1 || value.arms.length > 4 || value.arms.length * value.decisions > 2000) errors.push("The experiment may use 1–4 arms and at most 2,000 total decisions.");
     if (new Set(value.arms.map(arm => arm.name)).size !== value.arms.length || value.arms.some(arm => !arm.name || arm.name.length > 32)) errors.push("Arm names must be distinct and at most 32 characters.");
+    if (value.arms.some(arm => arm.journal_limit !== null && (!Number.isInteger(arm.journal_limit) || arm.journal_limit < 0 || arm.journal_limit > 1000))) errors.push("Journal allowance must be Unlimited or 0–1,000 per world hour.");
     if (value.device === "gpu" && !caps?.can_start_gpu) errors.push("GPU starts are restricted to the local owner session.");
     return errors;
   }
@@ -746,8 +780,9 @@ export function createTestLabConsole({api, report, onNavigate}) {
       activityRows.push(row); afterEvent = Math.max(afterEvent, row.event_id);
       const tr = node("tr");
       const tick = isNum(row.tick) ? `T+${formatNum(row.tick)} s` : "Unavailable";
-      tr.append(node("td", tick), node("td", `Arm ${armForActivity}`), node("td", row.kind || "Unavailable"),
-        node("td", row.summary || "Unavailable"), node("td", `#${row.event_id}`)); body.append(tr);
+      tr.append(node("td", row.utc ? new Date(row.utc).toLocaleString() + ` · ${tick}` : tick),
+        node("td", `Arm ${armForActivity}`), node("td", row.kind || "Unavailable"),
+        node("td", row.display || row.summary || "Unavailable"), node("td", `#${row.event_id}`)); body.append(tr);
     }
     if (!activityRows.length) body.replaceChildren();
     const wrap = viewNodes.activity.querySelector(".activity-table-wrap");

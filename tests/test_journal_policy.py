@@ -11,6 +11,22 @@ from yggdrasil.store import Store
 
 
 class JournalPolicyTests(unittest.TestCase):
+    def test_zero_allowance_removes_only_journal_action(self):
+        with tempfile.TemporaryDirectory() as folder, closing(Store(Path(folder) / "world.sqlite3")) as store:
+            archive = LocalArchive()
+            with store.transaction() as db:
+                state = store.state(db)
+                state["identity"] = {"id": store.resident_id, "name": "Alder", "description": "Here.",
+                                     **{key: [] for key in ("interest", "preference", "goal", "project", "relationship")}}
+                state["config"]["behavior"] = {"version": 1, "journal_limit": 0}
+                choices = offer(state, db, store, archive)
+                self.assertNotIn("reflect", choices)
+                self.assertIn("idle", choices)
+                self.assertIsNone(journal_allowance(db, state, store.resident_id)["next_tick"])
+                with self.assertRaises(Rejected):
+                    Actions(store, archive).execute(db, state, {"choice": "reflect", "title": "No",
+                        "body": "A journal entry."}, "zero-policy-attempt", {})
+
     def test_rolling_allowance_rejection_and_restart(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "world.sqlite3"

@@ -184,4 +184,4 @@ class WelcomeLetterTests(unittest.TestCase):
             with closing(Store(fixture, create=False)) as lab_store:
                 self.assertEqual(lab_store.db.execute(
                     "SELECT count(*) FROM artifacts WHERE kind='welcome_letter'").fetchone()[0], 0)
-                self.assertFalse(lab_store.state(lab_store.db)["config"]["welcome_letter"])
+                self.assertTrue(lab_store.state(lab_store.db)["config"]["welcome_letter"])
