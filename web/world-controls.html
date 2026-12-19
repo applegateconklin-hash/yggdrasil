@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>World controls · YGGDRASIL</title>
+  <link rel="stylesheet" href="/world-controls/style.css">
+  <script type="module" src="/world-controls/app.js"></script>
+</head>
+<body>
+  <main class="workspace">
+    <section class="panel">
+      <h1>World controls</h1>
+      <p id="connection" role="status" aria-live="polite">Connecting to the Windows host…</p>
+      <form id="pair" class="fields" hidden>
+        <label>Pairing code <input name="code" required minlength="16" maxlength="16" autocomplete="off"
+          autocapitalize="off" spellcheck="false"></label>
+        <label>Device name <input name="label" required maxlength="64" autocomplete="off"></label>
+        <button type="submit">Request world control access</button>
+      </form>
+      <div id="operations" hidden>
+        <div class="actions">
+          <button type="button" id="start">Start world</button>
+          <button type="button" id="stop">Stop world</button>
+          <button type="button" id="last-request" hidden>Check last request</button>
+          <a href="/" id="open">Open WATCHTOWER</a>
+        </div>
+        <details>
+          <summary>Start a fresh world</summary>
+          <p>The current world is kept in World Manager. A separate inhabitant will awaken in the new world.</p>
+          <form id="fresh" class="fields">
+            <label>New world name <input name="name" required maxlength="64"></label>
+            <label><input name="confirm" type="checkbox" required> Start a separate world</label>
+            <button type="submit">Start fresh world</button>
+          </form>
+        </details>
+      </div>
+      <p id="notice" role="alert" hidden></p>
+    </section>
+  </main>
+</body>
+</html>

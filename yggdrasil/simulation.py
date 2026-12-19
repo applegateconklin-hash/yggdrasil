@@ -654,6 +654,7 @@ class Simulation:
             db = self.store.db
             state = self.world(db)
             state["world_runtime"] = self.runtime_id
+            state["world_id"] = self.store.world_id
             state["sky"] = self.sky.view(state)
             state["visitor"] = state["visitor"].copy()
             if self.presence.visit and not self.presence.alive():

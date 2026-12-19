@@ -135,6 +135,7 @@ class LocalServer(ThreadingHTTPServer):
             "stopping": self.closing, "pid": os.getpid(), "ollama_port": self.ollama_port,
             "world": world_key(sim.store.path) if sim else None, "model": model,
             "world_id": sim.store.world_id if sim else None, "schema_version": CURRENT_VERSION,
+            "world_runtime": sim.runtime_id if sim else None,
         }
 
 
@@ -609,6 +610,10 @@ class LocalHandler(BaseHTTPRequestHandler):
                 elif action.startswith("steward/"):
                     result = sim.steward(action.removeprefix("steward/"), data)
                 else:
+                    if action == "shutdown" and data and data != {
+                        "world": sim.store.world_id, "revision": sim.runtime_id
+                    }:
+                        raise RequestDenied(409, "The selected world changed before shutdown.")
                     result = sim.admin(action, data)
                     if action == "restore" and self.server.watchtower:
                         self.server.watchtower.invalidate()
@@ -686,6 +691,8 @@ class WatchtowerHandler(LocalHandler):
         token = self.cookie(COOKIE)
         info = access.identify(token)
         result = {"transport": "private", "paired": info is not None}
+        if self.server.world_controls:
+            result["world_controls"] = True
         if info:
             result.update(mode=info[0], modes=sorted(set(info[2]) | {"observer"}),
                           archive="observer" in info[2], csrf=access.csrf(token))
@@ -726,10 +733,11 @@ class WatchtowerHandler(LocalHandler):
 
 
 class WatchtowerServer(LocalServer):
-    def __init__(self, port, simulation, access, *, flow=None, test_lab=None):
+    def __init__(self, port, simulation, access, *, flow=None, test_lab=None, world_controls=False):
         self.sim = simulation
         self.closing = False
         self.watchtower = access
+        self.world_controls = world_controls
         self.flow = flow or threading.RLock()
         self.manager = None
         self.test_lab = test_lab
@@ -758,6 +766,7 @@ def main():
                         help="Run the disposable Test Lab UI without starting an inhabitant simulation.")
     parser.add_argument("--empty-world-lab", action="store_true",
                         help="Open a new isolated World Laboratory with no resident world selected.")
+    parser.add_argument("--watchtower-world-controls", action="store_true", help="Show the separately hosted controls link.")
     parser.add_argument("--open", action=argparse.BooleanOptionalAction, default=False,
                         help="Open the world in the default browser.")
     args = parser.parse_args()
@@ -850,7 +859,7 @@ def main():
                 access = None
             if access:
                 proxy = runtime.enter_context(WatchtowerServer(args.watchtower_port, sim, access,
-                                                                 flow=server.flow, test_lab=lab))
+                    flow=server.flow, test_lab=lab, world_controls=args.watchtower_world_controls))
                 worker = threading.Thread(target=proxy.serve_forever, name="yggdrasil-watchtower", daemon=True)
                 worker.start()
                 runtime.callback(worker.join, 3)
