@@ -152,6 +152,21 @@ class AdapterFixture(unittest.TestCase):
         self.assertEqual(self.adapter.read_file(self.adapter.context(), self.project, "main.py")["text"],
                          "original\n")
 
+    def test_environment_lifecycle_attribution(self):
+        created = ExecutionAdapterV1.create_environment(self.root, "install-C", "world-C", "resident-C",
+                                                         request_id="synthetic-create-1")
+        environment_id = created.meta["environment_id"]
+        self.assertEqual(created.creation_receipt["request_id"], "synthetic-create-1")
+        self.assertEqual(created.creation_receipt["environment_id"], environment_id)
+        closed = created.close_environment(created.context("synthetic-close-1"))
+        self.assertTrue(closed["closed"])
+        reopened = ExecutionAdapterV1.create_environment(self.root, "install-C", "world-C", "resident-C",
+                                                          request_id="synthetic-create-1")
+        self.assertEqual(reopened.meta["environment_id"], environment_id)
+        self.assertTrue(reopened.creation_receipt["replayed"])
+        receipt = reopened.destroy_disposable_environment(reopened.context("synthetic-destroy-1"))
+        self.assertTrue(receipt["destroyed"])
+
     def test_storage_quota_and_sandbox_unavailable(self):
         small = Limits(file_bytes=1024, storage_bytes=2048)
         self.adapter.limits = small
@@ -179,6 +194,7 @@ class AdapterFixture(unittest.TestCase):
         self.assertIn("input(prompt)", self.adapter.get_reference(self.adapter.context(), "input")["reference"]["functions"])
         self.assertTrue(self.adapter.search_reference(self.adapter.context(), "JSON")["matches"])
         self.assertTrue(self.adapter.bookmark_reference(self.adapter.context(), "json")["bookmarked"])
+        self.assertEqual(self.adapter.list_bookmarks(self.adapter.context())["topics"], ["json"])
 
 
 @unittest.skipUnless(RUNTIME.available(), "Pinned project-local WASI runtime not bootstrapped")

@@ -85,14 +85,26 @@ class ExecutionAdapterV1:
     @classmethod
     def create_environment(cls, root: Path, installation_id: str, world_id: str,
                            resident_id: str, runtime: WasiRuntime | None = None,
-                           limits: Limits = Limits(), *, disposable: bool = True):
+                           limits: Limits = Limits(), *, disposable: bool = True,
+                           request_id: str | None = None, runtime_incarnation: str | None = None):
         for value in (installation_id, world_id, resident_id):
             if not _identifier(value):
                 raise AdapterError("invalid_identity", "Invalid synthetic identity")
+        request_id = request_id or uuid.uuid4().hex
+        if not _identifier(request_id):
+            raise AdapterError("invalid_request", "Invalid creation request ID")
         root = Path(root).resolve()
         root.mkdir(parents=True, exist_ok=True)
-        env_id = uuid.uuid4().hex
+        env_id = uuid.uuid5(uuid.NAMESPACE_URL, _json([str(root), installation_id, world_id,
+                                                       resident_id, request_id])).hex
         path = root / f"{env_id}.sqlite3"
+        if path.is_file():
+            instance = cls.open_environment(root, env_id, installation_id, world_id, resident_id,
+                                            runtime=runtime, limits=limits)
+            instance.creation_receipt = instance._receipt(instance.context(request_id, runtime_incarnation),
+                "create_environment", {"disposable": disposable},
+                lambda: {"created": True, "environment_id": env_id})
+            return instance
         connection = sqlite3.connect(path, check_same_thread=False)
         try:
             connection.executescript("""
@@ -128,13 +140,18 @@ class ExecutionAdapterV1:
             path.unlink(missing_ok=True)
             raise
         connection.close()
-        return cls.open_environment(root, env_id, installation_id, world_id, resident_id,
-                                    runtime=runtime, limits=limits)
+        instance = cls.open_environment(root, env_id, installation_id, world_id, resident_id,
+                                        runtime=runtime, limits=limits)
+        instance.creation_receipt = instance._receipt(instance.context(request_id, runtime_incarnation),
+            "create_environment", {"disposable": disposable},
+            lambda: {"created": True, "environment_id": env_id})
+        return instance
 
     @classmethod
     def open_environment(cls, root: Path, environment_id: str, installation_id: str,
                          world_id: str, resident_id: str, runtime: WasiRuntime | None = None,
-                         limits: Limits = Limits()):
+                         limits: Limits = Limits(), *, request_id: str | None = None,
+                         runtime_incarnation: str | None = None):
         if not re.fullmatch(r"[0-9a-f]{32}", environment_id):
             raise AdapterError("invalid_identity", "Invalid environment ID")
         path = Path(root).resolve() / f"{environment_id}.sqlite3"
@@ -147,6 +164,9 @@ class ExecutionAdapterV1:
             instance.close_environment()
             raise AdapterError("identity_mismatch", "Environment identity does not match")
         instance._recover_interrupted()
+        if request_id is not None:
+            instance.open_receipt = instance._receipt(instance.context(request_id, runtime_incarnation),
+                "open_environment", {}, lambda: {"opened": True, "environment_id": environment_id})
         return instance
 
     def __init__(self, path: Path, runtime: WasiRuntime | None, limits: Limits):
@@ -703,34 +723,59 @@ class ExecutionAdapterV1:
             "version": ReferenceLibrary.version, "topics": ReferenceLibrary.topics()})
 
     def search_reference(self, ctx: Identity, keyword: str):
-        return self._receipt(ctx, "search_reference", {"keyword": keyword}, lambda: {
-            "version": ReferenceLibrary.version, "matches": ReferenceLibrary.search(keyword)})
+        def action():
+            try:
+                matches = ReferenceLibrary.search(keyword)
+            except ValueError:
+                raise AdapterError("invalid_search", "Search term must be 1 to 80 characters") from None
+            return {"version": ReferenceLibrary.version, "matches": matches}
+        return self._receipt(ctx, "search_reference", {"keyword": keyword}, action)
 
     def get_reference(self, ctx: Identity, topic: str):
-        return self._receipt(ctx, "get_reference", {"topic": topic}, lambda: {
-            "version": ReferenceLibrary.version, "reference": ReferenceLibrary.get(topic)})
+        def action():
+            try:
+                reference = ReferenceLibrary.get(topic)
+            except ValueError:
+                raise AdapterError("not_found", "Reference topic does not exist") from None
+            return {"version": ReferenceLibrary.version, "reference": reference}
+        return self._receipt(ctx, "get_reference", {"topic": topic}, action)
 
     def bookmark_reference(self, ctx: Identity, topic: str):
         def action():
-            ReferenceLibrary.get(topic)
+            try:
+                ReferenceLibrary.get(topic)
+            except ValueError:
+                raise AdapterError("not_found", "Reference topic does not exist") from None
             self.db.execute("INSERT OR IGNORE INTO bookmarks VALUES (?,?)", (topic, _now()))
             return {"topic": topic, "bookmarked": True}
         return self._receipt(ctx, "bookmark_reference", {"topic": topic}, action)
 
-    def close_environment(self):
+    def list_bookmarks(self, ctx: Identity):
+        return self._receipt(ctx, "list_bookmarks", {}, lambda: {
+            "topics": [row[0] for row in self.db.execute("SELECT topic FROM bookmarks ORDER BY topic LIMIT 32")]})
+
+    def close_environment(self, ctx: Identity | None = None):
         if self.closed:
             return
         with self.lock:
+            receipt = (self._receipt(ctx, "close_environment", {},
+                                     lambda: {"environment_id": self.meta["environment_id"], "closed": True})
+                       if ctx is not None else None)
             for execution_id, program in list(self.active.items()):
                 program.terminate("service_interruption")
                 self._refresh(execution_id)
             self.db.close()
             self.lease.close()
             self.closed = True
+            return receipt
 
-    def destroy_disposable_environment(self):
+    def destroy_disposable_environment(self, ctx: Identity | None = None):
         if self.meta["disposable"] != "1":
             raise AdapterError("preservation_required", "Only disposable environments may be destroyed")
+        receipt = (self._receipt(ctx, "destroy_disposable_environment", {},
+                                 lambda: {"environment_id": self.meta["environment_id"], "destroyed": True})
+                   if ctx is not None and not self.closed else None)
         self.close_environment()
         for suffix in ("", "-wal", "-shm", ".lock"):
             self.path.with_name(self.path.name + suffix).unlink(missing_ok=True)
+        return receipt
