@@ -522,11 +522,15 @@ function paintFeed() {
   } else if (feedTab === "journal") {
     rows = simulation.creations.filter(x => x.kind === "reflect").map(item => {
       const row = node("article", undefined, "feed-record");
+      const eventUtc = simulation.events.find(event => event.id === Number(item.updated_event))?.utc;
+      const recordedAt = item.recorded_at || item.updated_at || eventUtc;
       const open = button(item.title, async () => {
         const full = await api(`creations/${encodeURIComponent(item.id)}`);
-        openReading("JOURNAL", full.title, full.body, `Event ${full.event_id}`);
+        const fullEventUtc = simulation.events.find(event => event.id === Number(full.updated_event || full.event_id))?.utc;
+        openReading("JOURNAL", full.title, full.body,
+          `${fullEventUtc ? localTime(fullEventUtc) + " · " : ""}Event ${full.event_id}`);
       }, "linklike");
-      row.append(open, node("small", `${localTime(item.recorded_at || item.updated_at)} · Journal · Event ${item.updated_event}`));
+      row.append(open, node("small", `${localTime(recordedAt)} · Journal · Event ${item.updated_event}`));
       if (item.excerpt) row.append(muted(item.excerpt));
       return row;
     });
