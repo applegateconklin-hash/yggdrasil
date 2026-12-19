@@ -25,7 +25,7 @@ final class ServerOrigin {
             String path = url.getRawPath();
             if (!"https".equalsIgnoreCase(url.getScheme()) || host == null ||
                     url.getRawUserInfo() != null || url.getRawQuery() != null || url.getRawFragment() != null ||
-                    !(path.isEmpty() || path.equals("/") || path.equals("/world-controls/")) ||
+                    !(path.isEmpty() || path.equals("/") || path.equals("/world-controls/") || path.equals("/watchtower/")) ||
                     !HOST.matcher(host.toLowerCase(Locale.ROOT)).matches() ||
                     url.getPort() == 0 || url.getPort() > 65535 || url.getRawAuthority().endsWith(":")) {
                 throw new IllegalArgumentException();

@@ -1,0 +1,382 @@
+"""Independent private WATCHTOWER management, backed by the existing World Manager."""
+
+import argparse
+from contextlib import closing
+from datetime import datetime, timezone
+from hashlib import sha256
+from http.server import ThreadingHTTPServer
+import json
+import sqlite3
+from pathlib import Path
+from secrets import token_urlsafe
+import threading
+import time
+from urllib.parse import urlsplit, parse_qs
+import uuid
+
+import psutil
+
+from . import desktop, world_manager
+from .actions import Rejected
+from .host_control import HostControlHandler, Lifecycle, ReceiptBook, REQUEST_ID, send
+from .management_projection import Catalog, ReviewCursors, activity_progress
+from .server import RequestDenied
+from .store import FileLease
+from .watchtower import DeviceAccess, TOKEN
+
+
+PREFIX = "/watchtower"
+COOKIE = "__Host-yggdrasil-management"
+ROLES = {"observe", "mail", "control"}
+ASSETS = {"/": ("management.html", "text/html; charset=utf-8"),
+          "/management.js": ("management.js", "text/javascript; charset=utf-8"),
+          "/management.css": ("management.css", "text/css; charset=utf-8")}
+
+
+class RuntimeBridge:
+    """Single active runtime only. No second scheduler or inference service."""
+
+    def __init__(self, settings):
+        self.settings = settings
+        self.lifecycle = Lifecycle(settings)
+
+    def status(self):
+        probe = desktop.probe(self.settings)
+        if probe is None:
+            return {"state": "stopped", "world": None, "instance": None}
+        if not probe.get("ready"):
+            return {"state": "starting", "world": probe.get("world_id"),
+                    "instance": probe.get("world_runtime")}
+        state = self.lifecycle.owner_api("/api/state")
+        if state.get("world_id") != probe.get("world_id") or state.get("world_runtime") != probe.get("world_runtime"):
+            raise RuntimeError("World changed during health sampling; refresh before operating.")
+        status = state["status"]
+        progress = activity_progress(state["activity"], state["tick"])
+        phase = ("stopping" if status["stopping"] else "inference_in_progress" if status["busy"]
+                 else "failure" if status["error"] or not status["worker_alive"] else "paused" if status["paused"]
+                 else "waiting" if progress["duration_elapsed"] or state["activity"]["kind"] in {
+                     "idle", "waiting", "resting"} else "running")
+        return {"state": phase, "world": state["world_id"], "instance": state["world_runtime"],
+                "status": status, "activity": state["activity"], "location": state["place"],
+                "activity_progress": progress,
+                "waiting_reason": ("Activity duration elapsed; waiting for the next decision" if
+                    progress["duration_elapsed"] else "Resident-selected quiet activity") if phase == "waiting" else None,
+                "pid": probe["pid"], "world_tick": state["tick"]}
+
+    def perform(self, action, world, instance, data):
+        if action == "start":
+            # Acquire the established launcher mutex; WorldManager protects selection with its own lease.
+            desktop.DESKTOP_DATA.mkdir(parents=True, exist_ok=True)
+            with closing(FileLease(desktop.DESKTOP_DATA / "launch.lock")):
+                if desktop.probe(self.settings) is not None:
+                    raise Rejected("An existing runtime must stop before starting a different world.")
+                with closing(world_manager.WorldManager(self.settings.world, self.settings.world_id, empty=True)) as manager:
+                    item = manager.find(world)
+                    manager.verify_world(item)
+                    with manager.update() as db:
+                        db.execute("UPDATE selection SET selected=? WHERE singleton=1", (world,))
+                        manager.audit(db, "watchtower-select", world)
+                _, problem = desktop.ensure_ollama(self.settings)
+                if problem:
+                    raise Rejected("Local Ollama is unavailable. No model was downloaded.")
+                desktop.start_backend(self.settings)
+            return self.status()
+        if action == "stop":
+            self.lifecycle.stop_world(world, instance)
+            return self.status()
+        if action == "restart":
+            self.lifecycle.owner_api("/api/admin/world-manager/restart", {"world": world, "revision": instance})
+            return self.status()
+        return self.lifecycle.owner_api("/api/admin/watchtower-command",
+                                        {"world": world, "instance": instance, "action": action, "data": data})
+
+
+class Management:
+    def __init__(self, base, root, bridge, expected_base=None, *, clock=time.time):
+        self.root, self.bridge, self.clock = root.resolve(), bridge, clock
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.catalog = Catalog(base, expected_base)
+        self.catalog.registered()  # fail before creating authority if registry is unavailable
+        self.receipts = ReceiptBook(self.root / "operations.sqlite3")
+        self.cursors = ReviewCursors(self.root / "reviews.sqlite3")
+        self.operation = threading.Lock()
+
+    def health(self):
+        try:
+            result = self.bridge.status()
+        except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+            result = {"state": "disconnected", "world": None, "instance": None,
+                      "error": str(exc)}
+        return {**result, "sampled_at": self.clock(), "expires_at": self.clock()+10,
+                "concurrency": "One world runtime; simultaneous workers are not supported."}
+
+    def overview(self, observe=True):
+        items, selected = self.catalog.registered()
+        health = self.health()
+        worlds = []
+        for item in items:
+            runtime = health if health.get("world") == item.id else {
+                "state": "unknown" if health["state"] in {"disconnected", "starting"} else "stopped",
+                "instance": None, "sampled_at": health["sampled_at"], "expires_at": health["expires_at"]}
+            view = {"world": item.id, "name": item.label, "selected": item.id == selected, "runtime": runtime}
+            if observe:
+                try:
+                    record = self.catalog.observe(item.id, summary=True)
+                    view.update({key: record[key] for key in ("resident", "resident_id", "location",
+                                "last_successful_decision", "seconds_since_decision", "last_reading", "latest_event")})
+                except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+                    view["error"] = str(exc)
+            worlds.append(view)
+        return {"worlds": worlds, "health": health, "selected": selected, "observed_at": self.clock()}
+
+    def request_status(self, device, key):
+        if not isinstance(key, str) or not REQUEST_ID.fullmatch(key):
+            raise Rejected("Invalid operation identifier.")
+        receipt = self.receipts.lookup(device, key)
+        return ({"receipt": "unknown"} if receipt is None else {"receipt": "unconfirmed"} if receipt[1] is None
+                else {"receipt": "completed", "result": json.loads(receipt[1])})
+
+    def perform(self, device, action, data):
+        if action not in {"start", "stop", "pause", "resume", "restart", "mail-send", "mail-read"}:
+            raise Rejected("Unknown management operation.")
+        if not isinstance(data, dict) or set(data) != {"world", "instance", "request_id", "data"}:
+            raise Rejected("Use the current world runtime and a durable request identifier.")
+        key = data["request_id"]
+        if not isinstance(key, str) or not REQUEST_ID.fullmatch(key) or not isinstance(data["data"], dict):
+            raise Rejected("Invalid operation envelope.")
+        if not action.startswith("mail-") and data["data"]:
+            raise Rejected("Lifecycle commands do not accept additional fields.")
+        digest = sha256(json.dumps([action, data], sort_keys=True, allow_nan=False).encode()).hexdigest()
+        if not self.operation.acquire(blocking=False):
+            raise RequestDenied(409, "Another management operation is in progress.")
+        try:
+            prior = self.receipts.lookup(device, key)
+            if prior:
+                if prior[0] != digest:
+                    raise RequestDenied(409, "Request identifier belongs to another command.")
+                if prior[1] is None:
+                    raise RequestDenied(409, "Previous operation is unconfirmed. Inspect state; do not repeat it.")
+                return json.loads(prior[1]) | {"replayed": True}
+            items, _ = self.catalog.registered()
+            if data["world"] not in {item.id for item in items}:
+                raise Rejected("Unknown registered world.")
+            health = self.health()
+            if health["state"] in {"disconnected", "starting", "stopping"}:
+                raise RequestDenied(409, "Runtime health is not authoritative enough for this operation.")
+            if action == "start":
+                if health["state"] != "stopped" or data["instance"] is not None:
+                    raise RequestDenied(409, "Stop the existing runtime first. Concurrent worlds are unavailable.")
+            elif (health["state"] == "stopped" or health["world"] != data["world"]
+                  or not data["instance"] or data["instance"] != health["instance"]):
+                raise RequestDenied(409, "World is stopped or runtime changed. Refresh before operating.")
+            self.receipts.begin(device, key, digest)
+            # Failures after this point are unconfirmed unless the adapter proves no effect.
+            # Never replay a possibly applied write following a network or process failure.
+            result = self.bridge.perform(action, data["world"], data["instance"], data["data"])
+            result = {"operation": action, "world": data["world"], "result": result, "completed_at": self.clock()}
+            self.receipts.complete(device, key, result)
+            return result
+        finally:
+            self.operation.release()
+
+
+class ManagementHandler(HostControlHandler):
+    def dispatch(self, post):
+        try:
+            super().dispatch(post)
+        except sqlite3.Error:
+            self.response(503, {"error": "Registered data is unavailable or incompatible. Inspect host diagnostics."})
+
+    def route(self, post):
+        parsed = urlsplit(self.path)
+        path = parsed.path
+        if parsed.scheme or parsed.netloc or parsed.fragment:
+            raise RequestDenied(404, "Unknown management resource.")
+        if path == PREFIX or path.startswith(PREFIX+"/"):
+            path = path[len(PREFIX):] or "/"
+        if self.server.closing:
+            raise RequestDenied(503, "Management is shutting down.")
+        if path.startswith("/local/"):
+            self.local_route(path, post)
+            return
+        navigation = (not post and path == "/" and self.headers.get("Sec-Fetch-Mode") == "navigate"
+                      and self.headers.get("Host") == urlsplit(self.server.watchtower.origin).netloc)
+        if not self.authorized(post) and not navigation:
+            raise RequestDenied(403, "Use the approved private HTTPS origin.")
+        if not post and path in ASSETS:
+            name, mime = ASSETS[path]
+            self.response(200, (desktop.PROJECT / "web" / name).read_bytes(), mime)
+            return
+        access, service = self.server.watchtower, self.server.management
+        token = self.cookie(COOKIE)
+        identity = access.identify(token)
+        if path == "/api/session" and not post:
+            self.response(200, {"paired": bool(identity), "roles": sorted(identity[2]) if identity else [],
+                                "csrf": access.csrf(token) if identity else None,
+                                **({} if identity else access.pair_state(self.cookie(COOKIE+"-pending")))})
+            return
+        if post and path == "/api/pair":
+            data = self.read_json()
+            if set(data) != {"code", "label"}:
+                raise Rejected("Enter a pairing code and device name.")
+            pending, confirmation = access.submit(data["code"], data["label"])
+            self.response(200, {"confirmation": confirmation}, cookies=[self.cookie_header(COOKIE+"-pending", pending, 300)])
+            return
+        if post and path == "/api/activate":
+            if self.read_json():
+                raise Rejected("Unexpected activation fields.")
+            token, _, _ = access.activate(self.cookie(COOKIE+"-pending"))
+            self.response(200, {"paired": True}, cookies=[self.cookie_header(COOKIE, token, 43200),
+                                                         self.cookie_header(COOKIE+"-pending", "", 0)])
+            return
+        if not identity:
+            raise RequestDenied(401, "Pair this phone with the management service on the host.")
+        if post and not access.check_csrf(token, self.headers.get("X-Yggdrasil-CSRF", "")):
+            raise RequestDenied(403, "Device session validation is missing.")
+        roles, query = set(identity[2]), parse_qs(parsed.query)
+        required = "mail" if path == "/api/inbox" or path.startswith("/api/command/mail-") else (
+            "control" if path.startswith("/api/command/") or path == "/api/resources" else "observe")
+        if path.startswith("/api/requests/") and not post:
+            self.response(200, service.request_status(identity[1], path.rsplit("/",1)[-1]))
+            return
+        if required not in roles and path != "/api/overview":
+            raise RequestDenied(403, "This device does not have "+required+" permission.")
+        if not post and path == "/api/overview":
+            self.response(200, service.overview(observe="observe" in roles))
+        elif not post and path == "/api/world":
+            world = query.get("world", [""])[0]
+            before = query.get("before", [None])[0]
+            record = service.catalog.observe(world, before=int(before) if before else None)
+            health = service.health()
+            record["runtime"] = health if health.get("world") == world else {
+                "state": "unknown" if health["state"] in {"disconnected", "starting"} else "stopped",
+                "instance": None, "sampled_at": health["sampled_at"], "expires_at": health["expires_at"]}
+            self.response(200, record)
+        elif not post and path == "/api/digest":
+            world = query.get("world", [""])[0]
+            self.response(200, service.catalog.digest(world, query.get("period", ["since_visit"])[0],
+                                                     service.cursors.get("Matthew", world)))
+        elif post and path == "/api/review":
+            data = self.read_json()
+            if set(data) != {"world", "through_event"}:
+                raise Rejected("Choose the reviewed world and event boundary.")
+            maximum = service.catalog.observe(data["world"])["latest_event"]
+            self.response(200, {"cursor": service.cursors.acknowledge("Matthew", data["world"], data["through_event"], maximum)})
+        elif not post and path == "/api/inbox":
+            world = query.get("world", [None])[0]
+            before = query.get("before", [None])[0]
+            worlds = [world] if world else [item.id for item in service.catalog.registered()[0]]
+            self.response(200, {"runtime": service.health(),
+                                "worlds": [service.catalog.inbox(item, int(before) if before else None) for item in worlds]})
+        elif not post and path == "/api/resources":
+            memory = psutil.virtual_memory()
+            self.response(200, {"sampled_at": service.clock(), "cpu_percent": psutil.cpu_percent(interval=.1),
+                                "memory_available_bytes": memory.available, "memory_total_bytes": memory.total,
+                                "gpu": "Unavailable: management does not load or probe model inference.",
+                                "runtime": service.health()})
+        elif post and path.startswith("/api/command/"):
+            self.response(200, service.perform(identity[1], path.rsplit("/",1)[-1], self.read_json()))
+        else:
+            raise RequestDenied(404, "Unknown management resource or method.")
+
+    def local_route(self, path, post):
+        import hmac
+        server = self.server
+        auth = self.headers.get("Authorization", "")
+        if (self.headers.get("Host") != urlsplit(server.local_origin).netloc
+                or self.headers.get("Origin") != server.local_origin or not auth.isascii()
+                or not hmac.compare_digest(auth, "Bearer "+server.operator_key)):
+            raise RequestDenied(403, "Use the local management operator credential.")
+        access = server.watchtower
+        if path == "/local/status" and not post:
+            self.response(200, {"application": "YGGDRASIL WATCHTOWER Management", **access.list_devices()})
+            return
+        if not post:
+            raise RequestDenied(405, "Use POST for operator actions.")
+        data = self.read_json()
+        if path == "/local/challenge" and set(data) == {"roles"}:
+            result = access.challenge(data["roles"])
+        elif path in {"/local/approve", "/local/revoke"} and set(data) == {"id"}:
+            result = access.approve(data["id"]) if path.endswith("approve") else access.revoke(data["id"])
+        elif path == "/local/shutdown" and not data:
+            if not server.management.operation.acquire(blocking=False):
+                raise RequestDenied(409, "An operation is still in progress.")
+            server.closing = True
+            result = {"stopping": True, "resident_runtime_unchanged": True}
+            threading.Thread(target=server.shutdown, daemon=True).start()
+        else:
+            raise Rejected("Unknown local management operation.")
+        self.response(200, result)
+
+
+class ManagementServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, port, service, access, operator_key):
+        self.management, self.watchtower, self.operator_key = service, access, operator_key
+        self.closing = False
+        super().__init__(("127.0.0.1", port), ManagementHandler)
+        self.local_origin = f"http://127.0.0.1:{self.server_port}"
+        self.origin = access.origin
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", nargs="?", default="serve", choices=[
+        "serve", "status", "challenge", "approve", "revoke", "stop-service"])
+    parser.add_argument("--config", required=True, type=Path)
+    parser.add_argument("--root", required=True, type=Path, help="Separate private management data directory")
+    parser.add_argument("--port", type=int, default=8780)
+    parser.add_argument("--roles", nargs="+", choices=sorted(ROLES), default=["observe"])
+    parser.add_argument("--device", help="Exact pending or enrolled device identity")
+    args = parser.parse_args()
+    settings = desktop.load_settings(args.config)
+    if not settings.watchtower_origin:
+        parser.error("An approved private HTTPS origin is required.")
+    root = args.root.absolute()
+    if root.resolve() != root:
+        parser.error("Management root cannot be redirected.")
+    if not 1 <= args.port <= 65535:
+        parser.error("Choose a management port between 1 and 65535.")
+    if args.action != "serve":
+        keyfile = root / "operator.key"
+        if keyfile.resolve() != keyfile:
+            parser.error("Operator credential is redirected.")
+        key = keyfile.read_text(encoding="ascii")
+        if not TOKEN.fullmatch(key):
+            parser.error("Invalid management operator credential.")
+        action = "shutdown" if args.action == "stop-service" else args.action
+        data = None if action == "status" else {"roles": args.roles} if action == "challenge" else {}
+        if action in {"approve", "revoke"}:
+            if not args.device:
+                parser.error("Use --device with the exact host-confirmed device identity.")
+            data = {"id": args.device}
+        print(json.dumps(send(f"http://127.0.0.1:{args.port}", PREFIX+"/local/"+action, data, key), indent=2))
+        return
+    root.mkdir(parents=True, exist_ok=True)
+    with closing(FileLease(root / "management.lock")):
+        service = Management(settings.world, root, RuntimeBridge(settings), settings.world_id)
+        identity = root / "installation.json"
+        for file in (identity, root / "operator.key", root / "devices.sqlite3"):
+            if file.resolve() != file:
+                parser.error("Management identity or security storage is redirected.")
+        if not identity.exists():
+            with identity.open('x', encoding='utf-8') as handle:
+                json.dump({"id": uuid.uuid4().hex, "base": str(settings.world.resolve())}, handle)
+        record = json.loads(identity.read_text(encoding='utf-8'))
+        if record['base'] != str(settings.world.resolve()):
+            parser.error("Management authority belongs to another registered installation.")
+        keyfile = root / "operator.key"
+        if not keyfile.exists():
+            with keyfile.open('x', encoding='ascii') as handle:
+                handle.write(token_urlsafe(32))
+        key = keyfile.read_text(encoding='ascii')
+        if not TOKEN.fullmatch(key):
+            parser.error("Invalid management operator credential.")
+        access = DeviceAccess(root / "devices.sqlite3", record['id'], settings.watchtower_origin, pairing_modes=ROLES)
+        with ManagementServer(args.port, service, access, key) as server:
+            server.serve_forever(poll_interval=.25)
+
+
+if __name__ == "__main__":
+    main()

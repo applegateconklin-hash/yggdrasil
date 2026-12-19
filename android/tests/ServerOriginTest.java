@@ -5,6 +5,7 @@ public final class ServerOriginTest {
         ServerOrigin configured = ServerOrigin.parse(" https://WATCHTOWER.test-tailnet.ts.net:8443/world-controls/ ");
         check(configured.value.equals("https://watchtower.test-tailnet.ts.net:8443"));
         check(configured.allows("https://watchtower.test-tailnet.ts.net:8443/api/state"));
+        check(ServerOrigin.parse("https://watchtower.test-tailnet.ts.net/watchtower/").value.equals("https://watchtower.test-tailnet.ts.net"));
         ServerOrigin standard = ServerOrigin.parse("https://watchtower.test-tailnet.ts.net:443/");
         check(standard.allows("https://watchtower.test-tailnet.ts.net"));
         check(!configured.allows("https://watchtower.test-tailnet.ts.net/api/state"));
@@ -22,7 +23,7 @@ public final class ServerOriginTest {
             try { ServerOrigin.parse(input); throw new AssertionError(input); }
             catch (IllegalArgumentException expected) { }
         }
-        System.out.println("21 origin and navigation checks passed.");
+        System.out.println("22 origin and navigation checks passed.");
     }
 
     private static void check(boolean value) {

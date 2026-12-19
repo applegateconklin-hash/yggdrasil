@@ -49,7 +49,7 @@ public final class MainActivity extends Activity {
     private static final int SURFACE = Color.rgb(25, 36, 28);
     private static final int GOLD = Color.rgb(221, 194, 135);
     private static final int TEXT = Color.rgb(238, 237, 224);
-    private static final String[] TABS = {"world", "talk", "history", "controls"};
+    private static final String[] TABS = {"world", "talk", "history", "controls", "manage"};
     private final Button[] nav = new Button[TABS.length];
     private final ScheduledExecutorService storageWorker = Executors.newSingleThreadScheduledExecutor();
     private ScheduledFuture<?> storageCheckpoint;
@@ -170,7 +170,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout bottom = new LinearLayout(this);
         bottom.setBackgroundColor(SURFACE);
-        String[] labels = {"World", "Talk", "History", "Controls"};
+        String[] labels = {"World", "Talk", "History", "Controls", "Manage"};
         for (int i = 0; i < TABS.length; i++) {
             final String tab = TABS[i];
             nav[i] = button(labels[i]);
@@ -238,7 +238,7 @@ public final class MainActivity extends Activity {
             nav[i].setSelected(selected);
             nav[i].setTextColor(selected ? GOLD : TEXT);
         }
-        String url = origin.value + (tab.equals("controls") ? "/world-controls/" : "/");
+        String url = origin.value + (tab.equals("manage") ? "/watchtower/" : tab.equals("controls") ? "/world-controls/" : "/");
         if (ready && !failed && url.equals(web.getUrl())) jump();
         else {
             failed = false;
@@ -312,8 +312,9 @@ public final class MainActivity extends Activity {
                 ready = false;
                 failed = false;
                 disconnectExport();
-                section = Uri.parse(url).getPath().startsWith("/world-controls") ? "controls" :
-                        section.equals("controls") ? "world" : section;
+                section = Uri.parse(url).getPath().startsWith("/watchtower") ? "manage" :
+                        Uri.parse(url).getPath().startsWith("/world-controls") ? "controls" :
+                        (section.equals("controls") || section.equals("manage")) ? "world" : section;
                 preferences.edit().putString("section", section).apply();
             }
 
@@ -325,13 +326,13 @@ public final class MainActivity extends Activity {
                 }
                 if (failed) return;
                 ready = true;
-                status.setText(section.equals("controls") ? "Host controls connected" : "Private connection");
+                status.setText(section.equals("manage") ? "Management connected" : section.equals("controls") ? "Host controls connected" : "Private connection");
                 notice.setVisibility(View.GONE);
                 for (int i = 0; i < TABS.length; i++) {
                     nav[i].setSelected(section.equals(TABS[i]));
                     nav[i].setTextColor(section.equals(TABS[i]) ? GOLD : TEXT);
                 }
-                if (!section.equals("controls")) setupChannel(view, url);
+                if (!section.equals("controls") && !section.equals("manage")) setupChannel(view, url);
             }
 
             @Override public void onReceivedSslError(WebView view, SslErrorHandler handler, SslError reason) {
@@ -341,7 +342,7 @@ public final class MainActivity extends Activity {
 
             @Override public void onReceivedHttpError(WebView view, WebResourceRequest request, WebResourceResponse response) {
                 if (!request.isForMainFrame()) return;
-                if (!section.equals("controls") && (response.getStatusCode() == 502 || response.getStatusCode() == 503))
+                if (!section.equals("controls") && !section.equals("manage") && (response.getStatusCode() == 502 || response.getStatusCode() == 503))
                     failure("World unavailable", "The simulation may be stopped. Open Controls to check the Windows host.");
                 else failure("Server unavailable", "Check the Windows host, WATCHTOWER route and Tailscale connection.");
             }
@@ -379,7 +380,7 @@ public final class MainActivity extends Activity {
     }
 
     private void jump() {
-        if (section.equals("controls")) return;
+        if (section.equals("controls") || section.equals("manage")) return;
         web.evaluateJavascript("window.__watchtowerAndroid?.('" + section + "')", null);
     }
 

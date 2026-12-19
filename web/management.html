@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WATCHTOWER · World management</title><link rel="stylesheet" href="management.css"></head>
+<body><header><div><strong>YGGDRASIL</strong> <span>WATCHTOWER</span></div><p id="connection" role="status">Connecting to management…</p></header>
+<main><section id="pairing" hidden><h1>Connect your device</h1><p>Use a management pairing code from the Windows host. Existing world and lifecycle grants remain separate.</p>
+<form id="pair-form"><label>Pairing code<input name="code" required autocomplete="off"></label><label>Device name<input name="label" value="Matthew’s phone" required maxlength="64"></label><button>Request pairing</button></form>
+<p id="pair-status" role="status"></p><button id="activate">Check host approval</button></section>
+<section id="workspace" hidden><nav aria-label="Main workspace"><button data-view="overview">Overview</button><button data-view="worlds">Worlds</button><button data-view="activity">Activity</button><button data-view="inbox">Inbox</button><button data-view="administration">Administration</button></nav>
+<div class="selection"><label>Selected world<select id="world-select"><option value="">Choose a world</option></select></label><button id="refresh">Refresh</button></div>
+<p id="notice" role="status"></p><section id="content" aria-live="off"></section></section>
+<p id="error" role="alert"></p><section id="receipt" hidden><h2>Pending operation</h2><p id="receipt-state"></p><button id="recover">Recover result</button><button id="retry" hidden>Retry the same request</button></section>
+</main><dialog id="confirmation" aria-labelledby="confirmation-title"><h2 id="confirmation-title">Confirm world operation</h2><p id="confirmation-description"></p><div class="actions"><button id="confirm-cancel">Cancel</button><button id="confirm-apply">Confirm operation</button></div></dialog><footer>Private management · One resident runtime at a time · World activity remains independent of this page.</footer>
+<script type="module" src="management.js"></script></body></html>

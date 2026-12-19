@@ -605,7 +605,18 @@ class LocalHandler(BaseHTTPRequestHandler):
             elif family == "admin":
                 if self.private_transport:
                     raise RequestDenied(403, "Manage the world on the Windows host.")
-                if action.startswith("watchtower/"):
+                if action == "watchtower-command":
+                    if (set(data) != {"world", "instance", "action", "data"}
+                            or data["world"] != sim.store.world_id or data["instance"] != sim.runtime_id):
+                        raise RequestDenied(409, "The world runtime changed. Refresh management state.")
+                    command, payload = data["action"], data["data"]
+                    if command in {"pause", "resume"} and payload == {}:
+                        result = sim.admin(command, {})
+                    elif command in {"mail-send", "mail-read"} and isinstance(payload, dict):
+                        result = sim.mail_command(command.removeprefix("mail-"), payload)
+                    else:
+                        raise RequestDenied(400, "Unsupported guarded management command.")
+                elif action.startswith("watchtower/"):
                     result = self.manage_watchtower(action.removeprefix("watchtower/"), data)
                 elif action.startswith("steward/"):
                     result = sim.steward(action.removeprefix("steward/"), data)
