@@ -1,0 +1,22 @@
+test_concurrent_operation_rejected_without_receipt (tests.test_management.ManagementTests.test_concurrent_operation_rejected_without_receipt) ... ok
+test_exclusive_runtime_stale_commands_and_all_lifecycle_actions (tests.test_management.ManagementTests.test_exclusive_runtime_stale_commands_and_all_lifecycle_actions) ... ok
+test_failed_effect_remains_unconfirmed_and_cannot_repeat (tests.test_management.ManagementTests.test_failed_effect_remains_unconfirmed_and_cannot_repeat) ... ok
+test_health_failure_is_not_stopped_or_waiting (tests.test_management.ManagementTests.test_health_failure_is_not_stopped_or_waiting) ... ok
+test_receipt_survives_disconnect_restart_and_conflicting_replay (tests.test_management.ManagementTests.test_receipt_survives_disconnect_restart_and_conflicting_replay) ... ok
+test_runtime_health_distinguishes_waiting_busy_paused_failure_and_identity_race (tests.test_management.ManagementTests.test_runtime_health_distinguishes_waiting_busy_paused_failure_and_identity_race) ... ok
+test_activity_duration_uses_world_clock_and_unknown_is_not_zero (tests.test_management_projection.ProjectionTests.test_activity_duration_uses_world_clock_and_unknown_is_not_zero) ... ok
+test_archive_reader_uses_committed_progress_and_never_invents_completion (tests.test_management_projection.ProjectionTests.test_archive_reader_uses_committed_progress_and_never_invents_completion) ... ok
+test_digest_factual_reading_waits_and_failures (tests.test_management_projection.ProjectionTests.test_digest_factual_reading_waits_and_failures) ... ok
+test_empty_registry_available_without_a_resident (tests.test_management_projection.ProjectionTests.test_empty_registry_available_without_a_resident) ... ok
+test_owner_review_is_explicit_persistent_monotonic_and_isolated (tests.test_management_projection.ProjectionTests.test_owner_review_is_explicit_persistent_monotonic_and_isolated) ... ok
+test_registration_snapshot_and_no_world_mutation (tests.test_management_projection.ProjectionTests.test_registration_snapshot_and_no_world_mutation) ... ok
+test_unknown_timestamp_not_assumed_and_history_not_rewritten (tests.test_management_projection.ProjectionTests.test_unknown_timestamp_not_assumed_and_history_not_rewritten) ... ok
+test_csrf_origin_method_and_revoked_mutation_refused (tests.test_management_http.ManagementHTTPTests.test_csrf_origin_method_and_revoked_mutation_refused) ... ok
+test_mail_grant_cannot_observe_private_journal_or_control_world (tests.test_management_http.ManagementHTTPTests.test_mail_grant_cannot_observe_private_journal_or_control_world) ... ok
+test_observation_mail_control_separate_and_revocation_immediate (tests.test_management_http.ManagementHTTPTests.test_observation_mail_control_separate_and_revocation_immediate) ... ok
+test_actual_guarded_runtime_mail_restart_and_stopped_observation (tests.test_management_runtime.RuntimeIntegrationTests.test_actual_guarded_runtime_mail_restart_and_stopped_observation) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 3.618s
+
+OK

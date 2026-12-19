@@ -1,0 +1,2 @@
+﻿event_id,utc,tick,kind,summary,details,display,correspondence_mode,mail_available,mail_unread,resident_place
+27,2026-12-19T21:33:19.104+00:00,7.001,idle,Chose to wait for a while.,"{""choice"": ""idle"", ""decision"": ""7925befab2bb456f8fd3e1c59da3c379"", ""model"": ""mock:fixture"", ""metrics"": {""prompt_eval_count"": 0, ""eval_count"": 0}}",Chose to wait for a while.,home_terminal,False,0,library

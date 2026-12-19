@@ -1,0 +1,18 @@
+{
+  "046-02-browser": {
+    "graceful": true,
+    "mock_only": true
+  },
+  "046-02-browser-final": {
+    "graceful": true,
+    "mock_only": true
+  },
+  "046-02-browser-release": {
+    "graceful": true,
+    "mock_only": true
+  },
+  "046-02-browser-layout": {
+    "graceful": true,
+    "mock_only": true
+  }
+}

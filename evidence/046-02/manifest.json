@@ -1,0 +1,142 @@
+{
+  "tested_source": "70e9f26242319fcf99783d56c5e21f6e59b90045",
+  "parent": "ef31ab9a4c3216583e0694d63a03763987c25d3c",
+  "files": {
+    ".gitattributes": {
+      "bytes": 10,
+      "sha256": "4ce4b6e6b8435f8c3a8387387732964a2ebf0183e8d77b8247ae8061b033e462"
+    },
+    "android-build.json": {
+      "bytes": 549,
+      "sha256": "f85ae2e1854d8a61cd452725fdd00c235d6e963d89012ae123ff66f140ac4666"
+    },
+    "android-compile.log": {
+      "bytes": 657,
+      "sha256": "1523e7b5829e91ef2e59b27c685632f41aa4e3c15448b18a6dac83af0cf53d79"
+    },
+    "android-navigation.log": {
+      "bytes": 79,
+      "sha256": "4c49aaf526e9fbff6f7400dfd79505d9cb37ca7f0a9d6c0bc6ebe6d4130a9188"
+    },
+    "android-origin.log": {
+      "bytes": 41,
+      "sha256": "10dad596b01d7af01ba01cd33b0e77d5e20aa3019f7a46f456cacf91e406a106"
+    },
+    "browser-export.json": {
+      "bytes": 174,
+      "sha256": "ff6b33a53b344b089e6939decd932d532d225c1c6bd28167c2cd32eda5bd9df7"
+    },
+    "fixture-cleanup.json": {
+      "bytes": 326,
+      "sha256": "1abe4f0b51e2df4f603521b1be2f040af6af78d75207e06870afda5b97131fbc"
+    },
+    "focused-final.log": {
+      "bytes": 3070,
+      "sha256": "33972c1c337183480179984c5b61a1c6ffb34501b92477cd49eb7dfe0bfde455"
+    },
+    "full-cpu-final.log": {
+      "bytes": 53015,
+      "sha256": "386836f91090379ce2ddf30a05837df397b6c5774d67788bfb718a9f604ab9ad"
+    },
+    "full-cpu-initial.log": {
+      "bytes": 52623,
+      "sha256": "dfee4ae22181cc9c4427112c411b64f3b64338a40b2d63b9df4ef673fad11886"
+    },
+    "full-cpu-sealed-source.log": {
+      "bytes": 53223,
+      "sha256": "b5695a96fde5106d86f82c4204893d2154b4ae7ff1fe8ab0c2c65ae106903055"
+    },
+    "mock-comparison/arm-1/actions.csv": {
+      "bytes": 408,
+      "sha256": "594bd7b5c4f4a34cfdabb6eed179320af7f279e1f64c0d039c743ab8da3b4588"
+    },
+    "mock-comparison/arm-2/actions.csv": {
+      "bytes": 408,
+      "sha256": "55c2d1bf738188924bf3a5afc06aee42c9aa036d3bda92afc606a1b7fdb6663b"
+    },
+    "mock-comparison/config.json": {
+      "bytes": 1080,
+      "sha256": "799eb55796b6b627629305b457618f911576712408efc8e732965d3f0c488b97"
+    },
+    "mock-comparison/report.md": {
+      "bytes": 941,
+      "sha256": "1e32f62920fe7fc1f188db201320a9c4e69b55cceaeaa06db958267cf9a05689"
+    },
+    "mock-comparison/results.json": {
+      "bytes": 7184,
+      "sha256": "7d13fa9d5d9fcbf08a0bae40f3c2584e7e95456be6218405a8af6d101c3e11c3"
+    },
+    "mock-comparison/status.json": {
+      "bytes": 7184,
+      "sha256": "7d13fa9d5d9fcbf08a0bae40f3c2584e7e95456be6218405a8af6d101c3e11c3"
+    },
+    "preservation.json": {
+      "bytes": 1841,
+      "sha256": "d6d7b0572a91b13302e4deecb3e2f9da8d0e575072f511285831f21025ef9db0"
+    },
+    "raw-log-hashes.json": {
+      "bytes": 670,
+      "sha256": "630bacc886f2043f53ce0730a45db100440e3255eb9e89ab1c3f97f11ca1592f"
+    },
+    "screenshots/activity-sources-phone.jpg": {
+      "bytes": 291695,
+      "sha256": "b675aa1afbc1072768dc929ed213082fef317aa82324f159b55d5938e4b0b1c1"
+    },
+    "screenshots/disconnected-phone.jpg": {
+      "bytes": 81889,
+      "sha256": "463d4bb016f40cc0e49ff52345e1bd9e572746837c6e39c586b39bbab0fab604"
+    },
+    "screenshots/draft-refresh-preserved.jpg": {
+      "bytes": 93612,
+      "sha256": "e2b24a634d00edfcd7880d9663e61b48ce0eed45c6eab7ae2ddaec63892fd8a3"
+    },
+    "screenshots/mail-read-confirmed.jpg": {
+      "bytes": 66688,
+      "sha256": "a02f3d9b537d4ce43ee9c6484e935e7a0583bc0ab249f82c6a47618994a1f955"
+    },
+    "screenshots/midgard-preserved.jpg": {
+      "bytes": 139818,
+      "sha256": "7c53b70c4fd6ed21868d8737acc051fbab326548ca2caf3868de20360315a95b"
+    },
+    "screenshots/observer-control-refusal.jpg": {
+      "bytes": 45478,
+      "sha256": "5f23ec4eba5b931f01eeee1dad17bbc087d3a349d222ec64f4cec3db6df0d6ee"
+    },
+    "screenshots/overview-phone.jpg": {
+      "bytes": 59035,
+      "sha256": "2bb739a9eedaf1dc26a91b1857eeaf01a66575c737966ea85c1eae8b1f8f0702"
+    },
+    "screenshots/receipt-reconnection.jpg": {
+      "bytes": 72799,
+      "sha256": "0a0f49dbe2dce0c9193ee8e119d8b066688db57643ee34c30020bfa738f069fe"
+    },
+    "screenshots/resident-phone-320.jpg": {
+      "bytes": 101903,
+      "sha256": "c926bdc1b198ae873e68478df6944d102a08730a422aba2afd82c1b6fdd989fa"
+    },
+    "screenshots/resident-phone-390.jpg": {
+      "bytes": 103884,
+      "sha256": "1bc14a3b226526360448634e810663bb17e32a36a0173203d6db67892c77847c"
+    },
+    "screenshots/review-cursor-reloaded.jpg": {
+      "bytes": 248262,
+      "sha256": "5eb461ef62f619c9d9aac3bdcede910da96e4f1bdd424110754362dba2fff74d"
+    },
+    "screenshots/revoked-phone.jpg": {
+      "bytes": 33931,
+      "sha256": "6d0071987a37effdedd6ed980969626e8c38db61c838889335dbbef3f2e4fef8"
+    },
+    "screenshots/stopped-phone.jpg": {
+      "bytes": 62655,
+      "sha256": "45bd0fb8ddef327e2e512bf12ae773d219502f95e18970d76c4393cb385eff9e"
+    },
+    "screenshots/test-lab-preserved.jpg": {
+      "bytes": 160369,
+      "sha256": "5be24d1c21d4d3b800bc458bdf281e8479107f556c0260ba3e20b6fe390e712a"
+    },
+    "screenshots/world-manager-preserved.jpg": {
+      "bytes": 393269,
+      "sha256": "3c26dbc74a53c541714a12fad1e92dcf114e5a3a90f2fa6937a3d08598b37603"
+    }
+  }
+}

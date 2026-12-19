@@ -1,0 +1,53 @@
+{
+  "parent": "ef31ab9a4c3216583e0694d63a03763987c25d3c",
+  "tested_source": "70e9f26242319fcf99783d56c5e21f6e59b90045",
+  "source_blobs": {
+    "yggdrasil/library_data/manifest.json": {
+      "unchanged": true,
+      "sha256": "89fac2811d22d79f12b1eac3a5a344ca2c769a27200a5704d6c8160d42c01749",
+      "bytes": 173131
+    },
+    "yggdrasil/library_data/texts.zip": {
+      "unchanged": true,
+      "sha256": "7b13e5f4e996e5935aee67050cc897f9560c0a30da9cb0225c01c246d604147b",
+      "bytes": 12935745
+    },
+    "yggdrasil/test_lab.py": {
+      "unchanged": true,
+      "sha256": "a16b71c41afbbe6be36a2a3cee53c3629d50d0480d1b6527c1cbe73b7f07b0ba",
+      "bytes": 38277
+    },
+    "yggdrasil/test_lab_clearance.py": {
+      "unchanged": true,
+      "sha256": "0b19682cf5ca70df69bc4c684397785e89a0743c0e0cab01cfec74af43f04e42",
+      "bytes": 14347
+    },
+    "yggdrasil/world_manager.py": {
+      "unchanged": true,
+      "sha256": "3dcff8118b9766b571c89df6f6f7c452a9e35f28cc02f2d243ad9bd4fa427c85",
+      "bytes": 50316
+    },
+    "yggdrasil/mail.py": {
+      "unchanged": true,
+      "sha256": "712d0b154727e218e5afcfe10abb508375390baf3c406071919cdb242cfd285f",
+      "bytes": 7374
+    },
+    "yggdrasil/reading_events.py": {
+      "unchanged": true,
+      "sha256": "b8a5026f2e2c410f06d2044749bc598066a20399da7cab3fd5b83502d1dc9f8f",
+      "bytes": 1709
+    },
+    "web/index.html": {
+      "unchanged": true,
+      "sha256": "3fa80f635ae11008f65f2caa891580b7b7512543a9f189f91ca862bcc67ddb43",
+      "bytes": 7395
+    },
+    "web/app.js": {
+      "unchanged": true,
+      "sha256": "051f04caab591be1edaaa6caf94dae7545d4c23e4423928ece91f40b170d58b7",
+      "bytes": 58657
+    }
+  },
+  "owner_world_access": "None; no new forensic scan performed",
+  "reserved_namespaces_changed": false
+}

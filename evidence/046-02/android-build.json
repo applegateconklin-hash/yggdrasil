@@ -1,0 +1,17 @@
+{
+  "artifact": "Yggdrasil-Watchtower-1.0.3-candidate-UNSIGNED-COMPILE-CHECK.apk",
+  "sha256": "6382fcbd08e332e77f7990b397912247f6d7818b586a39bda38418a95f6d804f",
+  "bytes": 21477,
+  "version": "1.0.3-candidate",
+  "version_code": 4,
+  "package": "com.brokkr.watchtower",
+  "minimum_api": 26,
+  "target_api": 35,
+  "signed": false,
+  "installable_release": false,
+  "existing_signing_mechanism_changed": false,
+  "physical_device_tested": false,
+  "emulator_tested": false,
+  "origin_checks": 22,
+  "navigation_fixture_checks": 6
+}
