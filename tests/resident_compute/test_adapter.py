@@ -336,6 +336,14 @@ class GenuineWasiTests(AdapterFixture):
             self.assertIn("B done", "".join(e["text"] for e in output(second, eb)))
             self.assertEqual(self.adapter.active, {})
             self.assertEqual(second.active, {})
+            revision_b = second.save_revision(second.context(), other, "B working")["revision_id"]
+            self.assertEqual(self.adapter.list_revisions(self.adapter.context(), self.project)["revisions"], [])
+            environment_b = second.meta["environment_id"]
+            second.close_environment()
+            second = ExecutionAdapterV1.open_environment(self.root, environment_b, "install-A", "world-B",
+                                                          "resident-B", RUNTIME)
+            self.assertEqual(second.list_revisions(second.context(), other)["revisions"][0]["id"], revision_b)
+            self.assertIn("B done", "".join(e["text"] for e in output(second, eb)))
         finally:
             second.destroy_disposable_environment()
 
