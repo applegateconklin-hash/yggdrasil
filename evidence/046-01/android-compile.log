@@ -1,0 +1,9 @@
+warning: [options] source value 8 is obsolete and will be removed in a future release
+warning: [options] target value 8 is obsolete and will be removed in a future release
+warning: [options] To suppress warnings about obsolete options, use -Xlint:-options.
+Note: <worktree>\android\src\com\brokkr\watchtower\MainActivity.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+3 warnings
+UNSIGNED COMPILE CHECK ONLY. Not an installable release or upgrade.
+<worktree>\android\out\Yggdrasil-Watchtower-1.0.2-UNSIGNED-COMPILE-CHECK.apk
+2531b005944b590659eb8c4e2df253c0766dd2007235e946499c57632eeeecc7

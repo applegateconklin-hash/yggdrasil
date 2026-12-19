@@ -1,0 +1,38 @@
+[
+  {
+    "file": "android-compile.log",
+    "original_sha256": "cd749933be8a45e39ed1ebeac568f0447d19d19c632b8126cd3a2511ab1b6ff8"
+  },
+  {
+    "file": "android-navigation.log",
+    "original_sha256": "a9063ce87082805ec438444adc2e52794bde2c62f1d22db10918b9d611fb30dd"
+  },
+  {
+    "file": "android-origin-compile.log",
+    "original_sha256": "33ba12f541c0c1a3892eb5494868d88abe152e43f8a001523d5ac6793a1bbf2d"
+  },
+  {
+    "file": "android-origin.log",
+    "original_sha256": "6d696d3dcd7903f9bdb5b7dae19368ba0d4f5074f5b2ccf4b8f8e15b1aaff06e"
+  },
+  {
+    "file": "focused-final.log",
+    "original_sha256": "0e9ae703bd0c221315c2c08f04afc8def41d52f1694f04d7fe25f4cc2d375dbf"
+  },
+  {
+    "file": "focused-first.log",
+    "original_sha256": "339b96c8fc7f5d68d2af0d6a6155c80d726917666d99a243bf02490f36763590"
+  },
+  {
+    "file": "focused-rerun.log",
+    "original_sha256": "d503d4566ec9f474783fcf23a04f5f5b827c3946f8f528a59f7becb776d63a6c"
+  },
+  {
+    "file": "full-final.log",
+    "original_sha256": "ec7c68083ec4140dd3ae20b70b9a262b3e3cafbbc96d54748fff07e1d0963284"
+  },
+  {
+    "file": "full-first.log",
+    "original_sha256": "1cf6b150fc84f64c881fbe0ed638fab75f9b576837eab5f8622cd7cf8fb4681c"
+  }
+]

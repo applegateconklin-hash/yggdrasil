@@ -1,0 +1,43 @@
+test_disconnected_phone_and_simultaneous_requests (tests.test_host_control.HostDeviceTests.test_disconnected_phone_and_simultaneous_requests) ... ok
+test_only_a_paired_control_grant_can_stop_and_start (tests.test_host_control.HostDeviceTests.test_only_a_paired_control_grant_can_stop_and_start) ... ok
+test_fresh_awakening_routes_through_world_manager_with_stale_guard (tests.test_host_control.HostLifecycleTests.test_fresh_awakening_routes_through_world_manager_with_stale_guard) ... ok
+test_stop_and_start_use_validated_local_capabilities (tests.test_host_control.HostLifecycleTests.test_stop_and_start_use_validated_local_capabilities) ... ok
+test_uncertain_operation_is_not_replayed_after_helper_restart (tests.test_host_control.HostLifecycleTests.test_uncertain_operation_is_not_replayed_after_helper_restart) ... ok
+test_action_export_contains_all_inhabitant_events_in_both_clients (tests.test_watchtower.WatchtowerTests.test_action_export_contains_all_inhabitant_events_in_both_clients) ... ok
+test_diagnostics_export_is_owner_only (tests.test_watchtower.WatchtowerTests.test_diagnostics_export_is_owner_only) ... ok
+test_expiry_and_distinct_grants (tests.test_watchtower.WatchtowerTests.test_expiry_and_distinct_grants) ... ok
+test_foundry_grant_only_and_simultaneous_delivery_retry (tests.test_watchtower.WatchtowerTests.test_foundry_grant_only_and_simultaneous_delivery_retry) ... ok
+test_lab_requires_separate_approved_grant (tests.test_watchtower.WatchtowerTests.test_lab_requires_separate_approved_grant) ... ok
+test_role_boundaries_and_revocation (tests.test_watchtower.WatchtowerTests.test_role_boundaries_and_revocation) ... ok
+test_shared_link_opens_shell_without_cross_site_api_access (tests.test_watchtower.WatchtowerTests.test_shared_link_opens_shell_without_cross_site_api_access) ... ok
+test_malformed_configuration_is_reported (tests.test_desktop.DesktopTests.test_malformed_configuration_is_reported) ... ok
+test_missing_chrome_explains_browser_fallback (tests.test_desktop.DesktopTests.test_missing_chrome_explains_browser_fallback) ... ok
+test_model_preflight_requires_local_manifest (tests.test_desktop.DesktopTests.test_model_preflight_requires_local_manifest) ... ok
+test_readiness_matches_database_and_reports_shutdown (tests.test_desktop.DesktopTests.test_readiness_matches_database_and_reports_shutdown) ... ok
+test_readiness_treats_a_peer_disconnect_during_shutdown_as_transient (tests.test_desktop.DesktopTests.test_readiness_treats_a_peer_disconnect_during_shutdown_as_transient) ... ok
+test_settings_are_project_relative_and_reject_conflicts (tests.test_desktop.DesktopTests.test_settings_are_project_relative_and_reject_conflicts) ... ok
+test_unrelated_server_is_a_port_conflict (tests.test_desktop.DesktopTests.test_unrelated_server_is_a_port_conflict) ... ok
+test_unused_loopback_port_is_available_for_launch (tests.test_desktop.DesktopTests.test_unused_loopback_port_is_available_for_launch) ... ok
+test_home_disabled_portable_send_read_restart_and_isolation (tests.test_portable_correspondence.PortableMailTests.test_home_disabled_portable_send_read_restart_and_isolation) ... ok
+test_matched_fresh_test_lab_arms_keep_mailboxes_isolated (tests.test_portable_correspondence.PortableMailTests.test_matched_fresh_test_lab_arms_keep_mailboxes_isolated) ... ok
+test_versioned_letter_describes_selected_mode_without_rewriting_legacy (tests.test_portable_correspondence.PortableMailTests.test_versioned_letter_describes_selected_mode_without_rewriting_legacy) ... ok
+test_feeds_and_exports_keep_original_event_with_display (tests.test_reading_events.ReadingEventDisplayTests.test_feeds_and_exports_keep_original_event_with_display) ... ok
+test_historical_fields_are_not_invented (tests.test_reading_events.ReadingEventDisplayTests.test_historical_fields_are_not_invented) ... ok
+test_sequential_revisited_and_verified_completion (tests.test_reading_events.ReadingEventDisplayTests.test_sequential_revisited_and_verified_completion) ... ok
+test_library_seed (unittest.loader._FailedTest.test_library_seed) ... ERROR
+
+======================================================================
+ERROR: test_library_seed (unittest.loader._FailedTest.test_library_seed)
+----------------------------------------------------------------------
+ImportError: Failed to import test module: test_library_seed
+Traceback (most recent call last):
+  File "<python312>\Lib\unittest\loader.py", line 137, in loadTestsFromName
+    module = __import__(module_name)
+             ^^^^^^^^^^^^^^^^^^^^^^^
+ModuleNotFoundError: No module named 'tests.test_library_seed'
+
+
+----------------------------------------------------------------------
+Ran 27 tests in 6.277s
+
+FAILED (errors=1)

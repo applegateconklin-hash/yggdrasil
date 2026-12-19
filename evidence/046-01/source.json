@@ -1,0 +1,25 @@
+{
+  "tested_commit": "85f429634627a1fd4535a8359a37ea89740f31c9",
+  "branch": "codex/ygg-046-01-source-convergence",
+  "ancestry": [
+    {
+      "source": "b016c8007ad5c617c8fce02c6da2902c9f0c4a8e",
+      "ancestor_of_candidate": true
+    },
+    {
+      "source": "e9846460e37187408955fdf86c3dc4868b38fed1",
+      "ancestor_of_candidate": true
+    },
+    {
+      "source": "477960443ced51922259124eaae184e2c0b0b432",
+      "ancestor_of_candidate": true
+    }
+  ],
+  "donors": [
+    "255524b925865ce7e1741e6bf045ca65012a4665",
+    "eaf87eff7ab7fcc1a8e019a6a03180b4a41d42cc",
+    "4845d18e2e9082731d591600401208baaff4624d",
+    "93cd6d1edc93553c2abe955cdcefb71c76ce7e81"
+  ],
+  "integration": "selected patches; donor branches are not claimed as fully merged"
+}

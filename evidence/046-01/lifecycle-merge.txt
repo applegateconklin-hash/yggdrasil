@@ -1,0 +1,4 @@
+Applied patch to 'yggdrasil/desktop.py' cleanly.
+Applied patch to 'yggdrasil/server.py' with conflicts.
+Applied patch to 'yggdrasil/watchtower.py' cleanly.
+U yggdrasil/server.py

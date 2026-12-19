@@ -1,0 +1,256 @@
+{
+  "state": "COMPLETE",
+  "began_utc": "2026-12-19T20:09:26.631539+00:00",
+  "config": {
+    "name": "Memory comparison",
+    "model": "mock:fixture",
+    "device": "mock",
+    "cpu_threads": 8,
+    "context": 4096,
+    "tokens": 640,
+    "temperature": 0.65,
+    "thinking": false,
+    "decisions": 2,
+    "fixture": "fresh",
+    "speed": "fast",
+    "arms": [
+      {
+        "name": "Memory off",
+        "opportunities": true,
+        "habituation": false,
+        "journal_limit": null,
+        "correspondence": "home_terminal",
+        "cognitive": {
+          "memory": false,
+          "working": false,
+          "procedural": false,
+          "curiosity": false,
+          "interests": false,
+          "intentions": false,
+          "learning": false
+        }
+      },
+      {
+        "name": "Memory on",
+        "opportunities": true,
+        "habituation": false,
+        "journal_limit": 10,
+        "correspondence": "portable",
+        "cognitive": {
+          "memory": true,
+          "working": false,
+          "procedural": false,
+          "curiosity": false,
+          "interests": false,
+          "intentions": false,
+          "learning": false
+        }
+      }
+    ]
+  },
+  "arms": [
+    {
+      "arm": "Memory off",
+      "index": 1,
+      "config": {
+        "name": "Memory off",
+        "opportunities": true,
+        "habituation": false,
+        "journal_limit": null,
+        "correspondence": "home_terminal",
+        "cognitive": {
+          "memory": false,
+          "working": false,
+          "procedural": false,
+          "curiosity": false,
+          "interests": false,
+          "intentions": false,
+          "learning": false
+        }
+      },
+      "fixture_sha256": "810b15de1a9ef9e44764c355581a6a1dc699b20dc7b289279355c1d760bd0e5d",
+      "durable": 2,
+      "qualified": 2,
+      "trace_actions": 2,
+      "recovered_trace_actions": 0,
+      "attempted_requests": 2,
+      "unqualified_durable": 0,
+      "accounting_match": true,
+      "late_events": [],
+      "measure": {
+        "after_event": 0,
+        "through_event": 4,
+        "actions": 2,
+        "span_minutes": 0.0,
+        "kinds": {
+          "awaken": 1,
+          "idle": 1
+        },
+        "longest_run_by_kind": {
+          "awaken": 1,
+          "idle": 1
+        },
+        "last_move_to_end_minutes": null,
+        "local_book_read_counts": [],
+        "distinct_local_passages": 0,
+        "repeated_local_passages": 0,
+        "unchanged_local_catalog_results": 0,
+        "unique_environment_interactions": 0,
+        "archive_reads": 0,
+        "distinct_archive_passages": 0,
+        "completed_archive_requests": {},
+        "journal_title_reuses": 0,
+        "near_duplicate_journals": 0,
+        "topic_recurrent_journals": 0,
+        "linked_completed_intentions": 0,
+        "failure_counts": {},
+        "median_seconds_until_next_action": {
+          "awaken": 0.02
+        },
+        "median_prompt_tokens": 0.0
+      },
+      "journal_policy": {
+        "limit": null,
+        "used": 0,
+        "remaining": null,
+        "next_tick": null
+      },
+      "blocked_journal_opportunities": [],
+      "correspondence": {
+        "available_decisions": 1,
+        "messages_sent": 0,
+        "replies_read": 0,
+        "first_contact_decision": null,
+        "decisions_before_first_contact": null,
+        "locations": [],
+        "refusals": []
+      },
+      "wall_seconds": 0.078,
+      "simulated_seconds": 33.001,
+      "disposition": "COMPLETE"
+    },
+    {
+      "arm": "Memory on",
+      "index": 2,
+      "config": {
+        "name": "Memory on",
+        "opportunities": true,
+        "habituation": false,
+        "journal_limit": 10,
+        "correspondence": "portable",
+        "cognitive": {
+          "memory": true,
+          "working": false,
+          "procedural": false,
+          "curiosity": false,
+          "interests": false,
+          "intentions": false,
+          "learning": false
+        }
+      },
+      "fixture_sha256": "810b15de1a9ef9e44764c355581a6a1dc699b20dc7b289279355c1d760bd0e5d",
+      "durable": 2,
+      "qualified": 2,
+      "trace_actions": 2,
+      "recovered_trace_actions": 0,
+      "attempted_requests": 2,
+      "unqualified_durable": 0,
+      "accounting_match": true,
+      "late_events": [],
+      "measure": {
+        "after_event": 0,
+        "through_event": 4,
+        "actions": 2,
+        "span_minutes": 0.0,
+        "kinds": {
+          "awaken": 1,
+          "idle": 1
+        },
+        "longest_run_by_kind": {
+          "awaken": 1,
+          "idle": 1
+        },
+        "last_move_to_end_minutes": null,
+        "local_book_read_counts": [],
+        "distinct_local_passages": 0,
+        "repeated_local_passages": 0,
+        "unchanged_local_catalog_results": 0,
+        "unique_environment_interactions": 0,
+        "archive_reads": 0,
+        "distinct_archive_passages": 0,
+        "completed_archive_requests": {},
+        "journal_title_reuses": 0,
+        "near_duplicate_journals": 0,
+        "topic_recurrent_journals": 0,
+        "linked_completed_intentions": 0,
+        "failure_counts": {},
+        "median_seconds_until_next_action": {
+          "awaken": 0.02
+        },
+        "median_prompt_tokens": 0.0
+      },
+      "journal_policy": {
+        "limit": 10,
+        "used": 0,
+        "remaining": 10,
+        "next_tick": null
+      },
+      "blocked_journal_opportunities": [],
+      "correspondence": {
+        "available_decisions": 1,
+        "messages_sent": 0,
+        "replies_read": 0,
+        "first_contact_decision": null,
+        "decisions_before_first_contact": null,
+        "locations": [],
+        "refusals": []
+      },
+      "wall_seconds": 0.078,
+      "simulated_seconds": 33.001,
+      "disposition": "COMPLETE"
+    }
+  ],
+  "completed": 2,
+  "requested": 2,
+  "config_sha256": "09dcaee0f58ea0ee6088107742b06bd53fc6227a3ba2674e1487f625993dac7e",
+  "source_sha256": "ff5afeb62b601807d83fbd3feca7583f687a9b851da0d00d1c417712ea7a55e6",
+  "resources": {
+    "cpu_percent": 15.8,
+    "ram_percent": 30.9,
+    "gpu_percent": 15,
+    "vram_used_mib": 6872,
+    "vram_total_mib": 24564
+  },
+  "gpu_start_mode": null,
+  "fixture_sha256": "810b15de1a9ef9e44764c355581a6a1dc699b20dc7b289279355c1d760bd0e5d",
+  "ollama_version": "mock",
+  "model_digest": null,
+  "owned_ollama_pid": null,
+  "current_arm": 2,
+  "resident_activity": "Chose to wait for a while.",
+  "wall_seconds": 0.344,
+  "simulated_seconds": 66.002,
+  "inference_seconds": 0.0,
+  "estimated_remaining_seconds": 0.0,
+  "last_latency_seconds": null,
+  "tokens_per_second": null,
+  "last_action": {
+    "event_id": 3,
+    "kind": "idle",
+    "summary": "Chose to wait for a while.",
+    "display": "Chose to wait for a while."
+  },
+  "journal_policy": {
+    "limit": 10,
+    "used": 0,
+    "remaining": 10,
+    "next_tick": null,
+    "world_tick": 0.0,
+    "correspondence_mode": "portable",
+    "mail_available": true,
+    "mail_unread": 0,
+    "place": "home"
+  },
+  "blocked_journal_opportunities": 0,
+  "ended_utc": "2026-12-19T20:09:26.967918+00:00"
+}

@@ -1,0 +1,35 @@
+{
+  "scope": "repository assets only; no owner-world database access",
+  "files": [
+    {
+      "path": "yggdrasil/library_data/manifest.json",
+      "sha256": "89fac2811d22d79f12b1eac3a5a344ca2c769a27200a5704d6c8160d42c01749",
+      "unchanged_from_4779604": true
+    },
+    {
+      "path": "yggdrasil/library_data/texts.zip",
+      "sha256": "7b13e5f4e996e5935aee67050cc897f9560c0a30da9cb0225c01c246d604147b",
+      "unchanged_from_4779604": true
+    },
+    {
+      "path": "yggdrasil/test_lab.py",
+      "sha256": "a16b71c41afbbe6be36a2a3cee53c3629d50d0480d1b6527c1cbe73b7f07b0ba",
+      "unchanged_from_4779604": true
+    },
+    {
+      "path": "yggdrasil/test_lab_clearance.py",
+      "sha256": "0b19682cf5ca70df69bc4c684397785e89a0743c0e0cab01cfec74af43f04e42",
+      "unchanged_from_4779604": true
+    },
+    {
+      "path": "yggdrasil/mail.py",
+      "sha256": "712d0b154727e218e5afcfe10abb508375390baf3c406071919cdb242cfd285f",
+      "unchanged_from_4779604": true
+    },
+    {
+      "path": "yggdrasil/reading_events.py",
+      "sha256": "b8a5026f2e2c410f06d2044749bc598066a20399da7cab3fd5b83502d1dc9f8f",
+      "unchanged_from_4779604": true
+    }
+  ]
+}

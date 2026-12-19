@@ -1,0 +1,108 @@
+{
+  "source": "85f429634627a1fd4535a8359a37ea89740f31c9",
+  "run_id": "9c1a179ae7444790b8c6299c5020e3e5",
+  "accepted": 4,
+  "target": 4,
+  "arms": 2,
+  "state": "COMPLETE",
+  "fixture_sha256": "d4738772118ba82ece90980d94e090cd847fe870eed50578fc91a8d7bfc7d74c",
+  "world_count": 2,
+  "selected_world": "1a44d3344373449ea3cf09e61bd8ea67",
+  "browser_download_matches_api": true,
+  "exports": [
+    {
+      "artifact": "config.json",
+      "sha256": "043d5d9830ad751425c841ee3ddca9646764feb593c39ce1869b625c16c03448",
+      "bytes": 1070
+    },
+    {
+      "artifact": "profile.json",
+      "sha256": "ba3c2354e98b8de193aff3d75df0c9f79ff8b4f8e6f3ec3c092cc53e4cb3982e",
+      "bytes": 234
+    },
+    {
+      "artifact": "report.md",
+      "sha256": "aefbceb6e3488ae4e5bd341974e367bd68e81360aa25e2957ba1bfb2465bddd6",
+      "bytes": 929
+    },
+    {
+      "artifact": "results.json",
+      "sha256": "0948ff6e094063ad9502d87a3f062d65624b337699fe27ab9d50e467ce4b5f01",
+      "bytes": 7321
+    },
+    {
+      "artifact": "sha256.json",
+      "sha256": "89d4959fff5994f3b0eea3ba1ca44ca79e63369760443b9239f207981ca30cdd",
+      "bytes": 2498
+    },
+    {
+      "artifact": "source_receipt.json",
+      "sha256": "0ca70b42a79f1a26cc1b1b2c4102169c156d7cc9d5775f84580641a149b763a2",
+      "bytes": 1094
+    },
+    {
+      "artifact": "status.json",
+      "sha256": "0948ff6e094063ad9502d87a3f062d65624b337699fe27ab9d50e467ce4b5f01",
+      "bytes": 7321
+    },
+    {
+      "artifact": "arm-1/actions.csv",
+      "sha256": "b443bac2a6e4c4c05e3a56876379c2a6d7070b24d71e5566edaf7b9040272c0b",
+      "bytes": 743
+    },
+    {
+      "artifact": "arm-1/actions.jsonl",
+      "sha256": "cad6eae9956c8dc6b54733019e3c74148e6626f1d8e4098199f8a5fda9409116",
+      "bytes": 1257
+    },
+    {
+      "artifact": "arm-1/inference.jsonl",
+      "sha256": "d004b94ce48405db19d7f2bed1e6914173d2d28011ee3f0cfc8e1d83a69af616",
+      "bytes": 466
+    },
+    {
+      "artifact": "arm-1/result.json",
+      "sha256": "d4d2cbf400f8a9530fcf29b662130e9e46bb83a8c6710ff91445b0d21bd23db7",
+      "bytes": 2045
+    },
+    {
+      "artifact": "arm-2/actions.csv",
+      "sha256": "4b6c28806b8d1f2e637a2e702645beeb6003d1f6635200fce6d6607e917c13cc",
+      "bytes": 733
+    },
+    {
+      "artifact": "arm-2/actions.jsonl",
+      "sha256": "2f227cc8193274abd78fafc012340c9015638b617071b14704ab784f48a1337d",
+      "bytes": 1231
+    },
+    {
+      "artifact": "arm-2/inference.jsonl",
+      "sha256": "9f0f0722b8ee52ac887be4f5001b3bc0fd962da4d24c7b7a7f7cecbbd6c97a89",
+      "bytes": 466
+    },
+    {
+      "artifact": "arm-2/result.json",
+      "sha256": "900ce2063c2587bed5324a51b7ad9f2a059507b535777f6cffd1b079aee92248",
+      "bytes": 2031
+    }
+  ],
+  "checks": [
+    "Midgard rendered actual map and world ID",
+    "Journal opened full text",
+    "Visitor mode removed private feed",
+    "Mailbox composer opened",
+    "World Manager created independent test world without switching source",
+    "100-book content inventory visible",
+    "Standalone Test Lab saved/readiness/start/comparison/export completed with mock provider",
+    "Distinct journal and correspondence policies retained",
+    "Empty-world bootstrap rendered"
+  ],
+  "not_checked": [
+    "Physical Android/Tailscale",
+    "Installed acceptance",
+    "Phone viewport override: measured width remained 1281",
+    "Autonomous behavior"
+  ],
+  "production_changes": false,
+  "gpu_or_model_inference": false
+}

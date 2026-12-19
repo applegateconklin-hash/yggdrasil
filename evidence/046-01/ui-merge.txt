@@ -1,0 +1,11 @@
+Applied patch to 'web/app.js' with conflicts.
+Applied patch to 'web/conversation.js' with conflicts.
+Applied patch to 'web/foundry.js' cleanly.
+Applied patch to 'web/index.html' cleanly.
+Applied patch to 'web/mail.js' with conflicts.
+Applied patch to 'web/style.css' cleanly.
+Applied patch to 'web/world-manager.js' with conflicts.
+U web/app.js
+U web/conversation.js
+U web/mail.js
+U web/world-manager.js
