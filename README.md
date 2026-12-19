@@ -2,7 +2,7 @@
 
 A persistent local world with one autonomous simulated inhabitant. The Windows backend owns the clock, world state and decision schedule. The browser displays the live world and gives Rigr visitor and administrator controls.
 
-The [V1 Foundations plan](docs/program/V1-FOUNDATIONS/PLAN.md) and [progress register](docs/program/V1-FOUNDATIONS/PROGRESS.md) track the proposed expansion. This compatibility build adds [Internet Archive reading](docs/internet-archive.md) to Genesis with the existing Windows desktop launcher.
+The [V1 Foundations plan](docs/program/V1-FOUNDATIONS/PLAN.md) and [progress register](docs/program/V1-FOUNDATIONS/PROGRESS.md) track the proposed expansion. This compatibility build seeds the local library exclusively from the verified 100-book [Vesper Library Expansion 001](docs/library-seed-transition-042.md), adds [Internet Archive reading](docs/internet-archive.md), and uses the existing Windows desktop launcher.
 
 ## Launch on Windows
 

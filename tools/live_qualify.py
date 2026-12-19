@@ -10,6 +10,7 @@ from pathlib import Path
 
 from tests.support import until
 from tools.smoke import ROOT, command, request, start_server, stop_server, wait_for_server
+from yggdrasil.knowledge import LocalArchive
 from yggdrasil.store import Store
 from yggdrasil.world import PLACES, route
 
@@ -195,9 +196,12 @@ class LiveQualification:
     def library(self):
         self.navigate("library")
         catalog = self.post("visitor/object", {"id": "shelves", "verb": "browse"})
-        reading = self.post("visitor/object", {"id": "shelves", "verb": "read", "resource": "book-lever"})
+        selected = catalog["results"][0]
+        reading = self.post("visitor/object", {"id": "shelves", "verb": "read", "resource": selected["id"]})
+        expected = LocalArchive().read(selected["id"])
         self.check("visitor_browsed_archive_and_read_real_text",
-                   len(catalog["results"]) == 8 and "A lever trades distance" in reading["reading"]["body"])
+                   len(catalog["results"]) == 100 and reading["reading"]["id"] == selected["id"]
+                   and reading["reading"]["body"] == expected["body"])
 
     def run(self, profile, log):
         # Start the production CMD exactly as the owner would, with a separate database and browser disabled.

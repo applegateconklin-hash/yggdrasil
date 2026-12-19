@@ -1,0 +1,37 @@
+$ C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\python.exe -m unittest tests.test_seed_library tests.test_world tests.test_internet_archive -v
+
+test_browsing_and_reading_expose_bounded_passages_from_full_books (tests.test_seed_library.SeedLibraryTests.test_browsing_and_reading_expose_bounded_passages_from_full_books) ... ok
+test_catalog_search_and_direct_read_never_resolve_retired_seed_ids (tests.test_seed_library.SeedLibraryTests.test_catalog_search_and_direct_read_never_resolve_retired_seed_ids) ... ok
+test_exact_expansion_is_the_only_seed_catalog_and_all_payloads_verify (tests.test_seed_library.SeedLibraryTests.test_exact_expansion_is_the_only_seed_catalog_and_all_payloads_verify) ... ok
+test_legacy_snapshot_references_are_preserved_but_not_offered_or_readable (tests.test_seed_library.SeedLibraryTests.test_legacy_snapshot_references_are_preserved_but_not_offered_or_readable) ... ok
+test_missing_or_changed_seed_assets_fail_closed_without_a_legacy_fallback (tests.test_seed_library.SeedLibraryTests.test_missing_or_changed_seed_assets_fail_closed_without_a_legacy_fallback) ... ok
+test_awaken_profile_and_evidence_are_persistent (tests.test_world.WorldTests.test_awaken_profile_and_evidence_are_persistent) ... ok
+test_bounded_retries_and_malformed_inference (tests.test_world.WorldTests.test_bounded_retries_and_malformed_inference) ... ok
+test_browser_independent_http_and_origin_boundary (tests.test_world.WorldTests.test_browser_independent_http_and_origin_boundary) ... ok
+test_browsing_search_reading_and_terminal_document (tests.test_world.WorldTests.test_browsing_search_reading_and_terminal_document) ... ok
+test_decode_rejects_malformed_and_duplicate_fields (tests.test_world.WorldTests.test_decode_rejects_malformed_and_duplicate_fields) ... ok
+test_duplicate_decision_is_committed_once (tests.test_world.WorldTests.test_duplicate_decision_is_committed_once) ... ok
+test_inflight_response_is_discarded_after_admin_pause (tests.test_world.WorldTests.test_inflight_response_is_discarded_after_admin_pause) ... ok
+test_memory_limits_and_relevant_retrieval (tests.test_world.WorldTests.test_memory_limits_and_relevant_retrieval) ... ok
+test_memory_retrieval_prioritizes_the_pending_conversation (tests.test_world.WorldTests.test_memory_retrieval_prioritizes_the_pending_conversation) ... ok
+test_ollama_requires_local_weight_manifest_before_generation (tests.test_world.WorldTests.test_ollama_requires_local_weight_manifest_before_generation) ... ok
+test_out_of_world_coordinates_and_host_capabilities_are_rejected (tests.test_world.WorldTests.test_out_of_world_coordinates_and_host_capabilities_are_rejected) ... ok
+test_pause_resume_step_and_inference_failure (tests.test_world.WorldTests.test_pause_resume_step_and_inference_failure) ... ok
+test_real_ollama_client_reports_refused_loopback_without_fallback (tests.test_world.WorldTests.test_real_ollama_client_reports_refused_loopback_without_fallback) ... ok
+test_resident_movement_and_workbench (tests.test_world.WorldTests.test_resident_movement_and_workbench) ... ok
+test_restart_and_model_switch_keep_world_and_document (tests.test_world.WorldTests.test_restart_and_model_switch_keep_world_and_document) ... ok
+test_snapshot_restore_and_existing_database_safety (tests.test_world.WorldTests.test_snapshot_restore_and_existing_database_safety) ... ok
+test_visitor_arrives_walks_interacts_and_converses (tests.test_world.WorldTests.test_visitor_arrives_walks_interacts_and_converses) ... ok
+test_world_contains_required_places_and_objects (tests.test_world.WorldTests.test_world_contains_required_places_and_objects) ... ok
+test_content_is_plain_text_in_bounded_passages (tests.test_internet_archive.NetworkTests.test_content_is_plain_text_in_bounded_passages) ... ok
+test_http_limits_retry_after_malformed_and_unexpected_redirect (tests.test_internet_archive.NetworkTests.test_http_limits_retry_after_malformed_and_unexpected_redirect) ... ok
+test_https_target_and_pinned_dns_deny_non_archive_destinations (tests.test_internet_archive.NetworkTests.test_https_target_and_pinned_dns_deny_non_archive_destinations) ... ok
+test_restricted_unknown_and_oversized_files_are_refused (tests.test_internet_archive.NetworkTests.test_restricted_unknown_and_oversized_files_are_refused) ... ok
+test_archive_only_hides_resident_catalog_while_online_and_restores_offline (tests.test_internet_archive.ReadingTests.test_archive_only_hides_resident_catalog_while_online_and_restores_offline) ... ok
+test_search_book_bookmarks_notes_and_offline_restart (tests.test_internet_archive.ReadingTests.test_search_book_bookmarks_notes_and_offline_restart) ... ok
+test_untrusted_output_cannot_send_private_text_or_reach_other_hosts (tests.test_internet_archive.ReadingTests.test_untrusted_output_cannot_send_private_text_or_reach_other_hosts) ... ok
+
+----------------------------------------------------------------------
+Ran 30 tests in 13.534s
+
+OK

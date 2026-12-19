@@ -1,0 +1,2 @@
+$ python -m compileall -q yggdrasil tools tests
+exit_code=0

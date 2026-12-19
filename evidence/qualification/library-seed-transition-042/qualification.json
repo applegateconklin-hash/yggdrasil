@@ -1,0 +1,33 @@
+{
+  "assignment": "YGG-STARTER-BOOK-ERADICATION-042",
+  "starting_commit": "892104ac2377b9e51f35f07709044774be9ee390",
+  "branch": "codex/starter-book-eradication-042",
+  "release": "vesper-library-expansion-001",
+  "book_count": 100,
+  "manifest_sha256": "89fac2811d22d79f12b1eac3a5a344ca2c769a27200a5704d6c8160d42c01749",
+  "text_bundle_sha256": "7b13e5f4e996e5935aee67050cc897f9560c0a30da9cb0225c01c246d604147b",
+  "test_results": {
+    "focused-cpu-tests.txt": {
+      "exit_code": 0,
+      "summary": [
+        "----------------------------------------------------------------------",
+        "Ran 30 tests in 13.534s",
+        "",
+        "OK"
+      ]
+    },
+    "full-cpu-tests.txt": {
+      "exit_code": 0,
+      "summary": [
+        "----------------------------------------------------------------------",
+        "Ran 37 tests in 16.226s",
+        "",
+        "OK"
+      ]
+    }
+  },
+  "static_compile_exit_code": 0,
+  "browser_qualification": "not run: optional Playwright dependency is not installed",
+  "model_or_gpu_inference": "not run",
+  "production_deployment_or_world_mutation": "not performed"
+}

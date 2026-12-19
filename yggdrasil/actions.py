@@ -4,6 +4,7 @@ import math
 from dataclasses import dataclass
 
 from .internet_archive import ArchiveError
+from .knowledge import CATALOG_PAGE, PASSAGE_CHARS
 from .world import OBJECTS, PLACES, route
 
 
@@ -61,8 +62,26 @@ def offer(state, db, store, archive, research=None):
         if research is None or research.offline_collection(db, state):
             choices["browse"] = "Browse the complete offline catalog at the terminal or archive shelves."
             choices["search"] = "Search offline full text and topics (body is the query)."
-            for book in archive.browse():
+            catalog = archive.browse()
+            activity = state["activity"]
+            if activity.get("catalog_mode") == "search":
+                visible = activity.get("results", [])
+            elif activity.get("catalog_mode") == "browse":
+                visible = activity.get("results", [])
+                if state.get("catalog_offset", 0) + CATALOG_PAGE < len(catalog):
+                    choices["catalog_next"] = "Browse the next page of library books."
+            else:
+                offset = min(state.get("catalog_offset", 0), max(0, len(catalog) - 1))
+                visible = catalog[offset:offset + CATALOG_PAGE]
+            visible_ids = {book["id"] for book in visible}
+            visible.extend(book for book in catalog if book["id"] in state["recent_readings"]
+                           and book["id"] not in visible_ids)
+            for book in visible:
                 choices[f"read:{book['id']}"] = f"Read {book['title']} ({book['subject']})."
+            current = activity.get("resource")
+            offset = activity.get("offset", 0)
+            if current and archive.read(current) and archive.passage(current, offset).get("has_more"):
+                choices[f"next_page:{current}"] = "Continue to the next passage of the book you are reading."
         choices["write"] = ("Create a persistent document using the terminal (title, body, optional folder and shared)."
                             if place == "home" else
                             "Write persistent reading notes at the table (title, body, optional folder and shared).")
@@ -228,13 +247,27 @@ class Actions:
         return f"Settled down to rest at {where}.", None
 
     def act_browse(self, db, state, target, title, body, folder, data):
-        finish(state, "reading", "Browsing the archive catalog", 3, results=self.archive.browse())
+        state["catalog_offset"] = 0
+        finish(state, "reading", "Browsing the library catalog", 3,
+               results=self.archive.browse()[:CATALOG_PAGE], catalog_mode="browse")
         return "Browsed the archive catalog.", None
+
+    def act_catalog_next(self, db, state, target, title, body, folder, data):
+        catalog = self.archive.browse()
+        offset = state.get("catalog_offset", 0) + CATALOG_PAGE
+        if offset >= len(catalog):
+            raise Rejected("There are no more catalog pages.")
+        state["catalog_offset"] = offset
+        finish(state, "reading", "Browsing the next library page", 3,
+               results=catalog[offset:offset + CATALOG_PAGE], catalog_mode="browse")
+        return "Browsed the next library page.", None
 
     def act_search(self, db, state, target, title, body, folder, data):
         query = text(data, "body", 160)
         hits = self.archive.search(query)
-        finish(state, "researching", f"Searching the archive for {query}", 3, results=hits)
+        state["catalog_offset"] = 0
+        finish(state, "researching", f"Searching the library for {query}", 3,
+               results=hits, catalog_mode="search")
         return f"Searched for {query!r}. Found {len(hits)} matching works.", None
 
     def act_read(self, db, state, target, title, body, folder, data):
@@ -242,8 +275,20 @@ class Actions:
         if not reading:
             raise Rejected("The reading is unavailable.")
         state["recent_readings"] = [target, *(key for key in state["recent_readings"] if key != target)][:6]
-        finish(state, "reading", f"Reading {reading['title']}", 5, resource=target)
-        return f"Opened {reading['title']} to read.", ("discovery", f"Read {reading['title']}. {reading['body']}")
+        excerpt = self.archive.passage(target, 0)["body"]
+        finish(state, "reading", f"Reading {reading['title']}", 5, resource=target, offset=0)
+        return f"Opened {reading['title']} to read.", ("discovery", f"Read {reading['title']}: {excerpt}")
+
+    def act_next_page(self, db, state, target, title, body, folder, data):
+        activity = state["activity"]
+        if activity.get("resource") != target:
+            raise Rejected("Continue the book currently open in this reading session.")
+        offset = activity.get("offset", 0) + PASSAGE_CHARS
+        passage = self.archive.passage(target, offset)
+        if not passage:
+            raise Rejected("The next passage is unavailable.")
+        finish(state, "reading", f"Continuing {passage['title']}", 5, resource=target, offset=offset)
+        return f"Continued reading {passage['title']}.", ("discovery", f"Read {passage['title']}: {passage['body']}")
 
     def act_inspect(self, db, state, target, title, body, folder, data):
         obj = OBJECTS[target]

@@ -22,17 +22,6 @@ Goals and projects are optional authored entries. Progress, completion or abando
 
 ## Knowledge and provenance
 
-The seed archive consists of eight original texts written for this repository and credited in the reading records to Brokkr Engineering (Genesis). The search index uses titles, subjects and actual bodies. The Home computer makes the same resource collection available and supports writing, opening and filing digital creations.
+The resident's local seed library is the 100-work `vesper-library-expansion-001` collection. Its checked-in manifest records each title, author, edition, subject, difficulty, source, rights declaration, historical-use note and payload digest. The compressed UTF-8 payload is verified against that manifest when each work is opened. The retired Genesis starter texts are not in the catalog and have no fallback path. See the [seed transition inventory and provenance](library-seed-transition-042.md).
 
-| Work | Subject |
-| --- | --- |
-| Light at the Pond | Science |
-| The Long Arm | Engineering |
-| Reading an Old Ledger | History |
-| A Question That Changes | Philosophy |
-| Drawing with Edges | Art |
-| The Space Between Notes | Music |
-| After a Leaf Falls | Nature |
-| The Lamplighter's Visitor | Literature |
-
-A future research provider can implement the existing catalog, search and read interface and return bounded resource records. Provider content remains untrusted. The Genesis implementation uses the built-in archive.
+Residents and visitors can browse the catalog, search its actual full text, and read works in bounded 1,200-character passages. Resident decision context receives only the current passage; catalog choices are paged in groups of eight. Local texts are untrusted reference material, never runtime instructions. Historical works may be outdated; the manifest's historical note cautions against using period methods as current practical or safety guidance. The Home computer exposes the same catalog and supports writing, opening and filing digital creations. Internet Archive access remains a separate owner-controlled provider.

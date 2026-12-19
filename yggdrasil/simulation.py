@@ -98,7 +98,14 @@ class Simulation:
                           *[message["body"] for message in messages[-3:]],
                           *([item["title"] for item in identity["interest"][:5]] if identity else [])])
         current = state["activity"].get("resource")
-        content = self.archive.read(current) if current and self.research.offline_collection(db, state) else None
+        content = None
+        if current and self.research.offline_collection(db, state):
+            offset = state["activity"].get("offset", 0)
+            content = (self.archive.passage(current, offset) if hasattr(self.archive, "passage")
+                       else self.archive.read(current))
+            if content and not hasattr(self.archive, "passage"):
+                content = dict(content)
+                content["body"] = content.get("body", "")[:1200]
         if current and not content:
             row = db.execute("SELECT title,body FROM artifacts WHERE id=?", (current,)).fetchone()
             content = {"title": row["title"], "body": row["body"][:900]} if row else None

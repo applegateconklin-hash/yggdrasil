@@ -216,7 +216,7 @@ class ReadingTests(unittest.TestCase):
         self.step({"choice": "ia_open:" + ID})
         self.assertEqual(self.sim.archive_research()["current"]["page"], 2)
         self.assertEqual(self.sim.research.client.calls, [])
-        self.assertGreaterEqual(len(self.sim.archive.browse()), 8)
+        self.assertEqual(len(self.sim.archive.browse()), 100)
 
     def test_archive_only_hides_resident_catalog_while_online_and_restores_offline(self):
         self.sim.admin("archive-access", {"enabled": True})
@@ -226,7 +226,7 @@ class ReadingTests(unittest.TestCase):
         self.assertIn("ia_search", choices)
         self.assertNotIn("browse", choices)
         self.assertFalse(any(key.startswith("read:") for key in choices))
-        self.assertEqual(len(self.sim.archive.browse()), 8)
+        self.assertEqual(len(self.sim.archive.browse()), 100)
         self.sim.admin("archive-access", {"enabled": False})
         self.step({"choice": "idle"})
         self.assertIn("browse", self.provider.calls[-1]["choices"])
