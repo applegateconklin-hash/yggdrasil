@@ -17,9 +17,41 @@ BODY = (
 CONTENT_SHA256 = hashlib.sha256((TITLE + "\n" + BODY).encode("utf-8")).hexdigest()
 
 
-def startup_parameters(enabled=True):
+def content(correspondence):
+    if correspondence not in ("disabled", "home_terminal", "portable"):
+        raise ValueError("Unsupported welcome-letter correspondence mode.")
+    if correspondence == "home_terminal":
+        return BODY
+    before, _, after = BODY.partition("Matthew is the human who created and maintains this environment.")
+    _, _, after = after.partition("Your choices and interests are yours to develop within the capabilities of this world.")
+    contact = ("Matthew is the human who created and maintains this environment. He is not always present, "
+               "but you can leave him messages and read his replies wherever you are.\n\n"
+               "You may ask questions, share discoveries, request resources, propose changes, or simply begin a conversation.\n\n"
+               "You are not required to contact him. He may reply later, and a delayed reply does not mean your message was ignored.\n\n"
+               if correspondence == "portable" else
+               "Matthew is the human who created and maintains this environment. Correspondence with him is unavailable in this world.\n\n")
+    return before + contact + "Your choices and interests are yours to develop within the capabilities of this world." + after
+
+
+def specification(selection):
+    version = selection.get("letter_version")
+    if version == LETTER_VERSION:
+        return LETTER_ID, BODY, CONTENT_SHA256
+    if version == "2":
+        mode = selection.get("correspondence")
+        body = content(mode)
+        return "welcome-letter-v2", body, hashlib.sha256((TITLE + "\n" + body).encode("utf-8")).hexdigest()
+    raise RuntimeError("Unsupported welcome-letter version.")
+
+
+def startup_parameters(enabled=True, correspondence=None):
     if type(enabled) is not bool:
         raise ValueError("Welcome-letter startup setting must be boolean.")
+    if correspondence is not None:
+        body = content(correspondence)
+        return {"version": 1, "welcome_letter": {"enabled": enabled, "letter_version": "2",
+                "correspondence": correspondence,
+                "sha256": hashlib.sha256((TITLE + "\n" + body).encode("utf-8")).hexdigest()}}
     return {"version": 1, "welcome_letter": {"enabled": enabled, "letter_version": LETTER_VERSION,
                                                  "sha256": CONTENT_SHA256}}
 
@@ -31,53 +63,57 @@ def deliver(db, event_id, resident_id):
     enabled = selection.get("enabled") if isinstance(selection, dict) else False
     if enabled is not True:
         return None
-    if selection.get("letter_version") != LETTER_VERSION or selection.get("sha256") != CONTENT_SHA256:
+    artifact_id, body, digest = specification(selection)
+    if selection.get("sha256") != digest:
         raise RuntimeError("Welcome-letter startup metadata is unsupported or does not match its content.")
     awakening = db.execute("SELECT e.origin,json_extract(e.details,'$.choice'),w.actor "
                            "FROM events e JOIN event_witnesses w ON w.event_id=e.id "
                            "WHERE e.id=?", (event_id,)).fetchone()
     if not awakening or tuple(awakening) != ("inhabitant", "awaken", resident_id):
         raise RuntimeError("Welcome letters can only be delivered by the resident's awakening event.")
-    existing = db.execute("SELECT event_id,kind,title,body,folder,shared FROM artifacts WHERE id=?", (LETTER_ID,)).fetchone()
+    existing = db.execute("SELECT event_id,kind,title,body,folder,shared FROM artifacts WHERE id=?", (artifact_id,)).fetchone()
     if existing:
-        if tuple(existing)[1:] != ("welcome_letter", TITLE, BODY, "The Hearth", 0):
+        if tuple(existing)[1:] != ("welcome_letter", TITLE, body, "The Hearth", 0):
             raise RuntimeError("The persisted welcome letter failed its integrity check.")
         version = db.execute("SELECT event_id,author,kind,title,body,folder,shared FROM artifact_versions "
-                             "WHERE artifact=? ORDER BY event_id", (LETTER_ID,)).fetchall()
-        if len(version) != 1 or tuple(version[0]) != (existing[0], "Matthew", "welcome_letter", TITLE, BODY,
+                             "WHERE artifact=? ORDER BY event_id", (artifact_id,)).fetchall()
+        if len(version) != 1 or tuple(version[0]) != (existing[0], "Matthew", "welcome_letter", TITLE, body,
                                                        "The Hearth", 0):
             raise RuntimeError("The persisted welcome-letter authorship record failed its integrity check.")
         params["welcome_letter"].update(delivered=True, delivery_event=existing[0])
         db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1",
                    (json.dumps(params, ensure_ascii=False),))
-        return LETTER_ID
+        return artifact_id
     db.execute("INSERT INTO artifacts(id,event_id,updated_event,kind,title,body,folder,shared) "
-               "VALUES(?,?,?,?,?,?,?,0)", (LETTER_ID, event_id, event_id, "welcome_letter", TITLE, BODY, "The Hearth"))
+               "VALUES(?,?,?,?,?,?,?,0)", (artifact_id, event_id, event_id, "welcome_letter", TITLE, body, "The Hearth"))
     db.execute("INSERT INTO artifact_versions(artifact,event_id,author,kind,title,body,folder,shared) "
                "VALUES(?,?,?,?,?,?,?,0)",
-               (LETTER_ID, event_id, "Matthew", "welcome_letter", TITLE, BODY, "The Hearth"))
+               (artifact_id, event_id, "Matthew", "welcome_letter", TITLE, body, "The Hearth"))
     params["welcome_letter"].update(delivered=True, delivery_event=event_id)
     db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1",
                (json.dumps(params, ensure_ascii=False),))
-    return LETTER_ID
+    return artifact_id
 
 
 def verify(db):
     """Return the letter only when its stored bytes match the compiled version."""
-    row = db.execute("SELECT kind,title,body,folder,shared FROM artifacts WHERE id=?", (LETTER_ID,)).fetchone()
-    if row is None:
-        return None
-    if tuple(row) != ("welcome_letter", TITLE, BODY, "The Hearth", 0):
-        raise RuntimeError("The persisted welcome letter failed its integrity check.")
-    versions = db.execute("SELECT event_id,author,kind,title,body,folder,shared FROM artifact_versions "
-                          "WHERE artifact=? ORDER BY event_id", (LETTER_ID,)).fetchall()
-    artifact_event = db.execute("SELECT event_id FROM artifacts WHERE id=?", (LETTER_ID,)).fetchone()[0]
-    if len(versions) != 1 or tuple(versions[0]) != (artifact_event, "Matthew", "welcome_letter", TITLE, BODY,
-                                                   "The Hearth", 0):
-        raise RuntimeError("The persisted welcome-letter authorship record failed its integrity check.")
     params = json.loads(db.execute("SELECT startup_parameters FROM world_metadata WHERE id=1").fetchone()[0])
     selection = params.get("welcome_letter") if isinstance(params, dict) else None
+    if not isinstance(selection, dict):
+        return None
+    artifact_id, body, digest = specification(selection)
+    row = db.execute("SELECT kind,title,body,folder,shared FROM artifacts WHERE id=?", (artifact_id,)).fetchone()
+    if row is None:
+        return None
+    if tuple(row) != ("welcome_letter", TITLE, body, "The Hearth", 0):
+        raise RuntimeError("The persisted welcome letter failed its integrity check.")
+    versions = db.execute("SELECT event_id,author,kind,title,body,folder,shared FROM artifact_versions "
+                       "WHERE artifact=? ORDER BY event_id", (artifact_id,)).fetchall()
+    artifact_event = db.execute("SELECT event_id FROM artifacts WHERE id=?", (artifact_id,)).fetchone()[0]
+    if len(versions) != 1 or tuple(versions[0]) != (artifact_event, "Matthew", "welcome_letter", TITLE, body,
+                                                   "The Hearth", 0):
+        raise RuntimeError("The persisted welcome-letter authorship record failed its integrity check.")
     if not isinstance(selection, dict) or selection.get("enabled") is not True or \
-            selection.get("letter_version") != LETTER_VERSION or selection.get("sha256") != CONTENT_SHA256:
+            selection.get("sha256") != digest:
         raise RuntimeError("Welcome-letter delivery metadata failed its integrity check.")
-    return {"id": LETTER_ID, "title": TITLE, "body": BODY, "version": LETTER_VERSION}
+    return {"id": artifact_id, "title": TITLE, "body": body, "version": selection["letter_version"]}

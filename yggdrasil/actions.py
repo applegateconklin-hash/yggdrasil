@@ -110,17 +110,19 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None,
     if place == "home":
         resident = state["identity"]["id"]
         choices["forecast"] = "Read the world weather and short forecast on the home terminal."
-        choices["mail_send"] = (f"Use the home terminal to send Matthew an independent note, question, "
-                                "resource request, suggestion, invitation or shared artifact. Use body and mail_kind.")
         if welcome.verify(db):
             choices["read_welcome_letter"] = "Read or revisit the owner-authored welcome letter left in The Hearth."
+    if mail.available(state):
+        resident = state["identity"]["id"]
+        choices["mail_send"] = ("Send Matthew a note, question, request, suggestion, invitation or shared artifact "
+                                "(body and mail_kind).")
         for row in db.execute("SELECT id,received FROM mail WHERE recipient=? ORDER BY received IS NULL DESC, id DESC LIMIT 6",
                               (resident,)):
             key = row["id"]
-            choices[f"mail_read:{key}"] = ("Read an unread letter at the terminal." if row["received"] is None
-                                          else "Read this letter again at the terminal.")
+            choices[f"mail_read:{key}"] = ("Read an unread letter from Matthew." if row["received"] is None
+                                          else "Read this letter again.")
             if row["received"] is not None:
-                choices[f"mail_reply:{key}"] = "Write a reply at the terminal (body and mail_kind)."
+                choices[f"mail_reply:{key}"] = "Write a reply (body and mail_kind)."
     if place in {"home", "library"} and (research is None or research.offline_collection(db, state)):
         choices["browse"] = "Browse the complete offline catalog at the terminal or archive shelves."
         choices["search"] = "Search full text and topics at the terminal or archive shelves (body is the query)."
@@ -385,12 +387,13 @@ class Actions:
             result = ("Recorded a self-selected project step." if kind == "intent_step_add"
                       else "Updated a self-selected project step."), None
         elif kind in {"mail_send", "mail_reply", "mail_read"}:
+            event_details["place"] = state["place"]
             if kind == "mail_read":
                 row = db.execute("SELECT body,kind FROM mail WHERE id=? AND recipient=?", (int(target), self.store.resident_id)).fetchone()
                 if row is None:
                     raise Rejected("This letter is unavailable.")
                 finish(state, "reading", "Reading correspondence", 3, resource=f"mail:{target}")
-                result = "Opened a letter at the terminal.", ("discovery", f"I read a letter: {row['body']}")
+                result = "Read a letter from Matthew.", ("discovery", f"I read a letter: {row['body']}")
             else:
                 recipient = state["visitor"]["id"]
                 reply = int(target) if kind == "mail_reply" else None
@@ -403,7 +406,7 @@ class Actions:
                 if previous:
                     raise Rejected("This letter was already sent.")
                 finish(state, "writing", "Writing correspondence", 3)
-                result = "Sent correspondence from the terminal.", ("conversation", f"I sent a letter: {body}")
+                result = "Sent correspondence to Matthew.", ("conversation", f"I sent a letter: {body}")
         elif kind in {"adopt", "name_companion", "meet_companion"}:
             finish(state, "exploring", "Spending time with the cat", 3)
             summary = {"adopt": "Adopted the garden cat.", "name_companion": "Chose a name for the cat.",

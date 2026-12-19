@@ -245,7 +245,7 @@ class Simulation:
             sections = pages(content)
             page = state["activity"]["page"]
             content = content | {"body": sections[min(page, len(sections) - 1)][:1150], "page": page + 1, "pages": len(sections)}
-        if current and current.startswith("mail:") and state["place"] == "home":
+        if current and current.startswith("mail:") and mail.available(state):
             item = db.execute("SELECT sender,body,kind FROM mail WHERE id=? AND recipient=?",
                               (current.partition(":")[2], self.store.resident_id)).fetchone()
             if item:
@@ -544,6 +544,7 @@ class Simulation:
         retries = 0 if config.get("quiet") else config["retries"]
         for attempt in range(retries + 1):
             failure = None
+            proposal = None
             metrics = {}
             started = time.perf_counter()
             try:
@@ -625,7 +626,8 @@ class Simulation:
                 with self.store.transaction() as db:
                     state = self.world(db)
                     event_id = self.store.event(db, state, "system", kind, detail, decision=decision,
-                                                model=config["model"], attempt=attempt + 1)
+                                                model=config["model"], attempt=attempt + 1,
+                                                selected_action=proposal.get("choice") if isinstance(proposal, dict) else None)
                     self.store.save(db, state)
                 self.phase = "unavailable" if kind == "inference_error" else "error"
                 self.error = detail
@@ -939,6 +941,8 @@ class Simulation:
                     return {"read": data["id"]}
                 if action != "send" or data.keys() - {"body", "kind", "request_id", "reply_to"}:
                     raise mail.MailRejected("Unsupported correspondence request.")
+                if mail.mode(state) == "disabled":
+                    raise mail.MailRejected("Correspondence is disabled in this world.")
                 resident = state["identity"]
                 if not resident:
                     raise mail.MailRejected("The inhabitant is not available to receive mail yet.")

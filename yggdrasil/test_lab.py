@@ -90,9 +90,11 @@ def validate_config(value, *, mock_enabled=False):
         raise ValueError("The total run budget is 2,000 accepted decisions.")
     seen = set()
     for arm in arms:
-        if not isinstance(arm, dict) or set(arm) not in ({"name", "opportunities", "cognitive", "habituation"},
-                                                        {"name", "opportunities", "cognitive", "habituation", "journal_limit"}):
+        allowed_arm = {"name", "opportunities", "cognitive", "habituation"}
+        if not isinstance(arm, dict) or not allowed_arm <= set(arm) or set(arm) - allowed_arm - {"journal_limit", "correspondence"}:
             raise ValueError("An arm has an unsupported setting.")
+        if arm.get("correspondence", "home_terminal") not in ("disabled", "home_terminal", "portable"):
+            raise ValueError("Choose Disabled, Home terminal or Portable correspondence for each arm.")
         limit = arm.get("journal_limit")
         if limit is not None and (type(limit) is not int or not 0 <= limit <= 1000):
             raise ValueError("Journal allowance must be Unlimited or 0–1,000 completed entries per rolling world hour.")
@@ -109,6 +111,7 @@ def validate_config(value, *, mock_enabled=False):
     result = json.loads(json.dumps(value))
     for arm in result["arms"]:
         arm.setdefault("journal_limit", None)
+        arm.setdefault("correspondence", "home_terminal")
     return result
 
 

@@ -14,6 +14,21 @@ class MailRejected(ValueError):
     pass
 
 
+MODES = ("disabled", "home_terminal", "portable")
+
+
+def mode(state):
+    value = state["config"].get("correspondence", "home_terminal")
+    if value not in MODES:
+        raise MailRejected("Unsupported correspondence availability setting.")
+    return value
+
+
+def available(state):
+    value = mode(state)
+    return value == "portable" or (value == "home_terminal" and state["place"] == "home")
+
+
 def initialize(db):
     db.execute("""CREATE TABLE mail (
         id INTEGER PRIMARY KEY, event_id INTEGER NOT NULL REFERENCES events(id), sender TEXT NOT NULL,

@@ -4,6 +4,7 @@ const ACTIVE = new Set(["starting", "running", "paused"]);
 const STATUS_LABEL = {COMPLETE: "Complete", BLOCKED: "Blocked", FAILED: "Failed", CANCELLED: "Cancelled",
   INTERRUPTED: "Interrupted", running: "Running", paused: "Paused", starting: "Starting"};
 const blankArm = (name, memory = false) => ({name, opportunities: true, habituation: false, journal_limit: null,
+  correspondence: "home_terminal",
   cognitive: Object.fromEntries(SWITCHES.map(key => [key, key === "memory" && memory]))});
 const initial = () => ({name: "Memory comparison", model: "qwen3.8:27b", device: "cpu", cpu_threads: 8,
   context: 4096, tokens: 640, temperature: .65, thinking: false, decisions: 50,
@@ -421,6 +422,10 @@ export function createTestLabConsole({api, report, onNavigate}) {
       ["Distinct local reading passages", arm => isNum(arm.measure?.distinct_local_passages) ? arm.measure.distinct_local_passages : null, "passages"],
       ["Near-duplicate journal entries", arm => isNum(arm.measure?.near_duplicate_journals) ? arm.measure.near_duplicate_journals : null, "entries"],
       ["Journal allowance", arm => arm.journal_policy?.limit ?? "Unlimited", "entries / world hour"],
+      ["Correspondence", arm => arm.config?.correspondence ?? "home_terminal", "mode"],
+      ["Correspondence available", arm => arm.correspondence?.available_decisions, "decisions"],
+      ["Messages sent", arm => arm.correspondence?.messages_sent, "messages"],
+      ["Replies read", arm => arm.correspondence?.replies_read, "replies"],
       ["Blocked journal opportunities", arm => arm.blocked_journal_opportunities?.length ?? 0, "decisions"],
       ["Completed linked intentions", arm => isNum(arm.measure?.linked_completed_intentions) ? arm.measure.linked_completed_intentions : null, "intentions"],
     ];
@@ -544,6 +549,14 @@ export function createTestLabConsole({api, report, onNavigate}) {
       journalFields.append(field(`${arm.name} journal policy`, mode), countField);
     });
     journalSection.append(journalFields); advanced.append(journalSection);
+    const correspondenceSection = node("section", undefined, "form-section");
+    correspondenceSection.append(node("h2", "Correspondence availability"),
+      node("p", "Each arm uses its own isolated mailbox. Availability does not imply an interest in writing.", "muted"));
+    const correspondenceFields = node("div", undefined, "field-grid advanced-grid");
+    draft.arms.forEach((arm, index) => correspondenceFields.append(field(`${arm.name} correspondence`,
+      selectInput(`arm_${index}_correspondence`, [["disabled", "Disabled"], ["home_terminal", "Home terminal"],
+        ["portable", "Portable"]], arm.correspondence || "home_terminal"))));
+    correspondenceSection.append(correspondenceFields); advanced.append(correspondenceSection);
     const settingsSection = node("section", undefined, "form-section advanced-model-settings");
     settingsSection.append(node("h2", "Model and execution settings"));
     const settings = node("div", undefined, "field-grid advanced-grid");
@@ -595,6 +608,7 @@ export function createTestLabConsole({api, report, onNavigate}) {
       name: String(data.get(`arm_${index}_name`) ?? arm.name).trim(),
       opportunities: data.has(`arm_${index}_opportunities`), habituation: false,
       journal_limit: data.get(`arm_${index}_journal_mode`) === "unlimited" ? null : Number(data.get(`arm_${index}_journal_limit`)),
+      correspondence: String(data.get(`arm_${index}_correspondence`) ?? arm.correspondence ?? "home_terminal"),
       cognitive: Object.fromEntries(SWITCHES.map(key => [key, data.has(`arm_${index}_${key}`)])),
     }));
     draft = {name: String(data.get("name") ?? draft.name).trim(), model: String(data.get("model") ?? draft.model),
@@ -633,6 +647,7 @@ export function createTestLabConsole({api, report, onNavigate}) {
     if (value.arms.length < 1 || value.arms.length > 4 || value.arms.length * value.decisions > 2000) errors.push("The experiment may use 1–4 arms and at most 2,000 total decisions.");
     if (new Set(value.arms.map(arm => arm.name)).size !== value.arms.length || value.arms.some(arm => !arm.name || arm.name.length > 32)) errors.push("Arm names must be distinct and at most 32 characters.");
     if (value.arms.some(arm => arm.journal_limit !== null && (!Number.isInteger(arm.journal_limit) || arm.journal_limit < 0 || arm.journal_limit > 1000))) errors.push("Journal allowance must be Unlimited or 0–1,000 per world hour.");
+    if (value.arms.some(arm => !["disabled", "home_terminal", "portable"].includes(arm.correspondence || "home_terminal"))) errors.push("Choose a correspondence mode for each arm.");
     if (value.device === "gpu" && !caps?.can_start_gpu) errors.push("GPU starts are restricted to the local owner session.");
     return errors;
   }

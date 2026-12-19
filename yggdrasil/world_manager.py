@@ -17,19 +17,19 @@ from .inference import permitted_model
 from .knowledge import LocalArchive
 from .migrations import valid_world_id, verify
 from .store import FileLease, Store, utc
-from . import welcome
+from . import welcome, mail
 from .world import PLACES, OBJECTS
 
 
 FIELD_SETS = {
     "checkpoint": {"name"}, "rename": {"name"},
     "restart": set(), "restore": {"confirm", "checkpoint"},
-    "fresh": {"confirm", "name", "terrain", "seed", "profile", "profile_id", "welcome_letter"},
-    "create": {"confirm", "name", "terrain", "seed", "profile", "profile_id", "welcome_letter", "classification"},
-    "create-matched": {"confirm", "name", "profile", "profile_id", "welcome_letter", "count"},
+    "fresh": {"confirm", "name", "terrain", "seed", "profile", "profile_id", "welcome_letter", "correspondence"},
+    "create": {"confirm", "name", "terrain", "seed", "profile", "profile_id", "welcome_letter", "classification", "correspondence"},
+    "create-matched": {"confirm", "name", "profile", "profile_id", "welcome_letter", "count", "correspondence"},
     "delete": {"target", "confirm"},
     "switch": {"target"}, "profile-save": {"profile"},
-    "behavior": {"limit"},
+    "behavior": {"limit"}, "correspondence": {"mode"},
     "profile-template-preview": {"run_id", "arm"},
     "profile-export": set(),
 }
@@ -220,7 +220,13 @@ def validate_profile(profile):
             raise ValueError
     except (TypeError, ValueError):
         raise Rejected("Startup profile provenance must be a small JSON object.")
+    correspondence = profile.get("correspondence", provenance.get("correspondence", "home_terminal"))
+    if correspondence not in mail.MODES:
+        raise Rejected("Choose a supported correspondence availability mode.")
+    provenance = dict(provenance)
+    provenance["correspondence"] = correspondence
     return {"version": 1, "name": name, "cognitive": cognitive, "model": model,
+            "correspondence": correspondence,
             "model_settings": settings.copy(), "provenance": provenance}
 
 
@@ -362,7 +368,8 @@ class WorldManager:
                       for row in db.execute("SELECT utc,command,world,target FROM manager_events ORDER BY id DESC LIMIT 16")]
             profiles = [{"id": row[0], "version": row[1], "name": row[2],
                          "cognitive": json.loads(row[3]), "model": row[4],
-                         "model_settings": json.loads(row[5]), "provenance": json.loads(row[6])}
+                         "model_settings": json.loads(row[5]), "provenance": json.loads(row[6]),
+                         "correspondence": json.loads(row[6]).get("correspondence", "home_terminal")}
                         for row in db.execute("SELECT id,version,name,cognitive,model,model_settings,provenance "
                                               "FROM startup_profiles ORDER BY created DESC")]
         active = self.active
@@ -394,6 +401,7 @@ class WorldManager:
                 "cognitive": cognitive_flags(state["config"]),
                 "model": state["config"].get("model", "qwen3.8:27b"),
                 "journal": journal, "world_tick": state["tick"],
+                "correspondence": mail.mode(state),
                 "behavior": state["config"].get("behavior", {"version": 1, "journal_limit": None}),
                 "model_settings": {key: state["config"].get(key, value)
                                    for key, value in default_model_settings().items()}}
@@ -426,6 +434,13 @@ class WorldManager:
             if profile is not None and supplied != profile:
                 raise Rejected("The selected saved profile changed. Reload it before creating a world.")
             profile = supplied
+        correspondence = data.get("correspondence", profile["correspondence"] if profile else "home_terminal")
+        if correspondence not in mail.MODES:
+            raise Rejected("Choose a supported correspondence availability mode.")
+        if profile and correspondence != profile["correspondence"]:
+            if profile_id:
+                raise Rejected("The selected saved profile does not match the correspondence setting.")
+            profile = validate_profile({**profile, "correspondence": correspondence})
         if policy == "reuse":
             with self.active.store.lock:
                 seed = self.active.store.db.execute("SELECT seed FROM region WHERE id='midgard'").fetchone()[0]
@@ -453,6 +468,7 @@ class WorldManager:
                 with candidate.transaction() as db:
                     candidate_state = candidate.state(db)
                     candidate_state["config"]["welcome_letter"] = welcome_enabled
+                    candidate_state["config"]["correspondence"] = correspondence
                     candidate_state["config"]["behavior"] = {"version": 1, "journal_limit":
                         profile["provenance"]["journal_limit"] if profile and
                         profile.get("provenance", {}).get("kind") == "test-lab-template" and
@@ -461,7 +477,7 @@ class WorldManager:
                         candidate_state["config"]["paused"] = True
                     candidate.save(db, candidate_state)
                     db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1",
-                               (json.dumps(welcome.startup_parameters(welcome_enabled)),))
+                               (json.dumps(welcome.startup_parameters(welcome_enabled, correspondence)),))
                 state = verify(candidate.db, full=True)
                 if state["identity"] is not None:
                     raise RuntimeError("A new world must begin without an inherited identity.")
@@ -482,7 +498,9 @@ class WorldManager:
                               "FROM startup_profiles ORDER BY created DESC").fetchall()
         return [{"id": row[0], "version": row[1], "name": row[2], "cognitive": json.loads(row[3]),
                  "model": row[4], "model_settings": json.loads(row[5]),
-                 "provenance": json.loads(row[6]), "created": row[7]} for row in rows]
+                 "provenance": json.loads(row[6]),
+                 "correspondence": json.loads(row[6]).get("correspondence", "home_terminal"),
+                 "created": row[7]} for row in rows]
 
     def save_profile(self, profile):
         value = validate_profile(profile)
@@ -535,6 +553,7 @@ class WorldManager:
         profile = validate_profile({
             "version": 1, "name": f"{config['name']} · {arm['name']}",
             "cognitive": arm["cognitive"], "model": config["model"],
+            "correspondence": arm["correspondence"],
             "model_settings": {key: config[key] for key in default_model_settings()},
             "provenance": {"kind": "test-lab-template", "run_id": run_id,
                            "fixture_sha256": fixture_sha,
@@ -547,6 +566,7 @@ class WorldManager:
                 "model": config["model"], "device": config["device"],
                 "arm": arm["name"], "features": profile["cognitive"],
                 "journal_limit": arm["journal_limit"],
+                "correspondence": arm["correspondence"],
                 "model_settings": profile["model_settings"],
                 "excluded": ["resident identity", "world database", "memories", "journals",
                              "actions", "fixture data", "experiment results"]}}
@@ -645,13 +665,13 @@ class WorldManager:
                     or type(selection.get("enabled")) is not bool):
                 raise RuntimeError("World startup parameters are malformed or unsupported.")
             if selection.get("enabled"):
-                if (selection.get("letter_version") != welcome.LETTER_VERSION
-                        or selection.get("sha256") != welcome.CONTENT_SHA256):
+                artifact_id, _, digest = welcome.specification(selection)
+                if selection.get("sha256") != digest:
                     raise RuntimeError("World welcome-letter version or integrity hash is unsupported.")
                 with self.active.store.lock:
                     identity = self.active.store.state(self.active.store.db)["identity"]
                     item = self.active.store.db.execute("SELECT event_id FROM artifacts WHERE id=?",
-                                                        (welcome.LETTER_ID,)).fetchone()
+                                                        (artifact_id,)).fetchone()
                     delivered = startup.get("welcome_letter", {}).get("delivered") is True
                     delivery_event = startup.get("welcome_letter", {}).get("delivery_event")
                     if identity:
@@ -661,10 +681,10 @@ class WorldManager:
                             raise RuntimeError("World welcome letter is unavailable after delivery.")
                     elif delivered or item is not None:
                         raise RuntimeError("World has a welcome letter before resident awakening.")
-            elif welcome.LETTER_ID:
+            else:
                 with self.active.store.lock:
-                    item = self.active.store.db.execute("SELECT id FROM artifacts WHERE id=?",
-                                                        (welcome.LETTER_ID,)).fetchone()
+                    item = self.active.store.db.execute("SELECT id FROM artifacts WHERE id IN (?,?)",
+                                                        (welcome.LETTER_ID, "welcome-letter-v2")).fetchone()
                 if item:
                     raise RuntimeError("A disabled welcome letter unexpectedly exists in this world.")
         # This is provenance for the settings selected at creation time. Residents and
@@ -807,6 +827,19 @@ class WorldManager:
             with self.update() as db:
                 self.audit(db, "behavior", current.id, str(limit))
             return self.describe()
+        if action == "correspondence":
+            value = data.get("mode")
+            if value not in mail.MODES:
+                raise Rejected("Choose a supported correspondence availability mode.")
+            with self.active.store.transaction() as db:
+                state = self.active.store.state(db)
+                state["config"]["correspondence"] = value
+                self.active.store.event(db, state, "administrator", "correspondence",
+                                        "Correspondence availability updated.", mode=value)
+                self.active.store.save(db, state)
+            with self.update() as db:
+                self.audit(db, "correspondence", current.id, value)
+            return self.describe()
         if action == "profile-template-preview":
             return self.preview_test_lab_profile(getattr(self, "test_lab", None), data)
         if action == "profile-export":
@@ -822,7 +855,8 @@ class WorldManager:
                 "thinking": settings["thinking"], "decisions": 50, "fixture": "fresh",
                 "speed": "fast", "arms": [{"name": "World settings", "opportunities": True,
                     "habituation": False, "cognitive": cognitive_flags(state["config"]),
-                    "journal_limit": state["config"].get("behavior", {}).get("journal_limit")}]})
+                    "journal_limit": state["config"].get("behavior", {}).get("journal_limit"),
+                    "correspondence": mail.mode(state)}]})
             return {"config": config, "source_world": current.id,
                     "excluded": ["identity", "memories", "journals", "events", "world database"]}
         if action == "rename":

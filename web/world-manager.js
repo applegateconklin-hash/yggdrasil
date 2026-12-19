@@ -95,6 +95,7 @@ export function createWorldManager(api, {report, reload}) {
       name: fields.profileName?.value.trim() || "Custom",
       cognitive: Object.fromEntries(SWITCHES.map(key => [key, featureInputs[key]?.checked === true])),
       model: fields.model?.value || current?.model || DEFAULT_MODEL,
+      correspondence: fields.profileCorrespondence?.value || "home_terminal",
       model_settings: {
         context: Number(fields.context?.value ?? DEFAULT_SETTINGS.context),
         tokens: Number(fields.tokens?.value ?? DEFAULT_SETTINGS.tokens),
@@ -121,6 +122,7 @@ export function createWorldManager(api, {report, reload}) {
     fields.tokens.value = settings.tokens ?? DEFAULT_SETTINGS.tokens;
     fields.temperature.value = settings.temperature ?? DEFAULT_SETTINGS.temperature;
     fields.thinking.value = String(settings.thinking ?? false);
+    if (fields.profileCorrespondence) fields.profileCorrespondence.value = profile.correspondence || "home_terminal";
   }
 
   function worldCard(world) {
@@ -169,6 +171,16 @@ export function createWorldManager(api, {report, reload}) {
     name.maxLength = 64;
     fields.profileName = name;
     section.append(field("Profile name", name));
+    const profileCorrespondence = select([["disabled", "Disabled"], ["home_terminal", "Home terminal"],
+      ["portable", "Portable"]], selectedProfile?.correspondence || "home_terminal");
+    fields.profileCorrespondence = profileCorrespondence;
+    profileCorrespondence.addEventListener("change", () => {
+      selectedProfileId = ""; presets.value = "custom";
+      if (selectedProfile?.provenance?.kind === "built-in" || selectedProfile?.provenance?.kind === "test-lab-template") {
+        selectedProfile = {...selectedProfile, provenance: {kind: "owner"}};
+      }
+    });
+    section.append(field("New-world correspondence", profileCorrespondence));
     const checks = node("div", undefined, "fields world-manager-cognitive");
     for (const key of SWITCHES) {
       const box = input("checkbox");
@@ -286,6 +298,12 @@ export function createWorldManager(api, {report, reload}) {
       field("Unlimited journal entries", unlimited),
       action("Apply journal allowance", event => update(event.currentTarget, "behavior",
         {limit: unlimited.checked ? null : Number(journalLimit.value)})));
+    const currentCorrespondence = select([["disabled", "Disabled"], ["home_terminal", "Home terminal"],
+      ["portable", "Portable"]], current.correspondence || "home_terminal");
+    root.append(node("h3", "Resident correspondence availability"),
+      field("Effective correspondence mode", currentCorrespondence),
+      action("Apply correspondence mode", event => update(event.currentTarget, "correspondence",
+        {mode: currentCorrespondence.value})));
 
     const checkpoint = input("text"); checkpoint.maxLength = 64;
     const save = node("div", undefined, "fields");
@@ -334,7 +352,7 @@ export function createWorldManager(api, {report, reload}) {
     const parameters = () => ({name: name.value, terrain: terrain.value,
       ...(terrain.value === "custom" && seed.value !== "" ? {seed: Number(seed.value)} : {}),
       profile: currentProfileData(), ...(selectedProfileId ? {profile_id: selectedProfileId} : {}),
-      welcome_letter: welcomeLetter.checked});
+      welcome_letter: welcomeLetter.checked, correspondence: currentProfileData().correspondence});
     const environment = select([["midgard", "Midgard · current supported environment"]], "midgard");
     environment.disabled = true;
     root.append(node("h3", "Create a fresh world"),

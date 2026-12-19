@@ -129,6 +129,7 @@ class ManagedWorldsTests(unittest.TestCase):
     def test_world_settings_export_is_valid_disposable_test_lab_config(self):
         from yggdrasil.test_lab import validate_config
         self.execute("behavior", limit=10)
+        self.execute("correspondence", mode="portable")
         exported = self.execute("profile-export")
         self.assertEqual(exported["source_world"], self.base_id)
         config = validate_config(exported["config"])
@@ -136,6 +137,7 @@ class ManagedWorldsTests(unittest.TestCase):
         self.assertEqual(config["device"], "cpu")
         self.assertEqual(len(config["arms"]), 1)
         self.assertEqual(config["arms"][0]["journal_limit"], 10)
+        self.assertEqual(config["arms"][0]["correspondence"], "portable")
         self.assertNotIn("identity", config)
         self.assertNotIn("journal", config)
 
@@ -346,6 +348,7 @@ class ManagedWorldsTests(unittest.TestCase):
         custom = {"version": 1, "name": "Resident selected settings",
                   "cognitive": {key: key in {"memory", "intentions"} for key in SWITCHES},
                   "model": "qwen3.8:27b",
+                  "correspondence": "portable",
                   "model_settings": {"context": 8192, "tokens": 1200, "temperature": 0.8, "thinking": False},
                   "provenance": {"kind": "owner"}}
         custom_id = self.manager.save_profile(custom)
@@ -357,6 +360,8 @@ class ManagedWorldsTests(unittest.TestCase):
         self.assertEqual(custom_state["config"]["context"], 8192)
         self.assertEqual(custom_state["config"]["tokens"], 1200)
         self.assertEqual(custom_state["config"]["temperature"], 0.8)
+        self.assertEqual(custom_state["config"]["correspondence"], "portable")
+        self.assertEqual(self.manager.load_profile(custom_id)["correspondence"], "portable")
         self.execute("switch", target=world_id)
         self.manager.validate_startup_profile()
         before = self.active.store.state(self.active.store.db)
@@ -406,7 +411,7 @@ class ManagedWorldsTests(unittest.TestCase):
             metadata = json.loads(db.execute("SELECT startup_parameters FROM world_metadata WHERE id=1").fetchone()[0])
         self.assertTrue(state["config"]["welcome_letter"])
         self.assertTrue(metadata["welcome_letter"]["enabled"])
-        self.assertEqual(metadata["welcome_letter"]["letter_version"], "1")
+        self.assertEqual(metadata["welcome_letter"]["letter_version"], "2")
         with closing(sqlite3.connect(checked_path(self.base, self.manager.find(disabled)))) as db:
             state = json.loads(db.execute("SELECT state FROM world WHERE id=1").fetchone()[0])
             metadata = json.loads(db.execute("SELECT startup_parameters FROM world_metadata WHERE id=1").fetchone()[0])

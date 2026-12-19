@@ -329,7 +329,7 @@ def prepare(root, config):
             from yggdrasil.welcome import startup_parameters
             state["config"]["welcome_letter"] = True
             db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1",
-                       (json.dumps(startup_parameters(True)),))
+                       (json.dumps(startup_parameters(True, "home_terminal")),))
         store.save(db, state)
     return source, digest(source)
 
@@ -340,12 +340,16 @@ def export_csv(trace_path, output):
         return "'" + value if value.lstrip().startswith(("=", "+", "-", "@")) else value
     with trace_path.open(encoding="utf-8") as source, output.open("w", encoding="utf-8-sig", newline="") as target:
         writer = csv.writer(target)
-        writer.writerow(("event_id", "utc", "tick", "kind", "summary", "details", "display"))
+        writer.writerow(("event_id", "utc", "tick", "kind", "summary", "details", "display",
+                         "correspondence_mode", "mail_available", "mail_unread", "resident_place"))
         for line in source:
             row = json.loads(line)
+            offer = row.get("correspondence_offer") or {}
             writer.writerow((row["event_id"], row.get("utc", ""), row["tick"], row["kind"], safe(row["summary"]),
                              safe(json.dumps(row["details"], ensure_ascii=False)),
-                             safe(reading_display(row["kind"], row["summary"], row["details"]))))
+                             safe(reading_display(row["kind"], row["summary"], row["details"])),
+                             offer.get("correspondence_mode", ""), offer.get("mail_available", ""),
+                             offer.get("mail_unread", ""), offer.get("place", "")))
 
 
 def required_gpu_seconds(measured_probe_seconds, requested_decisions):
@@ -465,6 +469,11 @@ def run_arm(root, index, arm, source, source_hash, config, control, guard, provi
         state = store.state(db)
         state["config"]["cognitive"] = arm["cognitive"]
         state["config"]["behavior"] = {"version": 1, "journal_limit": arm.get("journal_limit")}
+        state["config"]["correspondence"] = arm["correspondence"]
+        if config["fixture"] == "fresh":
+            from yggdrasil.welcome import startup_parameters
+            db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1",
+                       (json.dumps(startup_parameters(True, arm["correspondence"])),))
         store.save(db, state)
         after = db.execute("SELECT coalesce(max(id),0) FROM events").fetchone()[0]
     trace_path = folder / "actions.jsonl"
@@ -474,6 +483,9 @@ def run_arm(root, index, arm, source, source_hash, config, control, guard, provi
     blocked_journal_opportunities = []
     pending_policy = {}
     final_policy = None
+    correspondence = {"available_decisions": 0, "messages_sent": 0, "replies_read": 0,
+                      "first_contact_decision": None, "decisions_before_first_contact": None,
+                      "locations": [], "refusals": []}
     with closing(Store(world, create=False)) as store, trace_path.open("w", encoding="utf-8") as trace:
         sim = Simulation(store, provider, LocalArchive(), clock=VirtualClock(), controlled=True,
                          opportunities_enabled=arm["opportunities"], decision_guard=guard)
@@ -481,6 +493,20 @@ def run_arm(root, index, arm, source, source_hash, config, control, guard, provi
         try:
             def on_action(row):
                 row["display"] = reading_display(row["kind"], row["summary"], row["details"])
+                row["correspondence_offer"] = {key: pending_policy.get(key) for key in
+                                               ("correspondence_mode", "mail_available", "mail_unread", "place")}
+                if pending_policy.get("mail_available"):
+                    correspondence["available_decisions"] += 1
+                if row["kind"] in {"mail_send", "mail_reply", "mail_read"}:
+                    correspondence["locations"].append({"event_id": row["event_id"], "kind": row["kind"],
+                                                         "place": row["details"].get("place")})
+                    if row["kind"] == "mail_read":
+                        correspondence["replies_read"] += 1
+                    else:
+                        correspondence["messages_sent"] += 1
+                        if correspondence["first_contact_decision"] is None:
+                            correspondence["first_contact_decision"] = on_action.count + 1
+                            correspondence["decisions_before_first_contact"] = on_action.count
                 if pending_policy.get("remaining") == 0:
                     blocked_journal_opportunities.append({"world_tick": pending_policy["world_tick"],
                         "next_tick": pending_policy["next_tick"], "selected_action": row["kind"],
@@ -520,6 +546,11 @@ def run_arm(root, index, arm, source, source_hash, config, control, guard, provi
                                                "remaining": None, "next_tick": None})
                     pending_policy.clear()
                     pending_policy.update(usage, world_tick=current_state["tick"])
+                    from yggdrasil import mail
+                    pending_policy.update(correspondence_mode=mail.mode(current_state),
+                                          mail_available=bool(identity and mail.available(current_state)),
+                                          mail_unread=mail.unread(current.store.db, identity["id"]) if identity else 0,
+                                          place=current_state["place"])
             completed = run_until_actions(sim, target=config["decisions"], lab_target=True,
                                           wall_limit=max(1, control.cutoff - time.time()),
                                           simulated_limit=config["decisions"] * 3600,
@@ -536,6 +567,11 @@ def run_arm(root, index, arm, source, source_hash, config, control, guard, provi
                     final_policy = journal_allowance(store.db, current_state, identity["id"])
             sim.stop()
     actual, traced, recovered = reconcile_action_trace(world, trace_path, after)
+    with closing(Store(world, create=False)) as inspected:
+        for row in inspected.db.execute("SELECT summary,details FROM events WHERE id>? AND kind='rejected'", (after,)):
+            details = json.loads(row["details"])
+            if str(details.get("selected_action") or "").partition(":")[0] in {"mail_send", "mail_read", "mail_reply"}:
+                correspondence["refusals"].append({"action": details["selected_action"], "reason": row["summary"]})
     pair_set = set(actual)
     admitted = {row["decision_id"] for row in guard.admissions if row["seconds_from_cutoff"] < 0}
     precommits = {row["decision_id"] for row in guard.precommit_checks if row["seconds_from_cutoff"] < 0}
@@ -554,6 +590,7 @@ def run_arm(root, index, arm, source, source_hash, config, control, guard, provi
         "late_events": [event for event, decision in guard.late_commit_pairs if (event, decision) in pair_set],
         "measure": measure(world, after=after),
         "journal_policy": final_policy, "blocked_journal_opportunities": blocked_journal_opportunities,
+        "correspondence": correspondence,
         "wall_seconds": round(time.monotonic() - started, 3),
         "simulated_seconds": completed["simulated_seconds"] if completed else round(sim.tick() - start_tick, 3),
         "disposition": "COMPLETE" if problem is None and valid and qualified == config["decisions"] else "BLOCKED",
@@ -573,16 +610,26 @@ def report(root, config, status):
              f"Device/model: {config['device']} / {config['model']}",
              f"Profile: context {config['context']}, output {config['tokens']}, temperature {config['temperature']}, "
              f"thinking {config['thinking']}, speed {config['speed']}", "",
-             "| Arm | Journal limit/hour | Used | Blocked offers | Qualified | Durable | Journals | Moves | Distinct passages | Environment interactions |",
-             "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
+             "| Arm | Correspondence | Available decisions | Sent | Replies read | First contact decision | Refusals | Qualified | Journals | Moves |",
+             "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for arm in status.get("arms", []):
         metric = arm["measure"]
         policy = arm.get("journal_policy") or {}
+        contact = arm.get("correspondence") or {}
+        lines.append(f"| {arm['arm']} | {arm['config'].get('correspondence', 'home_terminal')} | "
+                     f"{contact.get('available_decisions', 0)} | {contact.get('messages_sent', 0)} | "
+                     f"{contact.get('replies_read', 0)} | {contact.get('first_contact_decision') or 'None'} | "
+                     f"{len(contact.get('refusals', []))} | {arm['qualified']} | "
+                     f"{metric['kinds'].get('reflect', 0)} | {metric['kinds'].get('move', 0)} |")
+    lines.extend(("", "| Arm | Journal limit/hour | Used | Blocked journal offers | Durable | Distinct passages | Environment interactions |",
+                  "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"))
+    for arm in status.get("arms", []):
+        policy = arm.get("journal_policy") or {}
+        metric = arm["measure"]
         lines.append(f"| {arm['arm']} | {policy.get('limit') if policy.get('limit') is not None else 'Unlimited'} | "
                      f"{policy.get('used', 'Unavailable')} | {len(arm.get('blocked_journal_opportunities', []))} | "
-                     f"{arm['qualified']} | {arm['durable']} | "
-                     f"{metric['kinds'].get('reflect', 0)} | {metric['kinds'].get('move', 0)} | "
-                     f"{metric['distinct_local_passages']} | {metric['unique_environment_interactions']} |")
+                     f"{arm['durable']} | {metric['distinct_local_passages']} | "
+                     f"{metric['unique_environment_interactions']} |")
     lines.extend(("", "Mock inference is a functional fixture, not evidence of autonomous behavior."
                   if config["device"] == "mock" or status.get("synthetic_gpu_mock_transport") else
                   "A single comparison is diagnostic evidence, not production qualification.", ""))

@@ -1,0 +1,14 @@
+{
+  "run_id": "7ae441e0d5b946b79247e0f19f99e52a",
+  "state": "COMPLETE",
+  "fixture_sha256": "7a6c318fe3fd53763d18b811d32621fe75b91b5e58e7135ca08be6b234968d27",
+  "correspondence_modes": [
+    "home_terminal",
+    "portable"
+  ],
+  "qualified": [
+    3,
+    3
+  ],
+  "gpu_inference": false
+}

@@ -1,0 +1,12 @@
+{
+  "browser": "installed Chrome headless",
+  "checks": [
+    "standalone UI connected",
+    "two arm correspondence modes rendered",
+    "portable arm rendered",
+    "configuration JSON imported as draft",
+    "draft saved through backend",
+    "mock run started from UI",
+    "terminal run displayed"
+  ]
+}
