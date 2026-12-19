@@ -79,6 +79,7 @@ class Simulation:
         if controlled and not hasattr(clock, "advance_to"):
             raise ValueError("A controlled simulation requires an advanceable monotonic clock.")
         self.runtime_id = uuid.uuid4().hex
+        self.resident_id = store.resident_id
         if hasattr(archive, "bind"):
             archive.bind(store)
         self.clock = clock
@@ -124,6 +125,9 @@ class Simulation:
         self.actions.research = self.research
         self.worker = threading.Thread(target=self.scheduler, name="yggdrasil-cognition")
         self.environment = threading.Thread(target=self.environment_loop, name="yggdrasil-ecology")
+        if self.inference_broker:
+            self.inference_broker.register_runtime(self.installation_id, self.store.world_id,
+                                                   self.resident_id, self.runtime_id)
         if not controlled:
             self.worker.start()
             self.environment.start()
@@ -1219,6 +1223,9 @@ class Simulation:
                 return
             self.stopping = True
             self.condition.notify_all()
+        if self.inference_broker:
+            self.inference_broker.retire_runtime(self.installation_id, self.store.world_id,
+                                                 self.resident_id, self.runtime_id)
         self.provider.cancel()
         self.sky.close()
         self.research.close()

@@ -1,0 +1,106 @@
+{
+  "assignment": "YGG-046-03",
+  "source_parent": "639383b59543a0e009dcd7c1fe227d9757cb7358",
+  "files": [
+    {
+      "path": "concurrent-mock-actions.json",
+      "bytes": 147837,
+      "sha256": "7ed9f9130852f8b97dcb80ce0a1abafac16f786802797f881e35d5896c9c53a0"
+    },
+    {
+      "path": "concurrent-mock-report.json",
+      "bytes": 1149,
+      "sha256": "b875a1670d7b30a3889592ba9f40e39d7dea3757e5b03b27d1e3af8937372ab8"
+    },
+    {
+      "path": "full-cpu-regression.log",
+      "bytes": 52037,
+      "sha256": "79dd63852cfbcb342294e3591cdd6d74f79abb7823800615c0224d9a9f6a1d5b"
+    },
+    {
+      "path": "browser-concurrent-001/pairing-requested",
+      "bytes": 8,
+      "sha256": "52d26753462488ad21852bc6718e21b84835f53765304d0a1e1b89d05a2a71b1"
+    },
+    {
+      "path": "browser-concurrent-002/host-approved",
+      "bytes": 10,
+      "sha256": "62514795b7cc65aff0c9d8fc081596c3e45fd0ff513d28b8a83af5c82e6925f4"
+    },
+    {
+      "path": "browser-concurrent-002/pairing-requested",
+      "bytes": 8,
+      "sha256": "52d26753462488ad21852bc6718e21b84835f53765304d0a1e1b89d05a2a71b1"
+    },
+    {
+      "path": "browser-concurrent-003/host-approved",
+      "bytes": 10,
+      "sha256": "62514795b7cc65aff0c9d8fc081596c3e45fd0ff513d28b8a83af5c82e6925f4"
+    },
+    {
+      "path": "browser-concurrent-003/pairing-requested",
+      "bytes": 8,
+      "sha256": "52d26753462488ad21852bc6718e21b84835f53765304d0a1e1b89d05a2a71b1"
+    },
+    {
+      "path": "browser-concurrent-004/host-approved",
+      "bytes": 10,
+      "sha256": "62514795b7cc65aff0c9d8fc081596c3e45fd0ff513d28b8a83af5c82e6925f4"
+    },
+    {
+      "path": "browser-concurrent-004/pairing-requested",
+      "bytes": 8,
+      "sha256": "52d26753462488ad21852bc6718e21b84835f53765304d0a1e1b89d05a2a71b1"
+    },
+    {
+      "path": "browser-concurrent-005/host-approved",
+      "bytes": 10,
+      "sha256": "62514795b7cc65aff0c9d8fc081596c3e45fd0ff513d28b8a83af5c82e6925f4"
+    },
+    {
+      "path": "browser-concurrent-005/pairing-requested",
+      "bytes": 8,
+      "sha256": "52d26753462488ad21852bc6718e21b84835f53765304d0a1e1b89d05a2a71b1"
+    },
+    {
+      "path": "browser-concurrent-006/host-approved",
+      "bytes": 10,
+      "sha256": "62514795b7cc65aff0c9d8fc081596c3e45fd0ff513d28b8a83af5c82e6925f4"
+    },
+    {
+      "path": "browser-concurrent-006/pairing-requested",
+      "bytes": 8,
+      "sha256": "52d26753462488ad21852bc6718e21b84835f53765304d0a1e1b89d05a2a71b1"
+    },
+    {
+      "path": "browser-concurrent-007/browser-report.json",
+      "bytes": 1003,
+      "sha256": "00bbca82b16397fe1af458dad70960351cdcd5032c1f21a6a9bfc70657f08938"
+    },
+    {
+      "path": "browser-concurrent-007/host-approved",
+      "bytes": 10,
+      "sha256": "62514795b7cc65aff0c9d8fc081596c3e45fd0ff513d28b8a83af5c82e6925f4"
+    },
+    {
+      "path": "browser-concurrent-007/pairing-requested",
+      "bytes": 8,
+      "sha256": "52d26753462488ad21852bc6718e21b84835f53765304d0a1e1b89d05a2a71b1"
+    },
+    {
+      "path": "browser-concurrent-007/watchtower-concurrent-worlds.png",
+      "bytes": 53250,
+      "sha256": "f15da9a3f6b90fe7f38d212523e20e14bc4bec3df31edb4635c7f497ee998c7e"
+    },
+    {
+      "path": "browser-concurrent-final/browser-report.json",
+      "bytes": 1003,
+      "sha256": "a284ca21339842370fc516fa77c1a8820d092f32f337b6e5f0df0b280e3430da"
+    },
+    {
+      "path": "browser-concurrent-final/watchtower-concurrent-worlds.png",
+      "bytes": 53630,
+      "sha256": "2869a21f53035cd7fd218a817c584fe2445a5a5df66c6753555b2e95d76d2f5a"
+    }
+  ]
+}

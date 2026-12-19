@@ -63,6 +63,15 @@ class RuntimeBridge:
                     progress["duration_elapsed"] else "Resident-selected quiet activity") if phase == "waiting" else None,
                 "pid": probe["pid"], "world_tick": state["tick"]}
 
+    def status_for(self, world):
+        current = self.status()
+        if current.get("world") == world:
+            return current
+        if current["state"] in {"disconnected", "starting", "stopping"}:
+            return {"state": "unknown", "world": world, "instance": None,
+                    "error": "The host cannot authoritatively sample another runtime while disconnected."}
+        return {"state": "stopped", "world": world, "instance": None}
+
     def perform(self, action, world, instance, data):
         if action == "start":
             # Acquire the established launcher mutex; WorldManager protects selection with its own lease.
@@ -108,16 +117,31 @@ class Management:
             result = {"state": "disconnected", "world": None, "instance": None,
                       "error": str(exc)}
         return {**result, "sampled_at": self.clock(), "expires_at": self.clock()+10,
-                "concurrency": "One world runtime; simultaneous workers are not supported."}
+                "concurrency": ("Shared serialized inference across registered workers."
+                                if getattr(self.bridge, "supports_concurrency", False) else
+                                "One world runtime; simultaneous workers are not supported.")}
+
+    def runtime_for(self, world):
+        """Return a fresh, world-scoped runtime sample without changing selection."""
+        now = self.clock()
+        if hasattr(self.bridge, "status_for"):
+            try:
+                result = self.bridge.status_for(world)
+            except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+                result = {"state": "disconnected", "world": world, "instance": None, "error": str(exc)}
+        else:
+            health = self.health()
+            result = health if health.get("world") == world else {
+                "state": "unknown" if health["state"] in {"disconnected", "starting"} else "stopped",
+                "world": world, "instance": None}
+        return {**result, "world": world, "sampled_at": now, "expires_at": now+10}
 
     def overview(self, observe=True):
         items, selected = self.catalog.registered()
         health = self.health()
         worlds = []
         for item in items:
-            runtime = health if health.get("world") == item.id else {
-                "state": "unknown" if health["state"] in {"disconnected", "starting"} else "stopped",
-                "instance": None, "sampled_at": health["sampled_at"], "expires_at": health["expires_at"]}
+            runtime = self.runtime_for(item.id)
             view = {"world": item.id, "name": item.label, "selected": item.id == selected, "runtime": runtime}
             if observe:
                 try:
@@ -160,19 +184,22 @@ class Management:
             items, _ = self.catalog.registered()
             if data["world"] not in {item.id for item in items}:
                 raise Rejected("Unknown registered world.")
-            health = self.health()
-            if health["state"] in {"disconnected", "starting", "stopping"}:
+            health = self.runtime_for(data["world"])
+            if health["state"] in {"unknown", "disconnected", "starting", "stopping"}:
                 raise RequestDenied(409, "Runtime health is not authoritative enough for this operation.")
             if action == "start":
                 if health["state"] != "stopped" or data["instance"] is not None:
-                    raise RequestDenied(409, "Stop the existing runtime first. Concurrent worlds are unavailable.")
+                    raise RequestDenied(409, "This world already has a runtime; Concurrent start is refused. Refresh before operating.")
+                if not getattr(self.bridge, "supports_concurrency", False) and self.health()["state"] != "stopped":
+                    raise RequestDenied(409, "Concurrent worlds are unavailable; stop the existing runtime first.")
             elif (health["state"] == "stopped" or health["world"] != data["world"]
                   or not data["instance"] or data["instance"] != health["instance"]):
                 raise RequestDenied(409, "World is stopped or runtime changed. Refresh before operating.")
             self.receipts.begin(device, key, digest)
             # Failures after this point are unconfirmed unless the adapter proves no effect.
             # Never replay a possibly applied write following a network or process failure.
-            result = self.bridge.perform(action, data["world"], data["instance"], data["data"])
+            operation = getattr(self.bridge, "perform_world", self.bridge.perform)
+            result = operation(action, data["world"], data["instance"], data["data"])
             result = {"operation": action, "world": data["world"], "result": result, "completed_at": self.clock()}
             self.receipts.complete(device, key, result)
             return result

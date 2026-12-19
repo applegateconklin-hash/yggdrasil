@@ -34,11 +34,14 @@ class WorldWorkers:
             return {"world":world,"name":item.label,"state":"stopped","resident":None,"runtime":None}
         sim,thread,started=entry
         with sim.store.lock: resident=sim.store.state(sim.store.db).get("identity")
-        return {"world":world,"name":item.label,"state":("failure" if sim.error else "paused" if sim.paused else
-                "inference_in_progress" if sim.busy else "running"),"resident":resident,
+        state = ("failure" if sim.error or (not thread.is_alive() and not sim.closed) else
+                 "stopped" if sim.closed else "paused" if sim.paused else
+                 "inference_in_progress" if sim.busy else "running")
+        return {"world":world,"name":item.label,"state":state,"resident":resident,
                 "runtime":sim.runtime_id,"pid":os.getpid(),"thread":thread.name,
+                "execution":"in-process-thread",
                 "started_monotonic":started,"database":str(path),"tick":sim.tick(),
-                "busy":sim.busy,"queue":self.broker.status(),"error":sim.error}
+                "busy":sim.busy,"worker_alive":thread.is_alive(),"queue":self.broker.status(),"error":sim.error}
 
     def start(self, world):
         with self.lock:

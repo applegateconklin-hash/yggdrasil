@@ -1,0 +1,43 @@
+{
+  "worlds": [
+    "28d895518b4d4a01943bf8842a52b6aa",
+    "792d874e991a427ab962b72fa02305b1",
+    "1dd5a54ab728495eb90897a89416d861"
+  ],
+  "accepted_per_world": [
+    200,
+    200,
+    200
+  ],
+  "inference_overlap_peak": 1,
+  "simulated_seconds_per_world": [
+    4389.235,
+    4389.237,
+    4389.239
+  ],
+  "wall_seconds_per_world": [
+    10.516,
+    10.484,
+    10.453
+  ],
+  "broker": {
+    "queued": 0,
+    "in_flight": null,
+    "oldest_wait_seconds": 0,
+    "completed": 600,
+    "cancelled": 0,
+    "serialized": true,
+    "registered_runtimes": 0,
+    "queue_limit": 64
+  },
+  "resident_ids": [
+    "resident-0aee66f1bcb94464859593edecf2777f",
+    "resident-f4550bf314174c44926cf3c6470317a9",
+    "resident-4942052681ae4cf499858dba258a140d"
+  ],
+  "trace_sha256": {
+    "28d895518b4d4a01943bf8842a52b6aa": "991a206c2fedb79974155553782507974e996971046e95bf9817a266c8008573",
+    "792d874e991a427ab962b72fa02305b1": "fc39b1aa7853f7915d77fcb03eaa0afb2b1059f7a7d33509f1c8f58683a515c7",
+    "1dd5a54ab728495eb90897a89416d861": "ccbaefae18d25b6b6cacea02f07dbbe3acd0c12793518ed6d06df21a390041eb"
+  }
+}
