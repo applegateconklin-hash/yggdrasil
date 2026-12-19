@@ -1,0 +1,328 @@
+"""Focused independent computing regression. All worlds and residents are synthetic."""
+
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+from resident_compute import AdapterError, ExecutionAdapterV1, Identity, Limits, WasiRuntime
+
+
+ROOT = Path(__file__).resolve().parents[2]
+ASSETS = ROOT / "resident_compute" / ".runtime"
+RUNTIME = WasiRuntime(ASSETS / "wasmtime/wasmtime-v51.0.2-x86_64-windows/wasmtime.exe",
+                      ASSETS / "python-wasi/python.wasm", ASSETS / "python-wasi/lib")
+GAME = (ROOT / "resident_compute/examples/lantern_gate.py").read_text(encoding="utf-8")
+ACTIVE = {"starting", "running", "waiting_for_input"}
+
+
+def wait_for(adapter, execution_id, wanted=None, seconds=8):
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        state = adapter.inspect_execution(adapter.context(), execution_id)["state"]
+        if wanted == state or (wanted is None and state not in ACTIVE):
+            return state
+        if state not in ACTIVE:
+            raise AssertionError(f"Execution ended early: {state}")
+        time.sleep(.02)
+    raise AssertionError("Execution did not reach the expected state")
+
+
+def output(adapter, execution_id):
+    cursor = 0
+    chunks = []
+    while True:
+        result = adapter.read_output(adapter.context(), execution_id, after=cursor)
+        chunks.extend(result["events"])
+        if not result["more"]:
+            return chunks
+        if result["next"] == cursor:
+            raise AssertionError("Output cursor made no progress")
+        cursor = result["next"]
+
+
+class AdapterFixture(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="ygg-compute-test-")
+        self.root = Path(self.temp.name)
+        self.adapter = ExecutionAdapterV1.create_environment(self.root, "install-A", "world-A", "resident-A",
+                                                              RUNTIME if RUNTIME.available() else None)
+        self.project = self.adapter.create_project(self.adapter.context(), "project")["project_id"]
+
+    def tearDown(self):
+        if not self.adapter.closed:
+            self.adapter.destroy_disposable_environment()
+        self.temp.cleanup()
+
+    def write(self, source, path="main.py"):
+        return self.adapter.write_file(self.adapter.context(), self.project, path, source)
+
+    def run_program(self, source):
+        self.write(source)
+        eid = self.adapter.execute(self.adapter.context(), self.project, "main.py")["execution_id"]
+        state = wait_for(self.adapter, eid)
+        return state, output(self.adapter, eid)
+
+    def test_project_file_revision_and_receipts(self):
+        first = self.write("print('one')\n")
+        replay = self.adapter.write_file(self.adapter.context(first["request_id"]), self.project, "main.py",
+                                         "print('one')\n")
+        self.assertTrue(replay["replayed"])
+        with self.assertRaises(AdapterError) as error:
+            self.adapter.write_file(self.adapter.context(first["request_id"]), self.project, "main.py", "different")
+        self.assertEqual(error.exception.code, "request_conflict")
+        with self.assertRaises(AdapterError) as error:
+            self.adapter.edit_file(self.adapter.context(), self.project, "main.py", "wrong", 1, 1, "x")
+        self.assertEqual(error.exception.code, "revision_mismatch")
+        r1 = self.adapter.save_revision(self.adapter.context(), self.project, "working")["revision_id"]
+        edited = self.adapter.edit_file(self.adapter.context(), self.project, "main.py", first["sha256"],
+                                        1, 1, "print('two')\n")
+        r2 = self.adapter.save_revision(self.adapter.context(), self.project, "changed")["revision_id"]
+        diff = self.adapter.compare_revisions(self.adapter.context(), self.project, r1, r2, path="main.py")
+        self.assertIn("+print('two')", diff["diff"])
+        restored = self.adapter.restore_revision(self.adapter.context(), self.project, r1,
+                                                 expected_current_sha256=self.adapter.project_hash(self.project))
+        self.assertTrue(restored["restored"])
+        self.assertIn("one", self.adapter.read_file(self.adapter.context(), self.project, "main.py")["text"])
+        self.assertNotEqual(edited["sha256"], first["sha256"])
+
+    def test_hierarchy_import_export_and_recovery(self):
+        self.adapter.create_directory(self.adapter.context(), self.project, "src/puzzles")
+        self.adapter.write_file(self.adapter.context(), self.project, "src/puzzles/main.py", "print(4)\n")
+        listing = self.adapter.list_files(self.adapter.context(), self.project)
+        self.assertEqual(listing["directories"], ["src", "src/puzzles"])
+        exported = self.adapter.export_file(self.adapter.context(), self.project, "src/puzzles/main.py")
+        self.adapter.import_file(self.adapter.context(), self.project, "copy.py", exported["base64"])
+        self.assertEqual(self.adapter.read_file(self.adapter.context(), self.project, "copy.py")["text"], "print(4)\n")
+        eid = self.adapter.meta["environment_id"]
+        self.adapter.close_environment()
+        self.adapter = ExecutionAdapterV1.open_environment(self.root, eid, "install-A", "world-A", "resident-A",
+                                                            RUNTIME if RUNTIME.available() else None)
+        self.assertEqual(len(self.adapter.list_files(self.adapter.context(), self.project)["files"]), 2)
+
+    def test_isolation_identity_and_corrupt_revision(self):
+        wrong = Identity("install-A", "world-B", "resident-A", self.adapter.meta["environment_id"], "request-x")
+        with self.assertRaises(AdapterError) as error:
+            self.adapter.list_projects(wrong)
+        self.assertEqual(error.exception.code, "identity_mismatch")
+        second = ExecutionAdapterV1.create_environment(self.root, "install-A", "world-B", "resident-B",
+                                                        RUNTIME if RUNTIME.available() else None)
+        try:
+            other = second.create_project(second.context(), "project")["project_id"]
+            second.write_file(second.context(), other, "main.py", "private B")
+            self.write("private A")
+            with self.assertRaises(AdapterError):
+                second.read_file(second.context(), self.project, "main.py")
+            self.assertEqual(second.read_file(second.context(), other, "main.py")["text"], "private B")
+            r = self.adapter.save_revision(self.adapter.context(), self.project)["revision_id"]
+            with self.adapter.db:
+                self.adapter.db.execute("UPDATE revisions SET snapshot='corrupted' WHERE id=?", (r,))
+            with self.assertRaises(AdapterError) as error:
+                self.adapter.restore_revision(self.adapter.context(), self.project, r,
+                                              expected_current_sha256=self.adapter.project_hash(self.project))
+            self.assertEqual(error.exception.code, "corrupt_revision")
+            with self.adapter.db:
+                self.adapter.db.execute("UPDATE files SET body=? WHERE project_id=? AND path='main.py'",
+                                        (b"tampered", self.project))
+            with self.assertRaises(AdapterError) as error:
+                self.adapter.read_file(self.adapter.context(), self.project, "main.py")
+            self.assertEqual(error.exception.code, "corrupt_project")
+            self.assertEqual(second.read_file(second.context(), other, "main.py")["text"], "private B")
+        finally:
+            second.destroy_disposable_environment()
+
+    def test_interrupted_write_recovery(self):
+        self.write("original\n")
+        env_id = self.adapter.meta["environment_id"]
+        db_path = self.adapter.path
+        self.adapter.close_environment()
+        script = ("import os,sqlite3,sys\n"
+                  "db=sqlite3.connect(sys.argv[1])\n"
+                  "db.execute('BEGIN IMMEDIATE')\n"
+                  "db.execute(\"UPDATE files SET body=? WHERE path='main.py'\",(b'partial',))\n"
+                  "os._exit(0)\n")
+        subprocess.run([sys.executable, "-c", script, str(db_path)], check=True, timeout=5)
+        self.adapter = ExecutionAdapterV1.open_environment(self.root, env_id, "install-A", "world-A",
+                                                            "resident-A", RUNTIME if RUNTIME.available() else None)
+        self.assertEqual(self.adapter.read_file(self.adapter.context(), self.project, "main.py")["text"],
+                         "original\n")
+
+    def test_storage_quota_and_sandbox_unavailable(self):
+        small = Limits(file_bytes=1024, storage_bytes=2048)
+        self.adapter.limits = small
+        with self.assertRaises(AdapterError) as error:
+            self.write("x" * 1025)
+        self.assertEqual(error.exception.code, "storage_limit")
+        self.adapter.runtime = None
+        self.write("print(1)")
+        with self.assertRaises(AdapterError) as error:
+            self.adapter.execute(self.adapter.context(), self.project, "main.py")
+        self.assertEqual(error.exception.code, "sandbox_unavailable")
+
+    def test_virtual_path_validation(self):
+        for path in ("../owner.txt", "C:/Users/owner", "CON", "notes\\escape.txt", "main?.py"):
+            with self.subTest(path=path), self.assertRaises(ValueError):
+                self.write("x", path)
+        self.write("alpha", "Main.py")
+        with self.assertRaises(AdapterError) as error:
+            self.write("beta", "main.py")
+        self.assertEqual(error.exception.code, "path_conflict")
+
+    def test_reference(self):
+        topics = self.adapter.list_reference_topics(self.adapter.context())["topics"]
+        self.assertIn("input", [topic["id"] for topic in topics])
+        self.assertIn("input(prompt)", self.adapter.get_reference(self.adapter.context(), "input")["reference"]["functions"])
+        self.assertTrue(self.adapter.search_reference(self.adapter.context(), "JSON")["matches"])
+        self.assertTrue(self.adapter.bookmark_reference(self.adapter.context(), "json")["bookmarked"])
+
+
+@unittest.skipUnless(RUNTIME.available(), "Pinned project-local WASI runtime not bootstrapped")
+class GenuineWasiTests(AdapterFixture):
+    def test_arithmetic_stdout_stderr_and_genuine_errors(self):
+        state, events = self.run_program("import sys\nprint(2 + 3)\nprint('warn', file=sys.stderr)\n")
+        self.assertEqual(state, "completed")
+        self.assertIn("5", "".join(e["text"] for e in events if e["stream"] == "stdout"))
+        self.assertIn("warn", "".join(e["text"] for e in events if e["stream"] == "stderr"))
+        state, events = self.run_program("if True print('broken')\n")
+        self.assertEqual(state, "runtime_error")
+        self.assertIn("SyntaxError", "".join(e["text"] for e in events))
+        state, events = self.run_program("print(1 / 0)\n")
+        self.assertEqual(state, "runtime_error")
+        self.assertIn("ZeroDivisionError", "".join(e["text"] for e in events))
+
+    def test_resource_receipt_and_idle_watchdog(self):
+        state, _ = self.run_program("print(7 * 6)\n")
+        self.assertEqual(state, "completed")
+        eid = self.adapter.db.execute("SELECT id FROM executions ORDER BY started_utc DESC LIMIT 1").fetchone()[0]
+        usage = self.adapter.resource_usage(self.adapter.context(), eid)["usage"]
+        self.assertGreater(usage["process_cpu_seconds"], 0)
+        self.assertGreater(usage["peak_working_set_bytes"], 0)
+        self.assertEqual(usage["host_process_limit_bytes"], 512 * 1024 * 1024)
+        assets = ASSETS
+        short = WasiRuntime(assets / "wasmtime/wasmtime-v51.0.2-x86_64-windows/wasmtime.exe",
+                            assets / "python-wasi/python.wasm", assets / "python-wasi/lib",
+                            Limits(wall_seconds=5, idle_seconds=1))
+        self.adapter.runtime = short
+        self.write("input('Waiting? ')\n")
+        eid = self.adapter.execute(self.adapter.context(), self.project, "main.py")["execution_id"]
+        wait_for(self.adapter, eid, "waiting_for_input")
+        time.sleep(1.3)  # No model/owner poll: the watchdog must still stop the worker.
+        self.assertEqual(self.adapter.inspect_execution(self.adapter.context(), eid)["state"], "execution_timeout")
+        self.assertEqual(short._active, 0)
+
+    def test_debug_lifecycle_and_revision_restore(self):
+        bad = self.write("if True print('wrong')\n")
+        eid = self.adapter.execute(self.adapter.context(), self.project, "main.py")["execution_id"]
+        self.assertEqual(wait_for(self.adapter, eid), "runtime_error")
+        self.assertIn("SyntaxError", "".join(e["text"] for e in output(self.adapter, eid)))
+        corrected = self.adapter.edit_file(self.adapter.context(), self.project, "main.py", bad["sha256"],
+                                           1, 1, "print(1 / 0)\n")
+        eid = self.adapter.execute(self.adapter.context(), self.project, "main.py")["execution_id"]
+        self.assertEqual(wait_for(self.adapter, eid), "runtime_error")
+        self.assertIn("ZeroDivisionError", "".join(e["text"] for e in output(self.adapter, eid)))
+        working = self.adapter.edit_file(self.adapter.context(), self.project, "main.py", corrected["sha256"],
+                                         1, 1, "print(42)\n")
+        r1 = self.adapter.save_revision(self.adapter.context(), self.project, "working")["revision_id"]
+        eid = self.adapter.execute(self.adapter.context(), self.project, "main.py")["execution_id"]
+        self.assertEqual(wait_for(self.adapter, eid), "completed")
+        self.assertIn("42", "".join(e["text"] for e in output(self.adapter, eid)))
+        self.adapter.edit_file(self.adapter.context(), self.project, "main.py", working["sha256"],
+                               1, 1, "print(43)\n")
+        r2 = self.adapter.save_revision(self.adapter.context(), self.project, "changed")["revision_id"]
+        self.assertIn("+print(43)", self.adapter.compare_revisions(self.adapter.context(), self.project, r1,
+                                                                r2, path="main.py")["diff"])
+        env_id = self.adapter.meta["environment_id"]
+        self.adapter.close_environment()
+        self.adapter = ExecutionAdapterV1.open_environment(self.root, env_id, "install-A", "world-A", "resident-A", RUNTIME)
+        self.adapter.restore_revision(self.adapter.context(), self.project, r1,
+                                      expected_current_sha256=self.adapter.project_hash(self.project))
+        eid = self.adapter.execute(self.adapter.context(), self.project, "main.py")["execution_id"]
+        self.assertEqual(wait_for(self.adapter, eid), "completed")
+        self.assertIn("42", "".join(e["text"] for e in output(self.adapter, eid)))
+
+    def test_interactive_game_save_reload_replay_cancel(self):
+        self.write(GAME)
+        eid = self.adapter.execute(self.adapter.context(), self.project, "main.py")["execution_id"]
+        for command in ("bad", "look", "cross", "take", "light", "cross", "quit"):
+            self.assertEqual(wait_for(self.adapter, eid, "waiting_for_input"), "waiting_for_input")
+            self.adapter.supply_input(self.adapter.context(), eid, command)
+        self.assertEqual(wait_for(self.adapter, eid), "completed")
+        transcript = "".join(e["text"] for e in output(self.adapter, eid))
+        self.assertIn("Unknown command", transcript)
+        self.assertIn("Victory!", transcript)
+        save = json.loads(self.adapter.read_file(self.adapter.context(), self.project, "save.json")["text"])
+        self.assertTrue(save["won"])
+        saved = self.adapter.save_program_state(self.adapter.context(), self.project, "save.json")
+        self.assertEqual(saved["kind"], "game_authored_file")
+        env_id = self.adapter.meta["environment_id"]
+        self.adapter.close_environment()
+        self.adapter = ExecutionAdapterV1.open_environment(self.root, env_id, "install-A", "world-A", "resident-A", RUNTIME)
+        again = self.adapter.resume_program_state(self.adapter.context(), self.project, "main.py", "save.json")["execution_id"]
+        wait_for(self.adapter, again, "waiting_for_input")
+        self.assertIn("earlier victory is saved", "".join(e["text"] for e in output(self.adapter, again)))
+        for command in ("reset", "take", "light", "cross", "quit"):
+            wait_for(self.adapter, again, "waiting_for_input")
+            self.adapter.supply_input(self.adapter.context(), again, command)
+        self.assertEqual(wait_for(self.adapter, again), "completed")
+        self.assertIn("Victory!", "".join(e["text"] for e in output(self.adapter, again)))
+        cancelled = self.adapter.execute(self.adapter.context(), self.project, "main.py")["execution_id"]
+        wait_for(self.adapter, cancelled, "waiting_for_input")
+        self.assertEqual(self.adapter.terminate(self.adapter.context(), cancelled)["state"], "user_cancelled")
+
+    def test_timeout_memory_output_storage_and_host_isolation(self):
+        state, _ = self.run_program("while True:\n    pass\n")
+        self.assertEqual(state, "execution_timeout")
+        state, events = self.run_program("x = bytearray(256 * 1024 * 1024)\nprint(len(x))\n")
+        self.assertEqual(state, "memory_limit")
+        self.assertTrue(any("MemoryError" in e["text"] or "memory" in e["text"].lower() for e in events))
+        state, _ = self.run_program("while True:\n    print('X' * 1000)\n")
+        self.assertEqual(state, "output_limit")
+        state, _ = self.run_program("open('large.bin','wb').write(b'x' * 300000)\n")
+        self.assertEqual(state, "storage_limit")
+        state, events = self.run_program("from pathlib import Path\nprint(Path('/etc/passwd').exists())\nprint(Path('C:/Users').exists())\n")
+        self.assertEqual(state, "completed")
+        self.assertIn("False", "".join(e["text"] for e in events))
+        os.environ["YGG_SYNTHETIC_SECRET"] = "synthetic-canary"
+        try:
+            state, events = self.run_program("import os\nprint(os.getenv('YGG_SYNTHETIC_SECRET'))\n"
+                                             "try:\n import socket\n s=socket.socket()\n"
+                                             " s.connect(('127.0.0.1',11434))\n"
+                                             " print('NETWORK_OPEN')\n"
+                                             "except (ImportError, OSError):\n print('NETWORK_DENIED')\n")
+        finally:
+            os.environ.pop("YGG_SYNTHETIC_SECRET", None)
+        transcript = "".join(e["text"] for e in events)
+        self.assertEqual(state, "completed")
+        self.assertNotIn("synthetic-canary", transcript)
+        self.assertIn("NETWORK_DENIED", transcript)
+        self.assertNotIn("NETWORK_OPEN", transcript)
+        self.assertNotIn("large.bin", [f["path"] for f in self.adapter.list_files(self.adapter.context(), self.project)["files"]])
+
+    def test_separate_active_residents(self):
+        second = ExecutionAdapterV1.create_environment(self.root, "install-A", "world-B", "resident-B", RUNTIME)
+        try:
+            other = second.create_project(second.context(), "project")["project_id"]
+            self.write("input('A? ')\nprint('A done')\n")
+            second.write_file(second.context(), other, "main.py", "input('B? ')\nprint('B done')\n")
+            ea = self.adapter.execute(self.adapter.context(), self.project, "main.py")["execution_id"]
+            eb = second.execute(second.context(), other, "main.py")["execution_id"]
+            wait_for(self.adapter, ea, "waiting_for_input")
+            wait_for(second, eb, "waiting_for_input")
+            self.adapter.terminate(self.adapter.context(), ea)
+            self.assertEqual(second.inspect_execution(second.context(), eb)["state"], "waiting_for_input")
+            second.supply_input(second.context(), eb, "go")
+            self.assertEqual(wait_for(second, eb), "completed")
+            self.assertIn("B done", "".join(e["text"] for e in output(second, eb)))
+            self.assertEqual(self.adapter.active, {})
+            self.assertEqual(second.active, {})
+        finally:
+            second.destroy_disposable_environment()
+
+
+if __name__ == "__main__":
+    unittest.main()
