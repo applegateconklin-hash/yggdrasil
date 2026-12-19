@@ -40,6 +40,19 @@ class BridgeTests(unittest.TestCase):
         self.bridge.close(); self.bridge=None
         self.bridge=ResidentComputeBridgeV1(self.adapter,self.principal)
         self.assertEqual(self.bridge.observe()["project_purpose"],"A tool to summarize local calculations")
+    def test_bounded_targeted_edit_in_source_larger_than_context(self):
+        project=self.bridge.dispatch("project_create",{"name":"long program"},"long-project")["result"]["project_id"]
+        source="".join(f"# resident note {line:04d}: bounded source line for incremental editing\n" for line in range(1400))
+        self.assertGreater(len(source.encode()),4096*4)
+        created=self.bridge.dispatch("file_create",{"project_id":project,"path":"main.py","text":source},"long-source")
+        self.assertTrue(created["ok"],created)
+        excerpt=self.bridge.dispatch("file_read",{"project_id":project,"path":"main.py","start_line":701,"end_line":701,"budget":512},"one-line-read")
+        self.assertEqual(excerpt["result"]["total_lines"],1400)
+        self.assertLessEqual(len(excerpt["result"]["text"].encode()),512)
+        edited=self.bridge.dispatch("file_edit",{"project_id":project,"path":"main.py","expected_sha256":excerpt["result"]["sha256"],"start_line":701,"end_line":701,"replacement":"# corrected resident note\n"},"one-line-edit")
+        self.assertTrue(edited["ok"],edited)
+        updated=self.bridge.dispatch("file_read",{"project_id":project,"path":"main.py","start_line":701,"end_line":701,"budget":512},"one-line-verify")
+        self.assertEqual(updated["result"]["text"],"# corrected resident note\n")
     def test_unknown_action_is_truthful(self):
         r=self.bridge.dispatch("not_real",{},"unknown-1")
         self.assertFalse(r["ok"]); self.assertEqual(r["error"]["code"],"unknown_action")

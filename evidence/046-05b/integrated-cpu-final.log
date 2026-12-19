@@ -318,6 +318,6 @@ test_test_lab_template_requires_review_and_imports_only_validated_settings (test
 test_world_settings_export_is_valid_disposable_test_lab_config (tests.test_world_manager.ManagedWorldsTests.test_world_settings_export_is_valid_disposable_test_lab_config) ... ok
 
 ----------------------------------------------------------------------
-Ran 313 tests in 147.462s
+Ran 313 tests in 150.408s
 
 OK (skipped=2)
