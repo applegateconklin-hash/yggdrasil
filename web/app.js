@@ -16,7 +16,7 @@ const modes = {
   visitor: [["talk", "Conversation"], ["object", "Interact"], ["creations", "Shared"]],
   mail: [["mail", "Correspondence"]],
   foundry: [["foundry", "Materials"]],
-  admin: [["admin", "Controls"], ["world-manager", "World Manager"], ["foundry", "Foundry"], ["stewardship", "Stewardship"], ["events", "History"], ["creations", "Creations"]],
+  admin: [["admin", "Controls"], ["world-manager", "World Manager"], ["foundry", "Foundry"], ["stewardship", "Stewardship"], ["events", "History"], ["creations", "Creations"], ["test-lab", "Test Lab"]],
 };
 const directions = {arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1],
   arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0]};
@@ -221,6 +221,7 @@ function changeTab(next) {
     if (item.dataset.tab === tab) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
   }
+  $("tabs").setAttribute("aria-label", mode === "admin" ? "Administrator sections" : "World panels");
   paintPanel();
   if (next === "archive" && !archiveResults) run(() => loadArchive());
   if (next === "research" || next === "admin") run(loadResearch);
@@ -337,6 +338,7 @@ function paintPanel() {
     research: () => researchReport,
     creations: () => [creations, olderCreations, moreCreations],
     "world-manager": () => [],
+    "test-lab": () => [],
     foundry: () => [],
     stewardship: () => [simulation.events?.filter(item => item.origin === "owner" || item.kind === "proposal").slice(0, 5)],
     mail: () => [identity?.name, simulation.mail_unread],
@@ -353,10 +355,25 @@ function paintPanel() {
   ({
     resident: showResident, archive: showArchive, events: showEvents, creations: showCreations, talk: showTalk,
     "world-manager": () => render(manager.root),
+    "test-lab": showTestLab,
     foundry: () => render(foundry.root),
     research: () => render(archiveReading(researchReport)), object: showObject, admin: showAdmin, mail: showMail, sky: showSky, stewardship: showStewardship,
   })[tab]();
   if (mode === "observer") paintFeed();
+}
+function showTestLab() {
+  const origin = "http://127.0.0.1:18765/";
+  const link = node("a", "Open WATCHTOWER Test Lab");
+  link.href = origin;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.className = "button-link primary";
+  link.setAttribute("aria-label", "Open standalone WATCHTOWER Test Lab in a new tab");
+  render(title("WATCHTOWER Test Lab"), muted(
+    "The Test Lab is a separate application with its own backend, saved configurations, disposable experiment worlds, run history, and evidence."
+  ), muted(
+    "Start it with the separate YGGDRASIL Test Lab desktop shortcut. This page does not start or stop the Test Lab backend, and experiments remain separate from the selected world."
+  ), link);
 }
 function showResident() {
   const {identity, relationship, events} = simulation;

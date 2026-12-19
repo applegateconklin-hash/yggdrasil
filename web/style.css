@@ -100,6 +100,9 @@ canvas { width: 100%; height: 100%; display: block; touch-action: none; }
 .tag { border: 1px solid #49563f; background: #293428; color: #cfe0bc; border-radius: 5px; padding: .25rem .43rem; font-size: .73rem; }
 .primary { background: #c1d5ad; border-color: #cadaaf; color: #182416; font-weight: 690; }
 .primary:hover { background: #d6e5c6; }
+.button-link { display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:.55rem .75rem;
+  border:1px solid #cadaaf; border-radius:7px; background:#c1d5ad; color:#182416; font-weight:690; text-decoration:none; }
+.button-link:hover { background:#d6e5c6; color:#182416; }
 .danger { color: #ffbcab; border-color: #765247; background: #382923; }
 .keycap { font: .76rem ui-monospace, monospace; color: #e6e6d9; background: #101711; border: 1px solid #4a5649; border-radius: 4px; padding: 1px 4px; }
 .section-head { display: flex; justify-content: space-between; align-items: center; gap: .4rem; margin-top: 1rem; }
