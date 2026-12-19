@@ -1,4 +1,8 @@
 // Live chat shares a durable transcript with the backend. Drafts remain in this tab.
+function localDateTime(value) {
+  return value ? new Date(value).toLocaleString(undefined,{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}) + " · " +
+    (Intl.DateTimeFormat().resolvedOptions().timeZone || "local time") : "";
+}
 export function createConversation({node, append, button, api, refresh, onFarewell, report}) {
   const root = node("section", undefined, "talk");
   root.setAttribute("aria-label", "Live conversation");
@@ -165,9 +169,7 @@ export function createConversation({node, append, button, api, refresh, onFarewe
       }
       formatted.set(message.id, signature);
       const name = message.speaker === "visitor" ? "Rigr" : inhabitant;
-      const time = node("time", message.utc ? new Date(message.utc).toLocaleString([], {
-        month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
-      }) : "");
+      const time = node("time", localDateTime(message.utc));
       if (message.utc) time.dateTime = message.utc;
       const meta = append(node("div", undefined, "bubble-meta"), node("b", name), time);
       if (message.pending) meta.append(node("small", "Awaiting reply", "muted"));

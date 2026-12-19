@@ -1,4 +1,7 @@
 // Correspondence is asynchronous and does not create a visitor.
+function localDateTime(value) {
+  return value ? new Date(value).toLocaleString() + " · " + (Intl.DateTimeFormat().resolvedOptions().timeZone || "local time") : "Time unavailable";
+}
 export function createMail({node, append, button, api, report, openReading}) {
   const root = node("section", undefined, "mail-panel");
   const inbox = node("div", undefined, "mail-inbox");
@@ -53,7 +56,7 @@ export function createMail({node, append, button, api, report, openReading}) {
     for (const item of [...cache.values()].sort((a, b) => b.id - a.id)) {
       const incoming = item.sender !== "rigr";
       const header = append(node("h4", incoming ? resident : "Rigr"), node("small",
-        ` · ${item.kind} · ${new Date(item.sent).toLocaleString()} · ${item.received ? "Read" : "Delivered"}`));
+        ` · ${item.kind} · ${localDateTime(item.sent)} · ${item.received ? "Read" : "Delivered"}`));
       const message = node("p", item.body, "mail-body");
       const controls = node("div", undefined, "actions");
       if (incoming && !item.received) controls.append(button("Mark read", async () => {

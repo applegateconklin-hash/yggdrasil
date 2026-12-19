@@ -26,12 +26,28 @@
   </header>
   <main class="workspace">
     <div class="page-top">
-      <div>
-        <h1>Birch Crossing</h1>
+      <div class="world-heading">
+        <p class="eyebrow">CURRENT WORLD <span id="world-identity"></span></p><h1>Birch Crossing</h1>
       </div>
       <div class="world-clock"><span>WORLD TIME</span><strong id="clock">Day 01 · 08:00</strong><span id="sky-state">Sky connecting</span></div>
     </div>
-    <div class="layout">
+    <nav class="mobile-workspace-nav" aria-label="Phone workspace view">
+      <button type="button" data-mobile-view="workspace" aria-pressed="true">Workspace</button>
+      <button type="button" data-mobile-view="activity" aria-pressed="false">Activity feed</button>
+    </nav>
+    <div class="layout" id="world-layout" data-mode="observer" data-tab="resident" data-mobile-view="workspace">
+      <aside class="activity-feed pane" aria-label="World activity feed">
+        <div class="feed-heading"><h2>Activity</h2><button id="feed-follow" class="subtle" type="button" aria-pressed="true">Following</button></div>
+        <nav id="feed-tabs" class="feed-tabs" aria-label="Activity feed sections">
+          <button type="button" data-feed="events" aria-current="page">Events</button>
+          <button type="button" data-feed="journal">Journal</button>
+          <button type="button" data-feed="decisions">Decisions</button>
+        </nav>
+        <div class="feed-tools"><button id="feed-export-menu" class="subtle" type="button">Exports ▾</button><div id="feed-exports" hidden></div></div>
+        <button id="new-events" class="new-events" type="button" hidden>New events</button>
+        <div id="feed-content" class="feed-content" tabindex="0"></div>
+        <button id="open-library" type="button" class="library-action">Open library</button>
+      </aside>
       <section class="map-card" aria-label="Live world map">
         <div class="card-top">
           <div class="map-heading"><span aria-hidden="true">⌖</span><h2>World map</h2></div>
@@ -55,6 +71,7 @@
         <div class="map-footer">
           <div class="legend"><span><i class="resident-dot"></i> Inhabitant</span><span><i class="visitor-dot"></i> Rigr</span></div>
           <span id="map-hint">Select a place or object to inspect</span>
+          <span id="place-context" class="place-context">Resident location: Hearth · Selected place: none</span>
           <div class="audio-controls">
             <button class="subtle" id="sky-audio" type="button" aria-pressed="false">Enable sound</button>
             <label>Volume <input id="sky-volume" type="range" min="0" max="65" value="22"></label>
@@ -62,6 +79,11 @@
         </div>
       </section>
       <aside class="sidebar" aria-label="World activity and controls">
+        <nav class="inspector-tabs" id="inspector-tabs" aria-label="Inspector sections">
+          <button type="button" data-inspector="resident" aria-current="page">Resident</button>
+          <button type="button" data-inspector="place">Place</button>
+          <button type="button" data-inspector="sky">Sky</button>
+        </nav>
         <div class="pane presence">
           <div class="identity-row">
             <div id="monogram" class="monogram" aria-hidden="true">✧</div>

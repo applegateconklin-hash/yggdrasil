@@ -26,7 +26,7 @@ function input(type) {
 }
 
 function timestamp(value) {
-  return value ? new Date(value).toLocaleString() : "No recorded activity";
+  return value ? new Date(value).toLocaleString() + " · " + (Intl.DateTimeFormat().resolvedOptions().timeZone || "local time") : "No recorded activity";
 }
 
 export function createWorldManager(api, {report, reload}) {

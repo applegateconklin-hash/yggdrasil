@@ -1,3 +1,6 @@
+function localDateTime(value) {
+  return value ? new Date(value).toLocaleString() + " · " + (Intl.DateTimeFormat().resolvedOptions().timeZone || "local time") : "Time unavailable";
+}
 export function createFoundry({node, append, api, report}) {
   const root = node("section", undefined, "foundry");
   const stock = node("ul", undefined, "list");
@@ -55,7 +58,7 @@ export function createFoundry({node, append, api, report}) {
     requestField.hidden = !data.requests.length;
     const names = Object.fromEntries(data.stock.map(item => [item.material, item.name]));
     history.replaceChildren(...data.deliveries.map(item => append(node("li", undefined, "item"),
-      node("strong", item.units + " · " + names[item.material]), node("small", new Date(item.utc).toLocaleString()),
+      node("strong", item.units + " · " + names[item.material]), node("small", localDateTime(item.utc)),
       ...(item.note ? [node("p", item.note)] : []))));
     if (!data.deliveries.length) history.append(node("li", "No deliveries recorded.", "muted"));
     give.disabled = false;

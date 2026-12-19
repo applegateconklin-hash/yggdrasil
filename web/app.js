@@ -34,6 +34,9 @@ let deviceState, deviceCode;
 let archiveOptions = {section: "writings", q: "", category: "", from: "", to: ""};
 let archiveResults, archiveSerial = 0;
 let researchReport, researchPending;
+let feedTab = "events", inspectorTab = "resident", feedFollowing = true, feedSeen = 0;
+let decisionRows = null, feedScroll = {}, feedPaging = false;
+let renderedScope;
 const resumedWorldManager = sessionStorage.getItem("world-manager-reload");
 sessionStorage.removeItem("world-manager-reload");
 const foundry = createFoundry({node, append, api, report: toast});
@@ -61,7 +64,35 @@ function button(label, work, className = "", disabled = false) {
 }
 function title(label) { return node("h3", label); }
 function muted(value) { return node("p", value, "muted"); }
-function render(...children) { $("panel").replaceChildren(...children); }
+function render(...children) {
+  const panel = $("panel"), scope = mode + ":" + tab;
+  const keep = renderedScope === scope;
+  const active = keep && panel.contains(document.activeElement) ? document.activeElement : null;
+  const activeKey = active && (active.name ? `[name="${CSS.escape(active.name)}"]` : active.id ? `#${CSS.escape(active.id)}` : null);
+  const activeIndex = activeKey ? [...panel.querySelectorAll(activeKey)].indexOf(active) : -1;
+  const values = keep ? [...panel.querySelectorAll("input,select,textarea")].map(control => ({
+    key: control.name ? `[name="${CSS.escape(control.name)}"]` : control.id ? `#${CSS.escape(control.id)}` : null,
+    index: control.name ? [...panel.querySelectorAll(`[name="${CSS.escape(control.name)}"]`)].indexOf(control) : 0,
+    value: control.value, checked: "checked" in control ? control.checked : undefined,
+    scrollTop: control.scrollTop, modified: control.form?.dataset.modified,
+  })) : [];
+  panel.replaceChildren(...children);
+  for (const saved of values) {
+    if (!saved.key) continue;
+    const control = panel.querySelectorAll(saved.key)[saved.index];
+    if (!control) continue;
+    control.value = saved.value;
+    if (saved.checked !== undefined) control.checked = saved.checked;
+    control.scrollTop = saved.scrollTop;
+    if (saved.modified) control.form.dataset.modified = saved.modified;
+  }
+  if (activeKey) panel.querySelectorAll(activeKey)[activeIndex]?.focus({preventScroll: true});
+  renderedScope = scope;
+}
+function localTime(value, options = {}) {
+  return value ? new Date(value).toLocaleString(undefined, options) + " · " +
+    (Intl.DateTimeFormat().resolvedOptions().timeZone || "local time") : "Time unavailable";
+}
 function list(items, draw, empty) {
   if (!items.length) return muted(empty);
   return append(node("ul", undefined, "list"), ...items.map(draw));
@@ -185,6 +216,7 @@ function changeTab(next) {
     $("panel").scrollTop = 0;
   }
   tab = next;
+  $("world-layout").dataset.tab = tab;
   for (const item of $("tabs").children) {
     if (item.dataset.tab === tab) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
@@ -197,6 +229,7 @@ function changeTab(next) {
 }
 function paintMode(next) {
   mode = next;
+  $("world-layout").dataset.mode = mode;
   keys.clear(); pad = null;
   document.querySelectorAll("[data-mode]").forEach(control => {
     if (control.dataset.mode === mode) control.setAttribute("aria-current", "page");
@@ -210,6 +243,8 @@ function paintMode(next) {
     control.dataset.tab = key;
     return control;
   }));
+  $("tabs").hidden = mode === "observer";
+  $("inspector-tabs").hidden = mode !== "observer";
   signature = undefined;
   olderCreations = [];
   moreCreations = true;
@@ -262,6 +297,11 @@ function paintPresence() {
   $("resident-name").textContent = identity?.name ?? "Awaiting awakening";
   $("monogram").textContent = identity ? [...identity.name][0].toLocaleUpperCase() : "✧";
   $("location").textContent = place;
+  $("location").setAttribute("aria-label", "Resident location: " + place);
+  $("world-identity").textContent = simulation.world_id ? "· " + simulation.world_id : "";
+  const selectedPlace = selection?.type === "place" ? world.places[selection.key]?.name :
+    selection?.type === "object" ? world.places[world.objects[selection.key]?.place]?.name : null;
+  $("place-context").textContent = "Resident location: " + place + " · Selected place: " + (selectedPlace || "none");
   $("activity").textContent = activity.kind === "moving" && !moving ?
     "Arrived at " + world.places[simulation.place].name : activity.label;
   $("phase").textContent = status.stopping ? "Stopping" : status.busy ? "Thinking · local inference" :
@@ -316,6 +356,7 @@ function paintPanel() {
     foundry: () => render(foundry.root),
     research: () => render(archiveReading(researchReport)), object: showObject, admin: showAdmin, mail: showMail, sky: showSky, stewardship: showStewardship,
   })[tab]();
+  if (mode === "observer") paintFeed();
 }
 function showResident() {
   const {identity, relationship, events} = simulation;
@@ -406,10 +447,10 @@ function showArchive() {
           const data = await api(`archive/${archiveOptions.section}/${item.id}`);
           if (revision === viewRevision && tab === "archive") {
             openReading(data.kind, data.title, data.body,
-              `${new Date(data.recorded_at).toLocaleString()} · Event ${data.event_id}`);
+              `${localTime(data.recorded_at)} · Event ${data.event_id}`);
           }
         }, "subtle"),
-        node("small", `${item.kind} · ${new Date(item.recorded_at).toLocaleString()}`),
+        node("small", `${item.kind} · ${localTime(item.recorded_at)}`),
         item.excerpt ? muted(item.excerpt) : node("span")
       );
     }, archiveResults ? "No matching records." : "Loading archive…")];
@@ -429,8 +470,8 @@ function showSky() {
   const sunrise = sky.sunrise?.slice(11, 16) ?? "—", sunset = sky.sunset?.slice(11, 16) ?? "—";
   const sections = [title(sky.label), muted(sky.source + " · " + sky.status), append(node("ul", undefined, "sky-readings"), ...data),
     muted([sky.season, "Moon " + sky.moon.name, "Sunrise " + sunrise, "Sunset " + sunset].join(" · "))];
-  if (sky.sample) sections.push(muted("Sample " + new Date(sky.sample).toLocaleString()));
-  if (sky.retrieved) sections.push(muted("Retrieved " + new Date(sky.retrieved).toLocaleString()));
+  if (sky.sample) sections.push(muted("Sample " + localTime(sky.sample)));
+  if (sky.retrieved) sections.push(muted("Retrieved " + localTime(sky.retrieved)));
   if (sky.forecast.length) sections.push(title("Next hours"), list(sky.forecast.slice(0, 8), hour =>
     node("li", [hour.civil.slice(11, 16), hour.temperature_c == null ? "—" : hour.temperature_c + "°C",
       hour.rain_mm == null ? "Unknown precipitation" : hour.rain_mm + " mm rain"].join(" · ")), ""));
@@ -447,8 +488,78 @@ function showSky() {
 function eventList(events) {
   return list(events, event => append(node("li", undefined, "event"), node("p", event.summary),
     node("small", String(event.id) + " · " + event.origin.toUpperCase() + " · " +
-      new Date(event.utc).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}),
+      localTime(event.utc, {hour: "2-digit", minute: "2-digit"}),
     event.origin === "admin" ? "admin" : "")), "No events recorded.");
+}
+function paintFeed() {
+  const host = $("feed-content");
+  if (!host || !simulation || mode !== "observer") return;
+  const oldTop = host.scrollTop;
+  feedScroll[feedTab] = oldTop;
+  const atEnd = host.scrollHeight - host.clientHeight - oldTop < 36;
+  const events = [...new Map([...simulation.events, ...archivedEvents].map(e => [e.id, e])).values()]
+    .sort((a,b) => b.id-a.id);
+  let rows = [];
+  if (feedTab === "events") {
+    const groups=[];
+    for (const e of events) {
+      const prev=groups.at(-1);
+      if (prev && prev[0].id===e.id+1 && prev[0].summary===e.summary && prev[0].origin===e.origin && prev[0].kind===e.kind) prev.push(e);
+      else groups.push([e]);
+    }
+    rows=groups.map(group=>{
+      const e=group[0], row=node(group.length>1?"details":"article",undefined,"feed-record");
+      const line=node("summary",e.summary); row.append(line);
+      if(group.length>1) line.append(node("small",` · ${group.length} consecutive events`));
+      for(const item of group) row.append(node("small",`${localTime(item.utc)} · ${item.origin} · ${item.kind} · #${item.id}`));
+      return row;
+    });
+    if(events.at(-1)?.id>1) rows.push(button(feedPaging?"Loading older events…":"Load older events",async()=>{
+      feedPaging=true; paintFeed();
+      try { archivedEvents=[...archivedEvents,...await api("events?before="+events.at(-1).id)]; }
+      finally { feedPaging=false; paintFeed(); }
+    },"subtle",feedPaging));
+  } else if (feedTab === "journal") {
+    rows = simulation.creations.filter(x => x.kind === "reflect").map(item => {
+      const row = node("article", undefined, "feed-record");
+      const open = button(item.title, async () => {
+        const full = await api(`creations/${encodeURIComponent(item.id)}`);
+        openReading("JOURNAL", full.title, full.body, `Event ${full.event_id}`);
+      }, "linklike");
+      row.append(open, node("small", `${localTime(item.recorded_at || item.updated_at)} · Journal · Event ${item.updated_event}`));
+      if (item.excerpt) row.append(muted(item.excerpt));
+      return row;
+    });
+    if (!rows.length) rows.push(muted("No journal entries in the current page. Open library to browse the complete archive."));
+  } else {
+    if (decisionRows === null) {
+      rows.push(muted("Loading decision diagnostics…"));
+      api("decision-diagnostics").then(result => { decisionRows=result; paintFeed(); })
+        .catch(() => { decisionRows={enabled:false,records:[]}; paintFeed(); });
+    } else if (!decisionRows.enabled) rows.push(muted("Decision recording is disabled. Diagnostics are unavailable."));
+    else if (!decisionRows.records?.length) rows.push(muted("No decision diagnostics recorded."));
+    else rows = decisionRows.records.slice().reverse().map(record => {
+      const attempt=record.attempts?.at(-1);
+      const row=node("article",undefined,"feed-record");
+      row.append(node("p", attempt?.selected_action || "Decision diagnostic"),
+        node("small", `${localTime(record.utc)} · ${record.outcome || "Outcome unavailable"} · ${record.place || "Location unavailable"}`));
+      return row;
+    });
+  }
+  host.replaceChildren(...rows);
+  if (feedFollowing && atEnd) host.scrollTop=host.scrollHeight; else host.scrollTop=feedScroll[feedTab] ?? oldTop;
+  feedScroll[feedTab]=host.scrollTop;
+  const latest=events[0]?.id || 0;
+  $("new-events").hidden=feedFollowing || latest <= feedSeen;
+  if (feedFollowing) feedSeen=Math.max(feedSeen,latest);
+}
+function chooseFeed(name) {
+  feedScroll[feedTab]=$("feed-content").scrollTop;
+  feedTab=name;
+  document.querySelectorAll("[data-feed]").forEach(b=>b.setAttribute("aria-current",String(b.dataset.feed===name)));
+  if (name === "decisions") decisionRows=null;
+  paintFeed();
+  $("feed-content").scrollTop=feedScroll[feedTab] || 0;
 }
 async function downloadFile(path, filename) {
   const file = await api(path, undefined, true, true);
@@ -468,7 +579,7 @@ async function showDecisionDiagnostics() {
     const attempt = row.attempts.at(-1);
     const details = [row.model, row.place, attempt?.selected_action, row.outcome,
       attempt && attempt.latency_ms + " ms", row.event_id && "Event " + row.event_id];
-    return new Date(row.utc).toLocaleString() + " · " + details.filter(Boolean).join(" · ");
+    return localTime(row.utc) + " · " + details.filter(Boolean).join(" · ");
   });
   openReading("DIAGNOSTICS", "Recent decisions", lines.join("\n\n") || "No decision diagnostics have been recorded.",
     (result.enabled ? "Recording on" : "Recording off") + " · " + result.dropped + " records dropped");
@@ -913,8 +1024,44 @@ async function poll() {
   } finally { if (!stopped) setTimeout(poll, 900); }
 }
 
+document.querySelectorAll("[data-feed]").forEach(item => item.addEventListener("click", () => chooseFeed(item.dataset.feed)));
+$("feed-follow").addEventListener("click", () => {
+  feedFollowing=!feedFollowing;
+  $("feed-follow").setAttribute("aria-pressed",String(feedFollowing));
+  $("feed-follow").textContent=feedFollowing ? "Following" : "Follow latest";
+  if (feedFollowing) { feedSeen=Math.max(feedSeen,...simulation.events.map(e=>e.id),0); paintFeed(); }
+});
+$("feed-content").addEventListener("scroll", () => {
+  if ($("feed-content").scrollHeight-$("feed-content").clientHeight-$("feed-content").scrollTop < 36) {
+    feedFollowing=true; $("feed-follow").setAttribute("aria-pressed","true"); $("feed-follow").textContent="Following";
+  } else feedFollowing=false;
+});
+$("new-events").addEventListener("click", () => { feedFollowing=true; paintFeed(); });
+$("open-library").addEventListener("click", () => {
+  $("world-layout").dataset.mobileView = "workspace";
+  document.querySelectorAll("[data-mobile-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mobileView === "workspace")));
+  changeTab("archive");
+});
+$("feed-export-menu").addEventListener("click", () => { const box=$("feed-exports"); box.hidden=!box.hidden; });
+$("feed-exports").replaceChildren(
+  button("Inhabitant actions CSV",()=>downloadFile("events/export","yggdrasil-actions.csv")),
+  button("Decision diagnostics",showDecisionDiagnostics),
+  button("Decision diagnostics JSONL",()=>downloadFile("decision-diagnostics/export","yggdrasil-decision-diagnostics.jsonl")));
+document.querySelectorAll("[data-mobile-view]").forEach(item => item.addEventListener("click", () => {
+  $("world-layout").dataset.mobileView = item.dataset.mobileView;
+  document.querySelectorAll("[data-mobile-view]").forEach(button => button.setAttribute("aria-pressed", String(button === item)));
+}));
+document.querySelectorAll("[data-inspector]").forEach(item => item.addEventListener("click", () => {
+  inspectorTab=item.dataset.inspector;
+  document.querySelectorAll("[data-inspector]").forEach(b=>b.setAttribute("aria-current",String(b===item)));
+  changeTab(inspectorTab==="place" ? "object" : inspectorTab==="sky" ? "sky" : "resident");
+}));
 document.querySelectorAll("[data-mode]").forEach(item =>
-  item.addEventListener("click", () => run(() => changeMode(item.dataset.mode), item)));
+  item.addEventListener("click", () => {
+    $("world-layout").dataset.mobileView = "workspace";
+    document.querySelectorAll("[data-mobile-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.mobileView === "workspace")));
+    run(() => changeMode(item.dataset.mode), item);
+  }));
 function setFollow(value) {
   following = value;
   $("follow").setAttribute("aria-pressed", following);
