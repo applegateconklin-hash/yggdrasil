@@ -1,0 +1,15 @@
+# Assignment 043 reset and cutover receipt
+
+Disposition: **BLOCKED after approved deletion; installation cutover not performed**.
+
+Matthew authorized manifest SHA-256 `37e38559d68c29a7204212eea4cf5d02a0610e2af8e5ce079488d69558049bc8`: 1,762 unique files, 3,789,761,368 bytes. The preflight confirmed all approved physical IDs, canonical paths, sizes and owner ACLs. No YGGDRASIL resident or Test Lab worker was running; the standalone Test Lab backend was stopped gracefully. All probed leases were free, and the approved WAL/SHM files belonged to approved databases. The exact approved deletion completed, with 1,762 successful file removals and no deletion error. The private deletion receipt SHA-256 is `e309fdd1be74254d15c62b6bcb84406ab438e1cc9a28246ca212e7848f620e5d`.
+
+**Post-deletion blocker:** Removing the approved package LocalCache copy of the Test Lab index exposed a different SQLite index at the same logical YGGDRASIL path. It has a different physical file ID and size, and was not in the approved manifest. It contains two saved configurations, seven run-index rows and five clearance rows. Its seven run directories are empty. This is Windows alias/overlay behavior that the original file identity check could not predict. The newly exposed file was **not deleted**. Its exact path, file ID, checksum and row counts are in the ignored private `FINAL-RESET-SHADOW-BLOCKER-043.json` (SHA-256 `d9fb6fa3b14eca5ecea6a9213733790a5247e4eccebf4dfea6107ea8aa58362d`). A new exact owner authorization is required before removing it. The original approval cannot be stretched to this different physical target.
+
+The qualified World Laboratory source was staged in a new versioned release directory. A disposable installed-source smoke test returned `ready=true`, no world or resident, and three startup profiles; the test backend exited through Administrator shutdown. The new one-click launcher is committed as staging work only. **No desktop shortcut was changed, no new production backend was started, and no permanent resident was created.** The old Test Lab backend remains stopped to avoid reading the newly exposed legacy index. The replacement cannot yet be called a clean slate.
+
+Protected shared security keys and the packaged 100-book manifest/text archive remain. No GPU inference occurred. Private paths and resident content are deliberately absent from this tracked report. The exact private evidence and receipts remain in `evidence/runs/private/` in the isolated worktree.
+
+A targeted post-deletion SQLite scan of the three approved runtime roots found **zero remaining databases with world and events tables**. It found 51 other SQLite databases: 50 authentication or other databases and the newly exposed Test Lab index. The staged library has 100 distinct readable ZIP entries, passes ZIP integrity, and contains none of the eight retired Genesis titles.
+
+Next authorized sequence: review and approve the newly exposed physical Test Lab index, recheck for further shadow files after its removal, then complete release/shortcut cutover and verify empty-world operation. Do not resume deletion from this report alone.
