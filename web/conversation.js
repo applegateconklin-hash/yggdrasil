@@ -7,7 +7,7 @@ export function createConversation({node, append, button, api, refresh, onFarewe
   const info = node("p", undefined, "muted talk-info");
   const expand = button("Expand conversation", toggle);
   expand.setAttribute("aria-expanded", "false");
-  const enter = button("Enter as Rigr", async () => { await api("visitor/enter", {}); await refresh(); }, "primary");
+  const enter = button("Enter as Matthew", async () => { await api("visitor/enter", {}); await refresh(); }, "primary");
   const leave = button("I have to go", () => depart());
   const noteToggle = button("Add farewell note", () => {
     noteForm.hidden = !noteForm.hidden;
@@ -164,7 +164,7 @@ export function createConversation({node, append, button, api, refresh, onFarewe
         rows.set(message.id, bubble);
       }
       formatted.set(message.id, signature);
-      const name = message.speaker === "visitor" ? "Rigr" : inhabitant;
+      const name = message.speaker === "visitor" ? "Matthew" : inhabitant;
       const time = node("time", message.utc ? new Date(message.utc).toLocaleString([], {
         month: "short", day: "numeric", hour: "2-digit", minute: "2-digit",
       }) : "");

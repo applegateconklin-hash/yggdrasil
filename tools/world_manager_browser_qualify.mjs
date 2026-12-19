@@ -52,14 +52,16 @@ try {
       if (value) return value;
       await delay(100);
     }
-    throw new Error(`Timed out waiting for ${description}.`);
+    const detail = await evaluate("({page:(document.querySelector('#panel')?.innerText || document.body.innerText).slice(-1100),fields:[...document.querySelectorAll('input')].map(x=>[x.getAttribute('aria-label'),x.value,x.checked])})");
+    throw new Error(`Timed out waiting for ${description}. Current page: ${JSON.stringify(detail)}`);
   };
   const click = async label => {
     const found = await evaluate(`(() => { const b=[...document.querySelectorAll('button')].find(x => x.textContent.trim() === ${JSON.stringify(label)} && !x.disabled && !x.hidden); if (!b) return false; b.click(); return true; })()`);
     if (!found) throw new Error(`Could not click ${label}.`);
   };
   const setValue = async (label, value) => {
-    const found = await evaluate(`(() => { const x=document.querySelector('[aria-label="${label}"]'); if(!x) return false; x.value=${JSON.stringify(value)}; x.dispatchEvent(new Event('input',{bubbles:true})); x.dispatchEvent(new Event('change',{bubbles:true})); return true; })()`);
+    const selector = JSON.stringify(`[aria-label="${label}"]`);
+    const found = await evaluate(`(() => { const x=document.querySelector(${selector}); if(!x) return false; if(x.type==='checkbox') x.checked=${JSON.stringify(value)}; else x.value=${JSON.stringify(value)}; x.dispatchEvent(new Event('input',{bubbles:true})); x.dispatchEvent(new Event('change',{bubbles:true})); return true; })()`);
     if (!found) throw new Error(`Could not set ${label}.`);
   };
   await waitFor("document.querySelector('#connection')?.textContent.includes('Local world online')", "local disposable world connection");
@@ -69,6 +71,8 @@ try {
   await waitFor("document.querySelector('#panel')?.innerText.includes('World Launcher')", "World Launcher view");
   const fullSelected = await evaluate("document.querySelector('[aria-label=\"Preset or saved profile\"]')?.selectedOptions[0]?.textContent === 'Full Cognitive Workspace'");
   if (!fullSelected) throw new Error("Full Cognitive Workspace was not selected by default.");
+  const welcomeDefault = await evaluate("document.querySelector('#welcome-letter')?.checked === true");
+  if (!welcomeDefault) throw new Error("Welcome letter is not enabled by default for new worlds.");
   const featuresOn = await evaluate("['Memory','Working','Procedural','Curiosity','Interests','Intentions','Learning'].every(x => document.querySelector(`[aria-label=\"${x}\"]`)?.checked)");
   if (!featuresOn) throw new Error("The full cognitive preset did not enable all seven features.");
   await setValue("Profile name", "Browser saved profile");
@@ -80,28 +84,32 @@ try {
   const featuresOff = await evaluate("['Memory','Working','Procedural','Curiosity','Interests','Intentions','Learning'].every(x => document.querySelector(`[aria-label=\"${x}\"]`)?.checked === false)");
   if (!featuresOff) throw new Error("Baseline preset did not disable all seven features.");
   await evaluate(`(() => { const s=document.querySelector('[aria-label="Preset or saved profile"]'); const o=[...s.options].find(x=>x.textContent==='Full Cognitive Workspace'); s.value=o.value; s.dispatchEvent(new Event('change',{bubbles:true})); })()`);
-  await setValue("World name", "Browser Lifecycle Fixture");
-  await setValue("Terrain seed policy", "custom");
-  await setValue("Terrain seed", "4016");
+  await setValue("Include Matthew's welcome letter on first awakening", false);
+  await setValue("World name", "Browser No Letter Fixture");
   await click("Create separate world");
-  await waitFor("document.querySelector('#panel')?.innerText.includes('Browser Lifecycle Fixture')", "confirmed separate world creation");
+  await waitFor("document.querySelector('#panel')?.innerText.includes('Browser No Letter Fixture') && document.querySelector('#panel')?.innerText.includes('Welcome letter off · version 1')", "letter-disabled world creation");
+  const disabledId = await evaluate("(() => { const c=[...document.querySelectorAll('#panel article')].find(x=>x.innerText.includes('Browser No Letter Fixture')); return c?.innerText.match(/World ID: ([0-9a-f]{32})/)?.[1] || null; })()");
+  if (!disabledId) throw new Error("The disabled-letter disposable world is not listed.");
+  await waitFor("document.querySelector('#panel')?.innerText.includes('Browser No Letter Fixture')", "confirmed separate world creation");
   const createdProfile = await evaluate("document.querySelector('#panel')?.innerText.includes('Awaiting awakening')");
   if (!createdProfile) throw new Error("The new world's persistent selection was not shown in the launcher list.");
-  const worldRecord = await evaluate("(() => { const c=[...document.querySelectorAll('#panel article')].find(x=>x.innerText.includes('Browser Lifecycle Fixture')); const id=c?.innerText.match(/World ID: ([0-9a-f]{32})/)?.[1]; return c && id ? {id, resident: c.innerText.includes('Awaiting awakening')} : null; })()");
+  const worldRecord = await evaluate("(() => { const c=[...document.querySelectorAll('#panel article')].find(x=>x.innerText.includes('Browser No Letter Fixture')); const id=c?.innerText.match(/World ID: ([0-9a-f]{32})/)?.[1]; return c && id ? {id, resident: c.innerText.includes('Awaiting awakening')} : null; })()");
   if (!worldRecord || !worldRecord.resident) throw new Error("New world did not begin empty and available.");
   const screenshot = await cdp("Page.captureScreenshot", {format: "png", captureBeyondViewport: false});
   await writeFile(path.join(outputFolder, "world-launcher-1440x900.png"), Buffer.from(screenshot.data, "base64"));
-  await click("Resume Browser Lifecycle Fixture");
-  await waitFor("document.querySelector('#panel')?.innerText.includes('Selected world: Browser Lifecycle Fixture')", "resume of the new world");
+  await click("Resume Browser No Letter Fixture");
+  await waitFor("document.querySelector('#panel')?.innerText.includes('Selected world: Browser No Letter Fixture')", "resume of the new world");
   await click("Resume Original world");
   await waitFor("document.querySelector('#panel')?.innerText.includes('Selected world: Original world')", "return to the original disposable world");
   const report = {browser: "Google Chrome headless", viewport: "1440x900", gpu_disabled: true,
     checks: ["application loads from isolated backend", "Administrator World Launcher renders",
       "Full Cognitive Workspace enables all seven features", "Baseline disables all seven features",
       "named startup profile saves and remains selectable", "unsafe Clone is explicitly blocked",
-      "separate world is owner-confirmed", "new world appears in saved world list", "Resume selects the created world",
+    "new-world welcome letter defaults on", "owner can create a world with the welcome letter off",
+    "separate world is owner-confirmed", "new world appears in saved world list", "Resume selects the created world",
       "original disposable world is restored"],
     selected_world_after_restore: "Original world", created_world_id: worldRecord.id,
+    welcome_disabled_world_id: disabledId,
     empty_at_creation: worldRecord.resident, screenshot: "world-launcher-1440x900.png"};
   await writeFile(path.join(outputFolder, "browser-report.json"), JSON.stringify(report, null, 2) + "\n");
 } finally {

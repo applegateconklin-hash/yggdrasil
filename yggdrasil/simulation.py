@@ -889,7 +889,7 @@ class Simulation:
             visitor.update(x=x, y=y)
         place = visitor_place(visitor["x"], visitor["y"])
         if place and place != old_place:
-            self.store.event(db, state, "visitor", "walk", f"Rigr reached {PLACES[place]['name']}.", place=place)
+            self.store.event(db, state, "visitor", "walk", f"{visitor['name']} reached {PLACES[place]['name']}.", place=place)
         return {"place": place}
 
     def inspect_object(self, db, state, data):
@@ -915,7 +915,7 @@ class Simulation:
             result["stock"] = self.foundry_stock()["stock"]
         elif verb == "open":
             result["creations"] = self.store.artifacts(db, shared_only=True)
-        self.store.event(db, state, "visitor", "object", f"Rigr used {obj['name']}.", object=key, verb=verb)
+        self.store.event(db, state, "visitor", "object", f"{visitor['name']} used {obj['name']}.", object=key, verb=verb)
         return result
 
     def correspondence(self, before=None):

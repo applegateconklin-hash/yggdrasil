@@ -15,13 +15,14 @@ from .cognitive import SWITCHES, flags as cognitive_flags
 from .inference import permitted_model
 from .migrations import valid_world_id, verify
 from .store import FileLease, Store, utc
+from . import welcome
 
 
 FIELD_SETS = {
     "checkpoint": {"name"}, "rename": {"name"},
     "restart": set(), "restore": {"confirm", "checkpoint"},
-    "fresh": {"confirm", "name", "terrain", "seed", "profile", "profile_id"},
-    "create": {"confirm", "name", "terrain", "seed", "profile", "profile_id"},
+    "fresh": {"confirm", "name", "terrain", "seed", "profile", "profile_id", "welcome_letter"},
+    "create": {"confirm", "name", "terrain", "seed", "profile", "profile_id", "welcome_letter"},
     "switch": {"target"}, "profile-save": {"profile"},
     "profile-template-preview": {"run_id", "arm"},
 }
@@ -290,8 +291,12 @@ class WorldManager:
                     return view
                 state = json.loads(db.execute("SELECT state FROM world WHERE id=1").fetchone()[0])
                 last = db.execute("SELECT utc FROM events ORDER BY id DESC LIMIT 1").fetchone()
+                columns = {row[1] for row in db.execute("PRAGMA table_info(world_metadata)")}
+                startup = (json.loads(db.execute("SELECT startup_parameters FROM world_metadata WHERE id=1").fetchone()[0])
+                           if "startup_parameters" in columns else {})
                 view.update(available=True, resident=(state["identity"] or {}).get("name"),
-                            last_activity=state["activity"]["label"], last_event=last[0] if last else None)
+                            last_activity=state["activity"]["label"], last_event=last[0] if last else None,
+                            startup_parameters=startup)
         except (OSError, sqlite3.Error, RuntimeError, ValueError, TypeError, KeyError):
             pass
         return view
@@ -316,9 +321,11 @@ class WorldManager:
             seed = active.store.db.execute("SELECT seed FROM region WHERE id='midgard'").fetchone()[0]
             state = active.store.state(active.store.db)
             metadata = json.loads(active.store.db.execute("SELECT startup_profile FROM world_metadata WHERE id=1").fetchone()[0])
+            startup_parameters = json.loads(active.store.db.execute(
+                "SELECT startup_parameters FROM world_metadata WHERE id=1").fetchone()[0])
         return {"current": current.id, "revision": active.runtime_id, "terrain_seed": seed, "checkpoints": checkpoints,
                 "worlds": [self.inspect(item, selected=current.id) for item in items], "history": events,
-                "profiles": profiles, "current_profile": metadata,
+                "profiles": profiles, "current_profile": metadata, "startup_parameters": startup_parameters,
                 "cognitive": cognitive_flags(state["config"]),
                 "model": state["config"].get("model", "qwen3.8:27b"),
                 "model_settings": {key: state["config"].get(key, value)
@@ -335,6 +342,9 @@ class WorldManager:
 
     def spawn(self, data, current, *, fresh=False):
         confirm(data)
+        welcome_enabled = data.get("welcome_letter", True)
+        if type(welcome_enabled) is not bool:
+            raise Rejected("Choose whether to include the welcome letter.")
         name = label(data.get("name"))
         with closing(readonly(self.path)) as db:
             if db.execute("SELECT 1 FROM saved_worlds WHERE label_key=?", (name.casefold(),)).fetchone():
@@ -373,6 +383,12 @@ class WorldManager:
                 item = SavedWorld(candidate.world_id, name, True, utc(), forked_from=current.id if fresh else None)
                 if profile:
                     self.apply_profile(candidate, profile, profile_id)
+                with candidate.transaction() as db:
+                    candidate_state = candidate.state(db)
+                    candidate_state["config"]["welcome_letter"] = welcome_enabled
+                    candidate.save(db, candidate_state)
+                    db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1",
+                               (json.dumps(welcome.startup_parameters(welcome_enabled)),))
                 state = verify(candidate.db, full=True)
                 if state["identity"] is not None:
                     raise RuntimeError("A new world must begin without an inherited identity.")
@@ -539,13 +555,46 @@ class WorldManager:
     def validate_startup_profile(self):
         with self.active.store.lock:
             raw = self.active.store.db.execute("SELECT startup_profile FROM world_metadata WHERE id=1").fetchone()[0]
+            startup_raw = self.active.store.db.execute(
+                "SELECT startup_parameters FROM world_metadata WHERE id=1").fetchone()[0]
         profile = json.loads(raw or "{}")
         if not profile:
-            return False
-        validate_profile(profile)
+            valid_profile = False
+        else:
+            validate_profile(profile)
+            valid_profile = True
+        startup = json.loads(startup_raw or "{}")
+        if startup:
+            selection = startup.get("welcome_letter") if isinstance(startup, dict) else None
+            if (startup.get("version") != 1 or not isinstance(selection, dict)
+                    or type(selection.get("enabled")) is not bool):
+                raise RuntimeError("World startup parameters are malformed or unsupported.")
+            if selection.get("enabled"):
+                if (selection.get("letter_version") != welcome.LETTER_VERSION
+                        or selection.get("sha256") != welcome.CONTENT_SHA256):
+                    raise RuntimeError("World welcome-letter version or integrity hash is unsupported.")
+                with self.active.store.lock:
+                    identity = self.active.store.state(self.active.store.db)["identity"]
+                    item = self.active.store.db.execute("SELECT event_id FROM artifacts WHERE id=?",
+                                                        (welcome.LETTER_ID,)).fetchone()
+                    delivered = startup.get("welcome_letter", {}).get("delivered") is True
+                    delivery_event = startup.get("welcome_letter", {}).get("delivery_event")
+                    if identity:
+                        if not delivered or item is None or item[0] != delivery_event:
+                            raise RuntimeError("World welcome-letter delivery state is inconsistent.")
+                        if welcome.verify(self.active.store.db) is None:
+                            raise RuntimeError("World welcome letter is unavailable after delivery.")
+                    elif delivered or item is not None:
+                        raise RuntimeError("World has a welcome letter before resident awakening.")
+            elif welcome.LETTER_ID:
+                with self.active.store.lock:
+                    item = self.active.store.db.execute("SELECT id FROM artifacts WHERE id=?",
+                                                        (welcome.LETTER_ID,)).fetchone()
+                if item:
+                    raise RuntimeError("A disabled welcome letter unexpectedly exists in this world.")
         # This is provenance for the settings selected at creation time. Residents and
         # owners may change world settings later; startup never reapplies this snapshot.
-        return False
+        return valid_profile
 
     def execute(self, action, data, factory, prepare, attach):
         if action not in FIELD_SETS or data.keys() - {"world", "revision"} - FIELD_SETS[action]:

@@ -105,7 +105,11 @@ def setup_fixture(path, scenario):
     seed = 400 + DIAGNOSTIC_SCENARIOS.index(scenario)
     with closing(Store(path, terrain_seed=seed)) as store, store.transaction() as db:
         state = store.state(db)
-        state["config"].update(model=MODEL, interval=11, context=4096, tokens=640, timeout=180, retries=1, paused=True)
+        state["config"].update(model=MODEL, interval=11, context=4096, tokens=640, timeout=180, retries=1,
+                               paused=True, welcome_letter=False)
+        from yggdrasil.welcome import startup_parameters
+        db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1",
+                   (json.dumps(startup_parameters(False)),))
         profile_options = os.environ.get("YGG_MIMIR_INFERENCE_OPTIONS")
         if profile_options:
             state["config"].update(json.loads(profile_options))

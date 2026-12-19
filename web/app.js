@@ -354,7 +354,7 @@ function showResident() {
     parts.push(title("Companion"), muted((pet.name || "Unnamed cat") + " · " + pet.state));
   }
   if (relationship?.encounters) parts.push(muted(
-    relationship.encounters + " visits from Rigr · " + relationship.exchanges + " inhabitant messages"));
+    relationship.encounters + " visits from Matthew · " + relationship.exchanges + " inhabitant messages"));
   if (simulation.intentions?.length) {
     parts.push(title("Current intentions"), list(simulation.intentions, item =>
       append(node("li", undefined, "item"), node("p", item.title), muted(item.note),

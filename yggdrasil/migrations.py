@@ -10,7 +10,7 @@ from .mimir import initialize as initialize_mimir
 from .cognitive import initialize as initialize_cognitive, initialize_exposures, initialize_step_prerequisites
 from .research import TABLES as RESEARCH_TABLES, initialize as initialize_research
 
-CURRENT_VERSION = 16
+CURRENT_VERSION = 17
 LEGACY_TABLES = ("world", "events", "memories", "artifacts", "messages", "decisions")
 LEGACY_FIELDS = {"tick", "config", "identity", "place", "activity", "visitor", "relationship", "recent_readings"}
 
@@ -94,6 +94,9 @@ def verify(db, *, expected=CURRENT_VERSION, full=False):
     if actual >= 16 and "startup_profile" not in {
             row[1] for row in db.execute("PRAGMA table_info(world_metadata)")}:
         raise RuntimeError("World snapshot is missing startup profile metadata.")
+    if actual >= 17 and "startup_parameters" not in {
+            row[1] for row in db.execute("PRAGMA table_info(world_metadata)")}:
+        raise RuntimeError("World snapshot is missing startup parameter metadata.")
     require_integrity(db, full=full)
     return state
 
@@ -115,6 +118,11 @@ def initialize_lineage(db):
 def initialize_startup_profile_metadata(db):
     """Add an optional profile snapshot without changing an existing world's settings."""
     db.execute("ALTER TABLE world_metadata ADD COLUMN startup_profile TEXT NOT NULL DEFAULT '{}'")
+
+
+def initialize_startup_parameters(db):
+    """Keep prior worlds unconfigured; new-store initialization records its explicit defaults."""
+    db.execute("ALTER TABLE world_metadata ADD COLUMN startup_parameters TEXT NOT NULL DEFAULT '{}'")
 
 
 def record_step(db, target):
@@ -220,7 +228,7 @@ STEPS = {2: initialize_lineage, 3: initialize_region, 4: initialize_ecology, 5: 
          6: initialize_conversation, 7: initialize_mail, 8: initialize_creation, 9: initialize_companion,
          10: initialize_research, 11: initialize_foundry, 12: initialize_mimir,
          13: initialize_cognitive, 14: initialize_exposures, 15: initialize_step_prerequisites,
-         16: initialize_startup_profile_metadata}
+         16: initialize_startup_profile_metadata, 17: initialize_startup_parameters}
 
 
 def upgrade(db):

@@ -14,11 +14,12 @@ from pathlib import Path
 from .memory import index_memory, recall
 from .cognitive import index_one, record_exposure
 from .migrations import CURRENT_VERSION, STEPS, record_step, verify
+from . import welcome
 
 SCHEMA_VERSION = CURRENT_VERSION
 DEFAULTS = {
     "model": "qwen3.8:27b", "interval": 11, "timeout": 120, "retries": 1,
-    "context": 4096, "tokens": 640, "temperature": 0.65, "paused": False,
+    "context": 4096, "tokens": 640, "temperature": 0.65, "paused": False, "welcome_letter": True,
 }
 SCHEMA = """
 CREATE TABLE world (id INTEGER PRIMARY KEY CHECK(id = 1), state TEXT NOT NULL CHECK(json_valid(state)));
@@ -53,7 +54,7 @@ def seed():
     return {
         "tick": 0, "config": DEFAULTS.copy(), "identity": None, "place": "home",
         "activity": {"kind": "waiting", "label": "Awaiting awakening", "until": 0},
-        "visitor": {"id": "rigr", "name": "Rigr", "active": False, "x": 578, "y": 704},
+        "visitor": {"id": "rigr", "name": "Matthew", "active": False, "x": 578, "y": 704},
         "relationship": {"encounters": 0, "exchanges": 0}, "recent_readings": [],
     }
 
@@ -113,6 +114,8 @@ class Store:
                     if target == 3 and terrain_seed is not None:
                         self.db.execute("UPDATE region SET seed=? WHERE id='midgard'", (terrain_seed,))
                     record_step(self.db, target)
+                self.db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1",
+                                (json.dumps(welcome.startup_parameters(True)),))
                 self.db.commit()
             self.world_id, self.resident_id = self.db.execute(
                 "SELECT world_id, resident_id FROM world_metadata WHERE id=1").fetchone()
@@ -136,7 +139,13 @@ class Store:
                 yield self.db
 
     def state(self, db):
-        return json.loads(db.execute("SELECT state FROM world WHERE id=1").fetchone()[0])
+        state = json.loads(db.execute("SELECT state FROM world WHERE id=1").fetchone()[0])
+        # The stable mailbox identity remains "rigr" for authorization and thread continuity.
+        # Present the owner's explicitly requested human display name without rewriting history.
+        visitor = state.get("visitor", {})
+        if visitor.get("id") == "rigr" and visitor.get("name") == "Rigr":
+            visitor["name"] = "Matthew"
+        return state
 
     def save(self, db, state):
         db.execute("INSERT INTO world VALUES(1, ?) ON CONFLICT(id) DO UPDATE SET state=excluded.state",

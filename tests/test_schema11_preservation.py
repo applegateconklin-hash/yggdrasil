@@ -12,7 +12,7 @@ from tests.support import MockProvider
 from tests.test_integrated_preservation import drive
 from tools.mimir_accelerated import VirtualClock
 from tools.preserve import capture, connect_readonly
-from yggdrasil import cognitive, migrations
+from yggdrasil import cognitive, migrations, welcome
 from yggdrasil.knowledge import LocalArchive
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
@@ -32,6 +32,8 @@ class Schema11PreservationTests(unittest.TestCase):
                 state = store.state(db)
                 state["config"].update(paused=False, interval=2, retries=0)
                 store.save(db, state)
+                db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1",
+                           (json.dumps(welcome.startup_parameters(False)),))
             provider = MockProvider()
             sim = Simulation(store, provider, LocalArchive(), clock=VirtualClock(), controlled=True)
             awakening = drive(sim, provider, "awaken", title="Rowan", body="I am learning this place.")
@@ -72,7 +74,7 @@ class Schema11PreservationTests(unittest.TestCase):
                 ).fetchone()), (0, first_read))
             sim.stop()
 
-            # Reconstruct the additive schema 12–16 objects on a world
+            # Reconstruct the additive schema 12–17 objects on a world
             # populated by actual fixture actions, not by forged action rows.
             with closing(sqlite3.connect(source)) as db:
                 db.execute("DROP TABLE cognitive_exposures")
@@ -82,7 +84,8 @@ class Schema11PreservationTests(unittest.TestCase):
                 db.execute("DROP TABLE intentions")
                 db.execute("DROP INDEX ia_history_by_passage")
                 db.execute("ALTER TABLE world_metadata DROP COLUMN startup_profile")
-                db.execute("DELETE FROM schema_migrations WHERE version IN (12,13,14,15,16)")
+                db.execute("ALTER TABLE world_metadata DROP COLUMN startup_parameters")
+                db.execute("DELETE FROM schema_migrations WHERE version IN (12,13,14,15,16,17)")
                 db.execute("PRAGMA user_version=11")
                 db.commit()
                 migrations.verify(db, expected=11, full=True)
@@ -117,7 +120,7 @@ class Schema11PreservationTests(unittest.TestCase):
                                resident="Rowan", operation="upgrade")
             self.assertEqual((baseline["verified_schema"], upgraded["verified_schema"],
                               rollback["verified_schema"], repeated["verified_schema"]),
-                             (11, 16, 11, 16))
+                             (11, migrations.CURRENT_VERSION, 11, migrations.CURRENT_VERSION))
             self.assertEqual(repeated["application_tables"], upgraded["application_tables"])
             self.assertEqual(digest(root / "upgraded" / "world.sqlite3"), staged_sha)
             self.assertEqual(digest(source), original_sha)

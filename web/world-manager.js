@@ -127,6 +127,9 @@ export function createWorldManager(api, {report, reload}) {
       world.available ? world.last_activity : "Unavailable",
     ].filter(Boolean).join(" · "), "muted"),
     node("p", "Created " + (world.created || "unknown") + " · Last event " + (world.last_event || "none recorded"), "muted"));
+    const letter = world.startup_parameters?.welcome_letter;
+    card.append(node("p", letter ? `Welcome letter ${letter.enabled ? "on" : "off"} · version ${letter.letter_version}` :
+      "Welcome letter not configured (legacy world)", "muted"));
     if (!world.selected && world.available) {
       card.append(action("Resume " + world.name, event => update(event.currentTarget, "switch", {target: world.id})));
       card.append(node("p", "World ID: " + world.id, "muted"));
@@ -267,13 +270,16 @@ export function createWorldManager(api, {report, reload}) {
     root.append(save, node("h3", "Resume an existing world"), ...current.worlds.map(worldCard));
 
     const name = input("text"); name.maxLength = 64; name.placeholder = "New world name";
+    const welcomeLetter = input("checkbox"); welcomeLetter.checked = true;
+    welcomeLetter.id = "welcome-letter";
     const terrain = select([["new", "Generate a new seed"], ["reuse", "Reuse the selected world's seed"], ["custom", "Enter a seed"]], "new");
     const seed = input("number"); seed.min = "0"; seed.max = "4294967295"; seed.step = "1";
     const seedField = field("Terrain seed", seed); seedField.hidden = true;
     terrain.addEventListener("change", () => { seedField.hidden = terrain.value !== "custom"; });
     const parameters = () => ({name: name.value, terrain: terrain.value,
       ...(terrain.value === "custom" && seed.value !== "" ? {seed: Number(seed.value)} : {}),
-      profile: currentProfileData(), ...(selectedProfileId ? {profile_id: selectedProfileId} : {})});
+      profile: currentProfileData(), ...(selectedProfileId ? {profile_id: selectedProfileId} : {}),
+      welcome_letter: welcomeLetter.checked});
     const environment = select([["midgard", "Midgard · current supported environment"]], "midgard");
     environment.disabled = true;
     root.append(node("h3", "Create a fresh world"),
@@ -281,13 +287,14 @@ export function createWorldManager(api, {report, reload}) {
       field("World name", name), field("Starting environment", environment),
       node("p", "Only Midgard is available in this release. The seed controls the generated terrain within it.", "muted"),
       field("Terrain seed policy", terrain), seedField,
+      field("Include Matthew's welcome letter on first awakening", welcomeLetter),
       action("Create separate world", event => {
-        if (confirm(`Create a separate persistent world named “${name.value.trim()}” using ${currentProfileData().name}?`)) {
+        if (confirm(`Create a separate persistent world named “${name.value.trim()}” using ${currentProfileData().name}? Welcome letter: ${welcomeLetter.checked ? "on" : "off"}.`)) {
           update(event.currentTarget, "create", {...parameters(), confirm: true});
         }
       }),
       action("Start fresh and archive selected world", event => {
-        if (confirm(`Archive ${selected.name} and switch to a fresh world named “${name.value.trim()}”? The current world remains recoverable.`)) {
+        if (confirm(`Archive ${selected.name} and switch to a fresh world named “${name.value.trim()}”? The current world remains recoverable. Welcome letter: ${welcomeLetter.checked ? "on" : "off"}.`)) {
           update(event.currentTarget, "fresh", {...parameters(), confirm: true});
         }
       }, "danger"),

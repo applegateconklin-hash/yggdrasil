@@ -52,7 +52,7 @@ export function createMail({node, append, button, api, report, openReading}) {
     if (!cache.size) inbox.append(node("p", "No letters yet.", "muted"));
     for (const item of [...cache.values()].sort((a, b) => b.id - a.id)) {
       const incoming = item.sender !== "rigr";
-      const header = append(node("h4", incoming ? resident : "Rigr"), node("small",
+      const header = append(node("h4", incoming ? resident : "Matthew"), node("small",
         ` · ${item.kind} · ${new Date(item.sent).toLocaleString()} · ${item.received ? "Read" : "Delivered"}`));
       const message = node("p", item.body, "mail-body");
       const controls = node("div", undefined, "actions");

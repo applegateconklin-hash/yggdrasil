@@ -83,8 +83,11 @@ class WorldTests(unittest.TestCase):
         self.provider = MockProvider([AWAKEN])
         with self.store.transaction() as db:
             state = self.store.state(db)
-            state["config"].update(paused=True, interval=2, retries=0)
+            state["config"].update(paused=True, interval=2, retries=0, welcome_letter=False)
             self.store.save(db, state)
+            from yggdrasil.welcome import startup_parameters
+            db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1",
+                       (json.dumps(startup_parameters(False)),))
         self.sim = Simulation(self.store, self.provider, self.archive)
         self.addCleanup(lambda: self.sim.stop())
 

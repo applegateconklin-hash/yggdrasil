@@ -325,6 +325,24 @@ class ManagedWorldsTests(unittest.TestCase):
         with closing(sqlite3.connect(self.manager.path)) as db:
             self.assertIsNone(db.execute("SELECT 1 FROM saved_worlds WHERE label='Interrupted world'").fetchone())
 
+    def test_new_world_welcome_letter_setting_is_explicit_and_persisted(self):
+        default = self.execute("create", name="Welcome enabled", confirm=True)["created"]
+        disabled = self.execute("create", name="Welcome disabled", confirm=True,
+                                welcome_letter=False)["created"]
+        with closing(sqlite3.connect(checked_path(self.base, self.manager.find(default)))) as db:
+            state = json.loads(db.execute("SELECT state FROM world WHERE id=1").fetchone()[0])
+            metadata = json.loads(db.execute("SELECT startup_parameters FROM world_metadata WHERE id=1").fetchone()[0])
+        self.assertTrue(state["config"]["welcome_letter"])
+        self.assertTrue(metadata["welcome_letter"]["enabled"])
+        self.assertEqual(metadata["welcome_letter"]["letter_version"], "1")
+        with closing(sqlite3.connect(checked_path(self.base, self.manager.find(disabled)))) as db:
+            state = json.loads(db.execute("SELECT state FROM world WHERE id=1").fetchone()[0])
+            metadata = json.loads(db.execute("SELECT startup_parameters FROM world_metadata WHERE id=1").fetchone()[0])
+        self.assertFalse(state["config"]["welcome_letter"])
+        self.assertFalse(metadata["welcome_letter"]["enabled"])
+        with self.assertRaisesRegex(Rejected, "Choose whether"):
+            self.execute("create", name="Invalid welcome", confirm=True, welcome_letter="false")
+
     def test_test_lab_template_requires_review_and_imports_only_validated_settings(self):
         from tempfile import TemporaryDirectory
         from uuid import uuid4
@@ -362,15 +380,18 @@ class ManagedWorldsTests(unittest.TestCase):
             self.assertEqual(memory_count, 0)
             self.assertEqual(world_profile["provenance"]["run_id"], run_id)
 
-    def test_schema_16_staged_upgrade_adds_optional_profile_metadata_without_state_changes(self):
+    def test_schema_17_staged_upgrade_adds_optional_startup_metadata_without_state_changes(self):
         with self.active.store.lock:
             state_before = self.active.store.state(self.active.store.db)
+            self.active.store.db.execute("ALTER TABLE world_metadata DROP COLUMN startup_parameters")
             self.active.store.db.execute("ALTER TABLE world_metadata DROP COLUMN startup_profile")
-            self.active.store.db.execute("DELETE FROM schema_migrations WHERE version=16")
+            self.active.store.db.execute("DELETE FROM schema_migrations WHERE version IN (16,17)")
             self.active.store.db.execute("PRAGMA user_version=15")
             self.active.store.db.commit()
             migrations.upgrade(self.active.store.db)
             self.assertEqual(self.active.store.state(self.active.store.db), state_before)
-            self.assertEqual(self.active.store.db.execute("PRAGMA user_version").fetchone()[0], 16)
+            self.assertEqual(self.active.store.db.execute("PRAGMA user_version").fetchone()[0], 17)
             self.assertEqual(self.active.store.db.execute(
                 "SELECT startup_profile FROM world_metadata WHERE id=1").fetchone()[0], "{}")
+            self.assertEqual(self.active.store.db.execute(
+                "SELECT startup_parameters FROM world_metadata WHERE id=1").fetchone()[0], "{}")

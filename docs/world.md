@@ -1,6 +1,6 @@
 # World and action capabilities
 
-Rigr arrives at South Gate. Birch Crossing joins the paths to The Hearth, The Archive, The Foundry and Fern Garden. The Hearth contains a bed, writing desk, bookshelf, computer and personal storage. The Archive has the main catalog and a reading table. The Foundry has a workbench and material storage. Fern Garden has planted beds, a pool and a bench. The map and action engine use matching locations, object IDs and room boundaries.
+Matthew arrives at South Gate. Birch Crossing joins the paths to The Hearth, The Archive, The Foundry and Fern Garden. The Hearth contains a bed, writing desk, bookshelf, computer and personal storage. The Archive has the main catalog and a reading table. The Foundry has a workbench and material storage. Fern Garden has planted beds, a pool and a bench. The map and action engine use matching locations, object IDs and room boundaries.
 
 ## Resident choices
 
@@ -16,9 +16,13 @@ Rigr arrives at South Gate. Birch Crossing joins the paths to The Hearth, The Ar
 | `open:CREATION`, `organize:CREATION` | Opens a stored creation, changes its folder or changes its visitor-access setting |
 | `reflect` | Authors a persistent private journal entry |
 | `remember`, `profile` | Records an interpretation or updates self-description, interest, preference, goal, project or relationship notes with a supporting event ID |
-| `speak`, `reply:MESSAGE` | Starts a conversation or replies to a waiting message when Rigr is within speaking distance |
+| `speak`, `reply:MESSAGE` | Starts a conversation or replies to a waiting message when Matthew is within speaking distance |
 
 Goals and projects are optional authored entries. Progress, completion or abandonment is expressed by updating the entry with an observed event reference. The resident is free to ignore a possible objective, wait, or switch activities. Creations are exposed to observers. Visitor mode displays items the resident marks shared.
+
+New worlds include the versioned owner-authored **A Letter from Matthew** by default. The World Launcher lets the owner turn it off before creation. On the resident's first awakening, the letter is stored privately in The Hearth and becomes a normal `read_welcome_letter` choice only while the resident is at home; it can be ignored or revisited. Existing worlds are not retroactively changed.
+
+At home, the resident can send correspondence to the owner through `mail_send`. Matthew can reply through the authenticated in-app mailbox, and the reply is persisted in the resident's mailbox. There is no resident-side push or unsolicited notification: unread replies are included among the resident's offered terminal actions only while they are at home. This means the resident must return to/check the home terminal to discover a reply. This is an in-world correspondence channel, not external email.
 
 ## Knowledge and provenance
 

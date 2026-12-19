@@ -324,6 +324,11 @@ def prepare(root, config):
         state = store.state(db)
         state["config"].update(model=config["model"], context=config["context"],
                                tokens=config["tokens"], timeout=240, retries=1, paused=False)
+        if config["fixture"] == "fresh":
+            from yggdrasil.welcome import startup_parameters
+            state["config"]["welcome_letter"] = False
+            db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1",
+                       (json.dumps(startup_parameters(False)),))
         store.save(db, state)
     return source, digest(source)
 

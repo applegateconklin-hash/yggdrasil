@@ -5,6 +5,7 @@ from contextlib import ExitStack, closing
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -17,7 +18,7 @@ from yggdrasil.knowledge import LocalArchive
 from yggdrasil.server import LocalServer
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
-from yggdrasil.world_manager import WorldManager, selected_world
+from yggdrasil.world_manager import WorldManager, checked_path, selected_world
 from yggdrasil.cognitive import SWITCHES
 
 
@@ -76,9 +77,27 @@ def main():
         assert world.id != original.store.world_id
         assert all(fresh["config"]["cognitive"][key] for key in SWITCHES)
         assert fresh["config"]["model"] == "qwen3.8:27b"
+        disabled = manager.find(browser_report["welcome_disabled_world_id"])
+        disabled_path = checked_path(base, disabled)
+        with closing(sqlite3.connect(disabled_path)) as db:
+            disabled_state = json.loads(db.execute("SELECT state FROM world WHERE id=1").fetchone()[0])
+            disabled_parameters = json.loads(db.execute(
+                "SELECT startup_parameters FROM world_metadata WHERE id=1").fetchone()[0])
+        with closing(sqlite3.connect(base)) as db:
+            enabled_parameters = json.loads(db.execute(
+                "SELECT startup_parameters FROM world_metadata WHERE id=1").fetchone()[0])
+            welcome_count = db.execute("SELECT count(*) FROM artifacts WHERE kind='welcome_letter'").fetchone()[0]
+        assert disabled_state["config"]["welcome_letter"] is False
+        assert disabled_parameters["welcome_letter"]["enabled"] is False
+        assert enabled_parameters["welcome_letter"]["enabled"] is True
+        assert enabled_parameters["welcome_letter"]["letter_version"] == "1"
+        assert enabled_parameters["welcome_letter"]["delivered"] is True
+        assert welcome_count == 1
         report["checks"] = ["browser create/resume UI", "full and baseline profile controls", "unique empty world",
                             "all seven features persisted", "model profile persisted", "original selection restored",
-                            "empty resident state reported before resume", "disposable source world identity and history retained"]
+                            "empty resident state reported before resume", "disposable source world identity and history retained",
+                            "welcome letter enabled by default, delivered once, and version recorded",
+                            "owner can disable the letter and setting persists in both config and startup metadata"]
     (args.output / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 

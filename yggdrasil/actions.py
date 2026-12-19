@@ -10,6 +10,7 @@ from .knowledge import CATALOG_PAGE, pages
 from .memory import known_evidence
 from .perception import visible_habitat, visible_visitor, visible_wildlife
 from .world import OBJECTS, PLACES, available_places, resident_position, route
+from . import welcome
 
 
 class Rejected(ValueError):
@@ -87,8 +88,10 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None,
     if place == "home":
         resident = state["identity"]["id"]
         choices["forecast"] = "Read the world weather and short forecast on the home terminal."
-        choices["mail_send"] = ("Use the home terminal to send the owner an independent note, question, "
+        choices["mail_send"] = (f"Use the home terminal to send Matthew an independent note, question, "
                                 "resource request, suggestion, invitation or shared artifact. Use body and mail_kind.")
+        if welcome.verify(db):
+            choices["read_welcome_letter"] = "Read or revisit the owner-authored welcome letter left in The Hearth."
         for row in db.execute("SELECT id,received FROM mail WHERE recipient=? ORDER BY received IS NULL DESC, id DESC LIMIT 6",
                               (resident,)):
             key = row["id"]
@@ -160,6 +163,8 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None,
         choices["craft"] = "Create a described object at the workbench (title, body, optional folder and shared)."
     if place in {"home", "workshop"}:
         for item in store.artifacts(db, limit=8):
+            if item["kind"] == "welcome_letter":
+                continue
             choices[f"open:{item['id']}"] = f"Open your creation {item['title']}."
             choices[f"organize:{item['id']}"] = f"Move {item['title']} (folder) or change its visitor access (shared)."
     for key, obj in OBJECTS.items():
@@ -437,6 +442,7 @@ class Actions:
             db.execute("INSERT INTO profile_history VALUES (?, ?, 'self', ?, ?, NULL)",
                        (event, self.store.resident_id, name, body))
             db.execute("INSERT INTO discovered_places VALUES (?, ?, ?)", (self.store.resident_id, state["place"], event))
+            welcome.deliver(db, event, self.store.resident_id)
         elif kind in {"write", "craft", "reflect", "draft", "reading_note"}:
             shared = int(data.get("shared", False)) if kind not in {"reflect", "draft"} else 0
             form = {"reading_note": "note", "write": data.get("genre", "write")}.get(kind, kind)
@@ -701,6 +707,13 @@ class Actions:
         finish(state, "reading", f"Reopening {item['title']}", 3, resource=target)
         return f"Reopened {item['title']!r}.", None
 
+    def act_read_welcome_letter(self, db, state, target, title, body, folder, data):
+        letter = welcome.verify(db)
+        if state["place"] != "home" or not letter:
+            raise Rejected("The welcome letter is not available in this place.")
+        finish(state, "reading", f"Reading {letter['title']}", 3, resource=letter["id"])
+        return "Read the welcome letter left in The Hearth.", ("experience", f"Read {letter['title']}.")
+
     def act_organize(self, db, state, target, title, body, folder, data):
         if not folder and "shared" not in data:
             raise Rejected("Provide a folder or sharing setting.")
@@ -710,12 +723,13 @@ class Actions:
 
     def act_speak(self, db, state, target, title, body, folder, data):
         state["relationship"]["exchanges"] += 1
-        finish(state, "conversing", "Talking with Rigr", 4)
-        return "Started a conversation with Rigr.", ("conversation", f"I said to Rigr: {body}")
+        owner = state["visitor"]["name"]
+        finish(state, "conversing", f"Talking with {owner}", 4)
+        return f"Started a conversation with {owner}.", ("conversation", f"I said to {owner}: {body}")
 
     def act_reply(self, db, state, target, title, body, folder, data):
         _, memory = self.act_speak(db, state, target, title, body, folder, data)
-        return "Replied to Rigr.", memory
+        return f"Replied to {state['visitor']['name']}.", memory
 
     def act_draft(self, db, state, target, title, body, folder, data):
         finish(state, "writing", f"Drafting {title}", writing_time(body))

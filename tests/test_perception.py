@@ -58,7 +58,7 @@ class MimirTests(unittest.TestCase):
             self.store.save(db, state)
             choices = offer(state, db, self.store, self.archive, self.sim.habitat, self.sim.presence)
             observed = json.loads(self.sim.observation(db, state, choices))
-        self.assertEqual(observed["direct"]["people"], [{"id": "rigr", "name": "Rigr"}])
+        self.assertEqual(observed["direct"]["people"], [{"id": "rigr", "name": "Matthew"}])
         self.assertIn("speak", observed["choices"])
 
     def test_long_history_keeps_rare_memory_and_provenance_after_restart(self):

@@ -11,7 +11,7 @@ import unittest
 from tests.support import MockProvider
 from tools.mimir_accelerated import VirtualClock
 from tools.preserve import application_rows, capture
-from yggdrasil import cognitive, migrations
+from yggdrasil import cognitive, migrations, welcome
 from yggdrasil.knowledge import LocalArchive
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
@@ -40,6 +40,8 @@ class IntegratedPreservationTests(unittest.TestCase):
                 state = store.state(db)
                 state["config"].update(paused=False, interval=2, retries=0)
                 store.save(db, state)
+                db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1",
+                           (json.dumps(welcome.startup_parameters(False)),))
             provider = MockProvider()
             sim = Simulation(store, provider, LocalArchive(), clock=VirtualClock(), controlled=True)
             awakening = drive(sim, provider, "awaken", title="Alder", body="I am beginning here.")
@@ -68,7 +70,7 @@ class IntegratedPreservationTests(unittest.TestCase):
             resident = store.resident_id
             sim.stop()
 
-            # Reverse precisely the additive 13–15 objects on this disposable
+            # Reverse precisely the additive 13–17 objects on this disposable
             # fully constructed source. Verify the resulting schema-12 ledger
             # and structure before using the real staged upgrade path.
             with closing(sqlite3.connect(source)) as db:
@@ -86,7 +88,8 @@ class IntegratedPreservationTests(unittest.TestCase):
                 db.execute("DROP TABLE intention_steps")
                 db.execute("DROP TABLE cognitive_memory_index")
                 db.execute("ALTER TABLE world_metadata DROP COLUMN startup_profile")
-                db.execute("DELETE FROM schema_migrations WHERE version IN (13,14,15,16)")
+                db.execute("ALTER TABLE world_metadata DROP COLUMN startup_parameters")
+                db.execute("DELETE FROM schema_migrations WHERE version IN (13,14,15,16,17)")
                 db.execute("PRAGMA user_version=12")
                 db.commit()
                 migrations.verify(db, expected=12, full=True)
@@ -97,7 +100,8 @@ class IntegratedPreservationTests(unittest.TestCase):
             upgraded = capture(root / "baseline" / "world.sqlite3", root / "upgraded",
                                resident="Alder", operation="upgrade")
             migrated = root / "upgraded" / "world.sqlite3"
-            self.assertEqual((baseline["verified_schema"], upgraded["verified_schema"]), (12, 16))
+            self.assertEqual((baseline["verified_schema"], upgraded["verified_schema"]),
+                             (12, migrations.CURRENT_VERSION))
             self.assertEqual(digest(source), sealed_source)
             self.assertEqual(upgraded["resident"], baseline["resident"])
             self.assertEqual(upgraded["world_id"], baseline["world_id"])
@@ -195,7 +199,7 @@ class IntegratedPreservationTests(unittest.TestCase):
                     self.assertEqual(after_order, before_rebuild)
                     self.assertIn(direct, after_order)
                     self.assertNotIn(hidden, after_order)
-                self.assertEqual(migrations.upgrade(again.db), 16)
-                self.assertEqual(migrations.version(again.db), 16)
-                migrations.verify(again.db, expected=16, full=True)
+                self.assertEqual(migrations.upgrade(again.db), migrations.CURRENT_VERSION)
+                self.assertEqual(migrations.version(again.db), migrations.CURRENT_VERSION)
+                migrations.verify(again.db, expected=migrations.CURRENT_VERSION, full=True)
             self.assertEqual(digest(source), sealed_source)
