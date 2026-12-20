@@ -57,7 +57,7 @@ def run(output_path):
                 execution_latencies.append(round((time.perf_counter() - started) * 1000, 2))
             prompt_samples=[];input_to_exit_samples=[];input_to_output_samples=[]
             input_receipt_samples=[];status_receipt_samples=[];output_receipt_samples=[]
-            idle_cpu_seconds=None;peak_memory=0;lifecycle={}
+            idle_cpu_seconds=None;peak_memory=0;lifecycle={};lifecycle_samples=[]
             for sample in range(10):
                 adapter.write_file(adapter.context(),project,"main.py","name = input('Name? ')\nprint('Hello', name)\n")
                 launched=time.perf_counter();eid=adapter.execute(adapter.context(),project,"main.py")["execution_id"]
@@ -74,6 +74,7 @@ def run(output_path):
                 status_started=time.perf_counter();interactive_receipt=adapter.inspect_execution(adapter.context(),eid)
                 status_receipt_samples.append((time.perf_counter()-status_started)*1000)
                 usage=interactive_receipt.get("usage",{});lifecycle=usage.get("lifecycle_timing_seconds",{})
+                lifecycle_samples.append(lifecycle)
                 if usage.get("input_to_output_seconds") is not None:
                     input_to_output_samples.append(usage["input_to_output_seconds"]*1000)
                 output_started=time.perf_counter();adapter.read_output(adapter.context(),eid,after=0,budget=4096)
@@ -112,6 +113,19 @@ def run(output_path):
             recovered_ms = round((time.perf_counter() - recovering) * 1000, 2)
             if adapter.read_file(adapter.context(), project, "notes.txt")["text"] != "evidence\n":
                 raise RuntimeError("Persistent file recovery failed")
+            stages = sorted({stage for sample in lifecycle_samples for stage in sample})
+            lifecycle_distributions = {
+                stage: summarize([sample[stage] * 1000 for sample in lifecycle_samples if stage in sample])
+                for stage in stages
+            }
+            ordered_stages = ["launch_requested", "worker_spawned", "job_assigned", "supervisor_ready",
+                              "interpreter_ready", "first_stdout", "process_exit_observed", "cleanup_finished"]
+            phase_distributions = {}
+            for start_stage, end_stage in zip(ordered_stages, ordered_stages[1:]):
+                durations = [(sample[end_stage] - sample[start_stage]) * 1000 for sample in lifecycle_samples
+                             if start_stage in sample and end_stage in sample]
+                if durations:
+                    phase_distributions[f"{start_stage}_to_{end_stage}"] = summarize(durations)
             report = {
                 "schema": 1, "synthetic": True, "gpu_used": False, "model_used": False,
                 "runtime": "CPython 3.13.15 WASI + embedded Wasmtime 46.0.3 quota host",
@@ -139,8 +153,10 @@ def run(output_path):
                     "two_waiting_runtime_rss_bytes": simultaneous_rss,
                     "cancellation_ms": round(cancel_samples[0],2), "recovery_ms": recovered_ms,
                     "interactive_lifecycle_timing_seconds": lifecycle,
+                    "lifecycle_stage_distributions": lifecycle_distributions,
+                    "lifecycle_phase_distributions": phase_distributions,
                     "guest_input_to_first_output_seconds": input_to_output_samples[0]/1000,
-                    "project_database_bytes_with_one_revision": db_bytes,
+                    "environment_sqlite_bytes_after_benchmark_workload": db_bytes,
                     "single_file_payload_bytes": file_result["bytes"],
                 },
                 "limits": runtime.limits.__dict__, "revision_id": revision["revision_id"],

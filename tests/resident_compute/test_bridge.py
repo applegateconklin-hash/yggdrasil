@@ -1,4 +1,7 @@
 """Resident bridge continuity tests use only disposable synthetic state."""
+import json
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -68,6 +71,38 @@ class BridgeTests(unittest.TestCase):
         self.assertTrue(edited["ok"],edited)
         updated=self.bridge.dispatch("file_read",{"project_id":project,"path":"main.py","start_line":701,"end_line":701,"budget":512},"one-line-verify")
         self.assertEqual(updated["result"]["text"],"# corrected resident note\n")
+    def test_subprocess_restart_recovers_bridge_project_and_source(self):
+        created=self.bridge.dispatch("project_create",{"name":"restartable","purpose":"Verify process recovery"},"restart-project")
+        pid=created["result"]["project_id"]
+        self.bridge.dispatch("file_create",{"project_id":pid,"path":"main.py","text":"print('recovered')\n"},"restart-file")
+        environment_id=self.adapter.meta["environment_id"]
+        self.bridge.close(); self.bridge=None
+        self.adapter.close_environment()
+        script="""
+import json, sys
+from pathlib import Path
+from resident_compute import ExecutionAdapterV1, Principal, ResidentComputeBridgeV1
+root, env, project = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+adapter = ExecutionAdapterV1.open_environment(root, env, 'install', 'world', 'resident')
+bridge = ResidentComputeBridgeV1(adapter, Principal('install', 'world', 'resident', 'restart-incarnation'))
+try:
+    facts = bridge.dispatch('project_facts', {'project_id': project}, 'restart-facts')
+    source = bridge.dispatch('file_read', {'project_id': project, 'path': 'main.py'}, 'restart-source')
+    print(json.dumps({'facts_ok': facts['ok'], 'source': source['result']['text'], 'project': facts['result']['project']['name']}))
+finally:
+    bridge.close()
+    adapter.close_environment()
+"""
+        result=subprocess.run([sys.executable,"-c",script,str(self.temp.name),environment_id,pid],
+                              cwd=Path(__file__).resolve().parents[2],capture_output=True,text=True,timeout=15)
+        self.assertEqual(result.returncode,0,result.stderr)
+        recovered=json.loads(result.stdout)
+        self.assertTrue(recovered["facts_ok"])
+        self.assertEqual(recovered["project"],"restartable")
+        self.assertEqual(recovered["source"],"print('recovered')\n")
+        self.adapter=ExecutionAdapterV1.open_environment(Path(self.temp.name),environment_id,"install","world","resident")
+        self.bridge=ResidentComputeBridgeV1(self.adapter,self.principal)
+        self.assertEqual(self.bridge.active_project,pid)
     def test_unknown_action_is_truthful(self):
         r=self.bridge.dispatch("not_real",{},"unknown-1")
         self.assertFalse(r["ok"]); self.assertEqual(r["error"]["code"],"unknown_action")

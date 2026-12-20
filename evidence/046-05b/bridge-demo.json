@@ -16,12 +16,12 @@
         "result": {
           "contract_version": 1,
           "operation": "capabilities",
-          "operation_id": "cb13ea12ddba41c196f24ad9b377afc1",
+          "operation_id": "02b29df8d58a42759f8e84db0c53e1be",
           "request_id": "discover",
           "installation_id": "synthetic-install",
           "world_id": "synthetic-world",
           "resident_id": "resident-sol",
-          "environment_id": "7894f63afd585fe79adadde3bbb9d0e7",
+          "environment_id": "6316496f6f005194a50e7112257a8813",
           "runtime_incarnation": "runtime-incarnation-1",
           "runtime": "cpython-wasi/3.13.15",
           "sandbox_available": true,
@@ -60,14 +60,14 @@
         "result": {
           "contract_version": 1,
           "operation": "create_project",
-          "operation_id": "08f0ce77e47741c18ea1d54e895cfa52",
+          "operation_id": "8757067be0ab419d9958a7227caab999",
           "request_id": "project",
           "installation_id": "synthetic-install",
           "world_id": "synthetic-world",
           "resident_id": "resident-sol",
-          "environment_id": "7894f63afd585fe79adadde3bbb9d0e7",
+          "environment_id": "6316496f6f005194a50e7112257a8813",
           "runtime_incarnation": "runtime-incarnation-1",
-          "project_id": "6caafa40bbb84a558f2706b5c2b44fe5",
+          "project_id": "6f5b05e9ff75409d91fa6e0432dac2a1",
           "name": "Lantern Quest"
         }
       }
@@ -87,11 +87,21 @@
       "project_name": "unrelated calculation"
     },
     {
+      "step": "subsystem_process_restart",
+      "result": {
+        "new_process": true,
+        "project_id": "6f5b05e9ff75409d91fa6e0432dac2a1",
+        "project_purpose": "A short puzzle game authored for this demonstration",
+        "execution_state": "waiting_for_input",
+        "recovered_game_output": "LANTERN QUEST\nProgress restored. Type reset to replay.\n> "
+      }
+    },
+    {
       "step": "resident_revisions",
       "revision_ids": [
-        "d2c3adc479b743fda76511d457edeacb",
-        "ca50a992292e4938bfae8e83a5e52c37",
-        "24f28974f1934b3e9111d6ca3a008571"
+        "c81cb036f9e54e719d1c60691498cccd",
+        "96d1af956bc546678fef9a1d168d083c",
+        "a3530a90d9e0482ba4ab85a5574c0654"
       ]
     },
     {
@@ -103,10 +113,10 @@
       "save": {
         "saved": true,
         "path": "save.json",
-        "session_id": "b8440b9ff9f94dcba53c19a7a84da7ee",
+        "session_id": "0dbed65dd78f479da3200724af1023d1",
         "state": "completed",
         "kind": "game_authored_file",
-        "revision_id": "2d3f89d02e2a41f88a7ff02eaf10d311",
+        "revision_id": "3eaa9979749e41c6a0f286d7bce0bb78",
         "project_hash": "c0515169f18dcc0ac1ad157a72bcadc5d9a5bfd917e58e0ebf3aa90f98b2ff94"
       },
       "output": "Progress restored. Type reset to replay.\n> "

@@ -1,5 +1,5 @@
 """End-to-end synthetic resident authoring and isolated owner play proof."""
-import json, tempfile, time, uuid
+import json, subprocess, sys, tempfile, time, uuid
 from pathlib import Path
 from resident_compute import (ExecutionAdapterV1, Principal, ResidentComputeBridgeV1,
     WasiRuntime, OwnerGameBridgeV1, MockPlayerAuthorization)
@@ -20,6 +20,24 @@ def output(bridge,eid,request):
  result=bridge.dispatch("program_output",{"execution_id":eid},request+"-"+uuid.uuid4().hex)
  if not result["ok"]:raise RuntimeError(result)
  return "".join(event["text"] for event in result["result"]["events"])
+def restart_probe(root,environment_id,project_id,result_path):
+ """Run as a new service process to verify persisted bridge and game recovery."""
+ adapter=ExecutionAdapterV1.open_environment(Path(root),environment_id,"synthetic-install","synthetic-world","resident-sol",RUNTIME,
+                                             runtime_incarnation="runtime-incarnation-2")
+ bridge=ResidentComputeBridgeV1(adapter,Principal("synthetic-install","synthetic-world","resident-sol","runtime-incarnation-2"))
+ try:
+  facts=bridge.dispatch("project_facts",{"project_id":project_id},"restart-process-facts")
+  if not facts["ok"]:raise RuntimeError(facts)
+  eid=bridge.dispatch("program_run",{"project_id":project_id},"restart-process-game")["result"]["execution_id"]
+  wait(bridge,"restart-process-ready",eid,"waiting_for_input")
+  recovered_output=output(bridge,eid,"restart-process-output")
+  if "Progress restored" not in recovered_output:raise RuntimeError("Game-authored save did not recover in restarted process")
+  result={"new_process":True,"project_id":project_id,"project_purpose":facts["result"]["resident_authored_purpose"]["text"],
+          "execution_state":"waiting_for_input","recovered_game_output":recovered_output}
+ finally:
+  bridge.close();adapter.close_environment()
+ Path(result_path).write_text(json.dumps(result,indent=2)+"\n",encoding="utf8")
+ return result
 def run(destination):
  if not RUNTIME.available():raise RuntimeError("Bootstrap pinned runtime first")
  events=[]
@@ -64,6 +82,13 @@ def run(destination):
    unrelated.write_file(unrelated.context(),unrelated_project,"main.py","print(6 * 7)\n")
    unrelated.destroy_disposable_environment()
    events.append({"step":"unrelated_synthetic_activity","resident_id":"resident-cedar","project_name":"unrelated calculation"})
+   restart_result_path=root/"subprocess-recovery.json"
+   restart_run=subprocess.run([sys.executable,"-m","tools.resident_compute.bridge_demo","--restart-probe",
+                               str(root/"resident"),adapter.meta["environment_id"],pid,str(restart_result_path)],
+                              cwd=ROOT,capture_output=True,text=True,timeout=30)
+   if restart_run.returncode!=0:raise RuntimeError(f"Restart subprocess failed: {restart_run.stderr}")
+   restart_result=json.loads(restart_result_path.read_text(encoding="utf8"))
+   events.append({"step":"subsystem_process_restart","result":restart_result})
    adapter=ExecutionAdapterV1.open_environment(root/"resident",adapter.meta["environment_id"],"synthetic-install","synthetic-world","resident-sol",RUNTIME)
    bridge=ResidentComputeBridgeV1(adapter,principal);assert bridge.active_project==pid
    eid=bridge.dispatch("program_run",{"project_id":pid},"resume-game")["result"]["execution_id"]
@@ -126,5 +151,8 @@ def run(destination):
  return report
 if __name__=="__main__":
  import sys
- report=run(sys.argv[1] if len(sys.argv)>1 else "evidence/046-05b/bridge-demo.json")
- print("Bridge authoring, restart, revision and owner play passed:",len(report["events"]),"events")
+ if len(sys.argv)>1 and sys.argv[1]=="--restart-probe":
+  result=restart_probe(*sys.argv[2:]);print(json.dumps(result))
+ else:
+  report=run(sys.argv[1] if len(sys.argv)>1 else "evidence/046-05b/bridge-demo.json")
+  print("Bridge authoring, restart, revision and owner play passed:",len(report["events"]),"events")

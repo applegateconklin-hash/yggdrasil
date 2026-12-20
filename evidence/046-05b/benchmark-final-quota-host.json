@@ -18,103 +18,197 @@
     "wasm_memory_bytes": 134217728
   },
   "measurement": {
-    "basic_execution_max_ms": 4952.7,
-    "basic_execution_median_ms": 3117.5,
-    "basic_execution_p95_ms": 4952.7,
+    "basic_execution_max_ms": 2783.56,
+    "basic_execution_median_ms": 2576.05,
+    "basic_execution_p95_ms": 2783.56,
     "basic_execution_samples_ms": [
-      2962.51,
-      3322.24,
-      3080.86,
-      3127.54,
-      3063.36,
-      3107.46,
-      3685.13,
-      4952.7,
-      3093.65,
-      3188.68
+      2557.41,
+      2657.18,
+      2560.24,
+      2728.54,
+      2584.83,
+      2567.27,
+      2545.78,
+      2517.92,
+      2783.56,
+      2647.04
     ],
     "cancellation_distribution": {
       "count": 10,
-      "max_ms": 85.67800000309944,
-      "median_ms": 77.43,
-      "p95_ms": 85.67800000309944
+      "max_ms": 84.57010006532073,
+      "median_ms": 74.74,
+      "p95_ms": 84.57010006532073
     },
-    "cancellation_ms": 56.37,
-    "first_fresh_interpreter_ms": 2962.51,
-    "guest_input_to_first_output_seconds": 0.000238,
+    "cancellation_ms": 79.59,
+    "environment_sqlite_bytes_after_benchmark_workload": 21012057,
+    "first_fresh_interpreter_ms": 2557.41,
+    "guest_input_to_first_output_seconds": 0.000168,
     "idle_cpu_seconds_over_0_5s": 0.0,
     "input_to_exit_distribution": {
       "count": 10,
-      "max_ms": 129.82749997172505,
-      "median_ms": 65.69,
-      "p95_ms": 129.82749997172505
+      "max_ms": 74.09170002210885,
+      "median_ms": 67.02,
+      "p95_ms": 74.09170002210885
     },
     "input_to_first_output_distribution": {
       "count": 10,
-      "max_ms": 0.23800000000000002,
+      "max_ms": 0.199,
       "median_ms": 0.15,
-      "p95_ms": 0.23800000000000002
+      "p95_ms": 0.199
     },
     "interactive_lifecycle_timing_seconds": {
-      "cleanup_finished": 2.464453,
-      "first_stdout": 2.290833,
-      "interpreter_ready": 2.203678,
-      "job_assigned": 0.005398,
+      "cleanup_finished": 2.198597,
+      "first_stdout": 2.130125,
+      "interpreter_ready": 2.045792,
+      "job_assigned": 0.008613,
       "launch_requested": 0.0,
-      "process_exit_observed": 2.419462,
-      "supervisor_ready": 0.005468,
-      "worker_spawned": 0.005371
+      "process_exit_observed": 2.152172,
+      "supervisor_ready": 0.008666,
+      "worker_spawned": 0.008595
     },
-    "interactive_response_to_exit_ms": 129.83,
-    "observed_single_runtime_peak_or_sample_rss_bytes": 72265728,
-    "project_database_bytes_with_one_revision": 21061233,
+    "interactive_response_to_exit_ms": 68.2,
+    "lifecycle_phase_distributions": {
+      "first_stdout_to_process_exit_observed": {
+        "count": 10,
+        "max_ms": 515.3050000000002,
+        "median_ms": 24.25,
+        "p95_ms": 515.3050000000002
+      },
+      "interpreter_ready_to_first_stdout": {
+        "count": 10,
+        "max_ms": 89.02900000000002,
+        "median_ms": 86.22,
+        "p95_ms": 89.02900000000002
+      },
+      "job_assigned_to_supervisor_ready": {
+        "count": 10,
+        "max_ms": 0.10399999999999993,
+        "median_ms": 0.06,
+        "p95_ms": 0.10399999999999993
+      },
+      "launch_requested_to_worker_spawned": {
+        "count": 10,
+        "max_ms": 8.595,
+        "median_ms": 5.83,
+        "p95_ms": 8.595
+      },
+      "process_exit_observed_to_cleanup_finished": {
+        "count": 10,
+        "max_ms": 55.766000000000204,
+        "median_ms": 48.38,
+        "p95_ms": 55.766000000000204
+      },
+      "supervisor_ready_to_interpreter_ready": {
+        "count": 10,
+        "max_ms": 2256.4889999999996,
+        "median_ms": 2082.0,
+        "p95_ms": 2256.4889999999996
+      },
+      "worker_spawned_to_job_assigned": {
+        "count": 10,
+        "max_ms": 0.028000000000000247,
+        "median_ms": 0.02,
+        "p95_ms": 0.028000000000000247
+      }
+    },
+    "lifecycle_stage_distributions": {
+      "cleanup_finished": {
+        "count": 10,
+        "max_ms": 2920.815,
+        "median_ms": 2242.38,
+        "p95_ms": 2920.815
+      },
+      "first_stdout": {
+        "count": 10,
+        "max_ms": 2351.397,
+        "median_ms": 2173.38,
+        "p95_ms": 2351.397
+      },
+      "interpreter_ready": {
+        "count": 10,
+        "max_ms": 2262.368,
+        "median_ms": 2087.29,
+        "p95_ms": 2262.368
+      },
+      "job_assigned": {
+        "count": 10,
+        "max_ms": 8.613000000000001,
+        "median_ms": 5.85,
+        "p95_ms": 8.613000000000001
+      },
+      "launch_requested": {
+        "count": 10,
+        "max_ms": 0.0,
+        "median_ms": 0.0,
+        "p95_ms": 0.0
+      },
+      "process_exit_observed": {
+        "count": 10,
+        "max_ms": 2866.702,
+        "median_ms": 2195.57,
+        "p95_ms": 2866.702
+      },
+      "supervisor_ready": {
+        "count": 10,
+        "max_ms": 8.666,
+        "median_ms": 5.91,
+        "p95_ms": 8.666
+      },
+      "worker_spawned": {
+        "count": 10,
+        "max_ms": 8.595,
+        "median_ms": 5.83,
+        "p95_ms": 8.595
+      }
+    },
+    "observed_single_runtime_peak_or_sample_rss_bytes": 72269824,
     "prompt_ready_distribution": {
       "count": 10,
-      "max_ms": 3186.642699991353,
-      "median_ms": 2634.16,
-      "p95_ms": 3186.642699991353
+      "max_ms": 2644.7138999355957,
+      "median_ms": 2460.08,
+      "p95_ms": 2644.7138999355957
     },
-    "prompt_ready_ms": 2998.19,
-    "recovery_ms": 19.09,
-    "simultaneous_cancellation_ms": 70.87,
+    "prompt_ready_ms": 2644.71,
+    "recovery_ms": 18.66,
+    "simultaneous_cancellation_ms": 76.35,
     "single_file_payload_bytes": 9,
     "subsequent_fresh_interpreter_ms": [
-      3322.24,
-      3080.86,
-      3127.54,
-      3063.36,
-      3107.46,
-      3685.13,
-      4952.7,
-      3093.65,
-      3188.68
+      2657.18,
+      2560.24,
+      2728.54,
+      2584.83,
+      2567.27,
+      2545.78,
+      2517.92,
+      2783.56,
+      2647.04
     ],
     "supervisor_receipt_delivery": {
       "completion_status_action": {
         "count": 10,
-        "max_ms": 2.248699893243611,
-        "median_ms": 1.99,
-        "p95_ms": 2.248699893243611
+        "max_ms": 2.0070000318810344,
+        "median_ms": 1.97,
+        "p95_ms": 2.0070000318810344
       },
       "input_action": {
         "count": 10,
-        "max_ms": 6.784099969081581,
-        "median_ms": 1.96,
-        "p95_ms": 6.784099969081581
+        "max_ms": 2.9522000113502145,
+        "median_ms": 1.99,
+        "p95_ms": 2.9522000113502145
       },
       "output_action": {
         "count": 10,
-        "max_ms": 3.400599933229387,
-        "median_ms": 1.91,
-        "p95_ms": 3.400599933229387
+        "max_ms": 1.982899964787066,
+        "median_ms": 1.92,
+        "p95_ms": 1.982899964787066
       },
-      "revision_save_action_ms": 1.99
+      "revision_save_action_ms": 1.98
     },
-    "two_waiting_runtime_rss_bytes": 110178304
+    "two_waiting_runtime_rss_bytes": 110182400
   },
   "model_used": false,
   "psutil_version": "7.2.2",
-  "revision_id": "98983c4a561e492ab674437ceca3713f",
+  "revision_id": "6c5a2e8deb1d4528b67b59e86b4fd009",
   "runtime": "CPython 3.13.15 WASI + embedded Wasmtime 46.0.3 quota host",
   "schema": 1,
   "synthetic": true
