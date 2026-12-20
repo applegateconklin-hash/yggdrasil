@@ -1,6 +1,6 @@
 use serde_json::{json, Value};
 use splintr::core::gguf::{from_gguf_vocab, GgufVocab};
-use std::{env, fs};
+use std::{env, fs, io::{self, BufRead, Write}};
 
 fn required_string<'a>(value: &'a Value, key: &str) -> Result<&'a str, String> {
     value.get(key).and_then(Value::as_str)
@@ -24,7 +24,13 @@ fn optional_u32(value: &Value, key: &str) -> Option<u32> {
 }
 
 fn run() -> Result<(), String> {
-    let input_path = env::args().nth(1).ok_or("usage: tokenizer-probe INPUT.json")?;
+    let mut args = env::args().skip(1);
+    let first = args.next().ok_or("usage: tokenizer-probe [--serve] INPUT.json")?;
+    let serve = first == "--serve";
+    let input_path = if serve {
+        args.next().ok_or("usage: tokenizer-probe --serve INPUT.json")?
+    } else { first };
+    if args.next().is_some() { return Err("unexpected tokenizer argument".to_owned()); }
     let input: Value = serde_json::from_slice(&fs::read(input_path).map_err(|e| e.to_string())?)
         .map_err(|e| e.to_string())?;
     let metadata = input.get("vocab").ok_or("missing vocab")?;
@@ -59,6 +65,26 @@ fn run() -> Result<(), String> {
     let vocabulary_size = vocab.tokens.len();
     let merge_count = vocab.merges.as_ref().map_or(0, Vec::len);
     let tokenizer = from_gguf_vocab(vocab).map_err(|error| format!("GGUF tokenizer refused: {error}"))?;
+    if serve {
+        let mut output = io::BufWriter::new(io::stdout().lock());
+        writeln!(output, "{}", json!({"ready": true, "tokenizer_backend": tokenizer.family(),
+            "vocabulary_size": vocabulary_size, "merge_count": merge_count}))
+            .map_err(|error| error.to_string())?;
+        output.flush().map_err(|error| error.to_string())?;
+        for line in io::stdin().lock().lines() {
+            let line = line.map_err(|error| error.to_string())?;
+            if line.len() > 4 * 1024 * 1024 {
+                return Err("tokenizer request exceeds 4 MiB".to_owned());
+            }
+            let request: Value = serde_json::from_str(&line).map_err(|error| error.to_string())?;
+            let text = required_string(&request, "text")?;
+            let count = tokenizer.encode(text).len();
+            writeln!(output, "{}", json!({"token_count": count}))
+                .map_err(|error| error.to_string())?;
+            output.flush().map_err(|error| error.to_string())?;
+        }
+        return Ok(());
+    }
     let texts = input.get("texts").and_then(Value::as_array).ok_or("missing texts")?;
     let mut observations = Vec::with_capacity(texts.len());
     for item in texts {
