@@ -143,6 +143,15 @@ shortcut to `Launch-Yggdrasil.pyw`. Exact local paths and the selected world
 identifier are recorded only in ignored, local operator evidence; they are not
 published with the repository.
 
+The installed `Launch-World-Lab.pyw` itself hard-codes `data/world.sqlite3`,
+port 8765, and Ollama port 11434, and invokes `python -m yggdrasil
+--empty-world-lab`. It does not accept an isolated database/config path. The
+current switch rehearsals depend on two separately addressable release roots
+and databases, which explains why simply substituting this launcher in the
+rehearsal would not qualify the installed cutover. A supported disposable
+configuration path or verified consistent prior-release snapshot is needed
+before the exact pair can be rehearsed.
+
 The exact `b016c80` Git archive is not a viable prior-release fixture: its
 library manifest SHA-256 is `af3855e47ba5168acbb9b729546d504f20f55ea391098b7335d52feb2293e9ba`,
 while its code expects
