@@ -22,6 +22,7 @@ class BuildReleaseTests(unittest.TestCase):
                 self.assertTrue(any(name.endswith("/Launch-Yggdrasil.pyw") for name in names))
                 self.assertTrue(any(name.endswith("/web/style.css") for name in names))
                 self.assertTrue(any(name.endswith("/yggdrasil/__main__.py") for name in names))
+                self.assertTrue(any(name.endswith("/docs/resident-compute/README.md") for name in names))
                 self.assertFalse(any("/tests/" in name or "/evidence/" in name or "/data/" in name
                                      for name in names))
                 manifest_name = next(name for name in names if name.endswith("/release.json"))

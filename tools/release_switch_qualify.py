@@ -79,8 +79,14 @@ def port():
 def archive(revision, directory):
     directory.mkdir()
     output = directory / "runtime.tar"
-    subprocess.run(["git", "archive", "-o", str(output), revision,
-                    "Launch-Yggdrasil.pyw", "yggdrasil", "web"], check=True, timeout=30)
+    available = set(subprocess.run(["git", "ls-tree", "--name-only", revision], check=True,
+                                   timeout=30, capture_output=True, text=True).stdout.splitlines())
+    paths = [name for name in ("Launch-Yggdrasil.pyw", "yggdrasil", "resident_compute", "web", "tools")
+             if name in available]
+    if not {"Launch-Yggdrasil.pyw", "yggdrasil", "web"} <= set(paths):
+        raise RuntimeError(f"Release {revision} lacks required launcher/application assets.")
+    subprocess.run(["git", "archive", "-o", str(output), revision, *paths],
+                   check=True, timeout=30)
     with tarfile.open(output) as release:
         release.extractall(directory, filter="data")
     output.unlink()
@@ -99,8 +105,17 @@ try:
         initialize(db)
         state = store.state(db)
         state["config"]["paused"] = True
-        state["identity"] = {"id": "inhabitant-1", "name": sys.argv[2], "description": "A synthetic resident.",
+        # Reuse the existing resident identity so events, witnesses, memory
+        # ownership, and world metadata retain their foreign-key lineage.
+        tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        resident_id = (db.execute("SELECT id FROM actors WHERE kind='resident'").fetchone()[0]
+                       if "actors" in tables else
+                       db.execute("SELECT resident_id FROM world_metadata WHERE id=1").fetchone()[0])
+        state["identity"] = {"id": resident_id, "name": sys.argv[2], "description": "A synthetic resident.",
                              **{key: [] for key in ("interest", "preference", "goal", "project", "relationship")}}
+        # Keep synthetic state and world lineage consistent with the actor row.
+        db.execute("UPDATE world_metadata SET resident_id=?,startup_parameters='{}' WHERE id=1",
+                   (state["identity"]["id"],))
         event = store.event(db, state, "inhabitant", "reflect", "Synthetic journal entry.")
         store.remember(db, event, "interpretation", "The old garden had a row of pines.")
         db.execute("INSERT INTO artifacts VALUES('journal',?,?,'reflect','From Genesis','First entry','Journal',0)",
@@ -111,10 +126,14 @@ try:
         store.save(db, state)
 finally:
     store.close()
+    print(resident_id)
 """
     world = runtime / "data" / "world.sqlite3"
-    subprocess.run([str(PYTHON), "-c", script, str(world), resident], cwd=runtime, check=True, timeout=20)
-    return world
+    result = subprocess.run([str(PYTHON), "-c", script, str(world), resident], cwd=runtime,
+                            check=False, timeout=20, capture_output=True, text=True)
+    if result.returncode:
+        raise RuntimeError(f"Could not create synthetic prior-release world: {result.stderr[-3000:]}")
+    return world, result.stdout.strip()
 
 
 def shortcut(link, runtime, world, app_port, ollama_port, world_id=None):
@@ -148,7 +167,7 @@ def request(origin, path, data=None):
 
 
 @contextmanager
-def running(link, resident, log, schema):
+def running(link, resident, log, schema, resident_id=None):
     pair = inspect_pair(link)
     if pair["schema"] != schema:
         raise RuntimeError("Shortcut selected the wrong schema.")
@@ -171,7 +190,8 @@ def running(link, resident, log, schema):
             verified = True
             state = (local_request if schema > 1 else request)(origin, "/api/state")
             live_identity = state.get("identity")
-            if not live_identity or (live_identity["id"], live_identity["name"]) != ("inhabitant-1", resident):
+            if (not live_identity or live_identity.get("name") != resident
+                    or (resident_id is not None and live_identity.get("id") != resident_id)):
                 raise RuntimeError("Backend did not load the existing resident.")
             yield origin
         finally:
@@ -197,12 +217,13 @@ def fixture(root, previous, candidate, ollama_port, resident):
     old, new = root / "genesis runtime", root / "v1 runtime"
     archive(previous, old)
     archive(candidate, new)
-    old_world = legacy_world(old, resident)
+    old_world, resident_id = legacy_world(old, resident)
     active, proposed = root / "active.lnk", root / "proposed.lnk"
     app_port = port()
     shortcut(active, old, old_world, app_port, ollama_port)
     log = root / "backends.log"
-    with running(active, resident, log, 1):
+    previous_schema = inspect_pair(active)["schema"]
+    with running(active, resident, log, previous_schema, resident_id):
         pass
     baseline = root / "baseline"
     baseline_manifest = capture(old_world, baseline)
@@ -212,12 +233,14 @@ def fixture(root, previous, candidate, ollama_port, resident):
     shortcut(proposed, new, new_world, app_port, ollama_port, manifest["world_id"])
     work = root / "journal"
     prepare(active, proposed, work)
-    return active, work, old_world, new_world, manifest["verified_schema"], baseline_manifest, log
+    candidate_schema = inspect_pair(proposed)["schema"]
+    return (active, work, old_world, new_world, candidate_schema, previous_schema, resident_id,
+            baseline_manifest, log)
 
 
 def interruption(root, previous, candidate, ollama_port):
     resident = "Rowan"
-    active, work, old_world, new_world, schema, baseline, log = fixture(
+    active, work, old_world, new_world, candidate_schema, previous_schema, resident_id, baseline, log = fixture(
         root, previous, candidate, ollama_port, resident)
     old_pointer = active.read_bytes()
     child = """
@@ -237,7 +260,7 @@ release.switch(Path(sys.argv[1]), "activate")
     if (result.returncode != 71 or
             status(work) != {"active": "candidate", "pending": {"from": "previous", "to": "candidate"}}):
         raise RuntimeError("Did not observe the interrupted activation.")
-    with running(active, resident, log, schema):
+    with running(active, resident, log, candidate_schema, resident_id):
         pass
     started = time.monotonic()
     selected = switch(work, "recover")
@@ -245,7 +268,7 @@ release.switch(Path(sys.argv[1]), "activate")
         raise RuntimeError("Recovery did not restore the original pointer.")
     if durable(old_world)[0] != baseline["event_high_water"]:
         raise RuntimeError("The original world was modified during activation or reversal.")
-    with running(active, resident, log, 1):
+    with running(active, resident, log, previous_schema, resident_id):
         reversal_seconds = round(time.monotonic() - started, 2)
     recovery = root / "empty-restore"
     started = time.monotonic()
@@ -255,7 +278,7 @@ release.switch(Path(sys.argv[1]), "activate")
     restored = root / "restored.lnk"
     pair = inspect_pair(active)
     shortcut(restored, Path(pair["root"]), recovery / "world.sqlite3", pair["port"], ollama_port)
-    with running(restored, resident, log, 1):
+    with running(restored, resident, log, previous_schema, resident_id):
         restore_seconds = round(time.monotonic() - started, 2)
     return {"recovery_to_ready_seconds": reversal_seconds, "restore_to_ready_seconds": restore_seconds,
             "legacy_backup_head": baseline["event_high_water"], "candidate_last_event": durable(new_world),
@@ -265,7 +288,7 @@ release.switch(Path(sys.argv[1]), "activate")
 
 def changed(root, previous, candidate, ollama_port):
     resident = "Aster"
-    active, work, old_world, new_world, schema, baseline, log = fixture(
+    active, work, old_world, new_world, candidate_schema, previous_schema, resident_id, baseline, log = fixture(
         root, previous, candidate, ollama_port, resident)
     if switch(work, "activate") != {"active": "candidate", "pending": None}:
         raise RuntimeError("The initial switch failed.")
@@ -274,7 +297,7 @@ def changed(root, previous, candidate, ollama_port):
         with closing(connect_readonly(new_world)) as db:
             return db.execute("SELECT event_id FROM artifacts WHERE title=?", (TITLE,)).fetchone()
 
-    with running(active, resident, log, schema) as origin:
+    with running(active, resident, log, candidate_schema, resident_id) as origin:
         local_request(origin, "/api/admin/step", {})
         until(note_present, "the new authored document")
     started = time.monotonic()
@@ -289,7 +312,7 @@ def changed(root, previous, candidate, ollama_port):
     if (status(work) != {"active": "candidate", "pending": None} or
             durable(old_world)[0] != baseline["event_high_water"] or not note_present()):
         raise RuntimeError("Rollback refusal failed to preserve both releases.")
-    with running(active, resident, log, schema):
+    with running(active, resident, log, candidate_schema, resident_id):
         note = note_present()
         if not note:
             raise RuntimeError("The document did not survive the selected release restart.")
@@ -301,8 +324,8 @@ def changed(root, previous, candidate, ollama_port):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path, help="New ignored local directory.")
-    parser.add_argument("previous", help="Genesis release Git revision.")
-    parser.add_argument("candidate", help="V1 release Git revision.")
+    parser.add_argument("previous", help="Previous installed source revision.")
+    parser.add_argument("candidate", help="Candidate source revision.")
     args = parser.parse_args()
     if sys.platform != "win32":
         parser.error("Windows is required for native shortcut resolution.")

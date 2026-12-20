@@ -1,0 +1,39 @@
+{
+  "previous": "9fc115da834c563cf5da297357ff8c9bf82adbbe",
+  "candidate": "e07e7727764c5bd7b5a89a883f495eb7b2a47a99",
+  "interrupted_switch": {
+    "recovery_to_ready_seconds": 1.25,
+    "restore_to_ready_seconds": 1.39,
+    "legacy_backup_head": 4,
+    "candidate_last_event": [
+      7,
+      "system",
+      "stop"
+    ],
+    "final_legacy_event": [
+      7,
+      "system",
+      "stop"
+    ],
+    "restored_last_event": [
+      7,
+      "system",
+      "stop"
+    ],
+    "lost_uncommitted_work": 0
+  },
+  "changed_candidate": {
+    "rollback_refusal_seconds": 0.5,
+    "legacy_backup_head": 4,
+    "candidate_last_event": [
+      12,
+      "system",
+      "stop"
+    ],
+    "authored_event": 7,
+    "authored_document_reopened": true,
+    "lost_uncommitted_work": 0
+  },
+  "local_fixture_decisions": 1,
+  "wall_seconds": 20.56
+}

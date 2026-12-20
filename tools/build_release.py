@@ -34,6 +34,7 @@ RELEASE_PATHS = (
     "docs/desktop.md",
     "docs/world-manager.md",
     "docs/watchtower.md",
+    "docs/resident-compute/README.md",
     "docs/operations",
     "docs/release-packaging.md",
 )
