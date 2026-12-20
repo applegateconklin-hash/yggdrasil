@@ -1,0 +1,5 @@
+Chrome process-worker qualification attempt 003 — FAILED (missing primary-world telemetry in UI contract)
+
+Observed: Browser pairing, three cards, independent process controls and the selected secondary world all worked. The browser assertion found queue telemetry on two of three cards. The primary world remained routed through the legacy primary-only RuntimeBridge.status() payload, which did not expose the shared inference queue or effective configuration. The process worker backend and shared broker were healthy; this was a per-world observation routing gap.
+
+Correction: When the live backend advertises concurrent-world support, RuntimeBridge.status_for() now samples the primary world through the same owner-only world-scoped runtime endpoint used for secondary worlds. Legacy backend behavior remains unchanged.

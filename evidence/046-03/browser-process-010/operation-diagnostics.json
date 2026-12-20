@@ -1,0 +1,33 @@
+[
+  {
+    "action": "start",
+    "world": "af9e4145e71d419b9c85e9d6f195cf89",
+    "result": "completed"
+  },
+  {
+    "action": "start",
+    "world": "5c6108ba0dc1454f883e625c04af7dc7",
+    "result": "completed"
+  },
+  {
+    "action": "pause",
+    "world": "af9e4145e71d419b9c85e9d6f195cf89",
+    "result": "completed"
+  },
+  {
+    "action": "pause",
+    "world": "5c6108ba0dc1454f883e625c04af7dc7",
+    "result": "completed"
+  },
+  {
+    "action": "resume",
+    "world": "af9e4145e71d419b9c85e9d6f195cf89",
+    "result": "completed"
+  },
+  {
+    "action": "resume",
+    "world": "5c6108ba0dc1454f883e625c04af7dc7",
+    "result": "refused_or_unconfirmed",
+    "error": "RequestDenied: World is stopped or runtime changed. Refresh before operating."
+  }
+]

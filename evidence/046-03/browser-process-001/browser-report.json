@@ -1,0 +1,36 @@
+{
+  "browser": "Google Chrome headless via DevTools",
+  "viewport": "1280x900",
+  "mock_inference_only": true,
+  "worlds": [
+    "5eb4daab6e054f84879d933dfc89d3c9",
+    "54a31a2281f643b2ae99d7a905670009",
+    "0fcbf2cadffc4efeb141ec8695e223f1"
+  ],
+  "card_states_before_controls": [
+    {
+      "id": "5eb4daab6e054f84879d933dfc89d3c9",
+      "state": "waiting"
+    },
+    {
+      "id": "54a31a2281f643b2ae99d7a905670009",
+      "state": "running"
+    },
+    {
+      "id": "0fcbf2cadffc4efeb141ec8695e223f1",
+      "state": "running"
+    }
+  ],
+  "checks": [
+    "paired isolated management browser",
+    "three registered world cards",
+    "two separate world workers active concurrently",
+    "pause targeted to first world",
+    "second world continued running",
+    "second world paused independently",
+    "first world resumed independently",
+    "overview reconnect preserved all cards"
+  ],
+  "screenshot": "watchtower-concurrent-worlds.png",
+  "result": "PASS"
+}

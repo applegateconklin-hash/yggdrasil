@@ -188,7 +188,8 @@ def confirm(data):
 
 
 def default_model_settings():
-    return {"context": 4096, "tokens": 640, "temperature": 0.65, "thinking": False}
+    return {"context": 4096, "tokens": 640, "temperature": 0.65, "thinking": False,
+            "interval": 11, "timeout": 120, "retries": 1, "inference_priority": 0}
 
 
 def validate_profile(profile):
@@ -197,16 +198,31 @@ def validate_profile(profile):
     name = label(profile.get("name"))
     cognitive = cognitive_flags({"cognitive": profile.get("cognitive")})
     settings = profile.get("model_settings")
-    if not isinstance(settings, dict) or set(settings) != set(default_model_settings()):
+    defaults = default_model_settings()
+    legacy = {"context", "tokens", "temperature", "thinking"}
+    if isinstance(settings, dict) and set(settings) == legacy:
+        settings = defaults | settings
+    if not isinstance(settings, dict) or set(settings) != set(defaults):
         raise Rejected("Startup model settings are incomplete or unsupported.")
-    expected = default_model_settings()
-    for key, value in expected.items():
+    for key, value in defaults.items():
         if key == "temperature":
             if type(settings[key]) not in (int, float) or not 0 <= settings[key] <= 2:
                 raise Rejected("Startup temperature must be between 0 and 2.")
         elif key == "thinking":
             if settings[key] not in (False, "low", "medium", "high") or type(settings[key]) not in (bool, str):
                 raise Rejected("Choose a supported local-model thinking mode.")
+        elif key == "inference_priority":
+            if type(settings[key]) is not int or not -1000 <= settings[key] <= 1000:
+                raise Rejected("Inference priority must be from -1,000 through 1,000.")
+        elif key == "interval":
+            if type(settings[key]) is not int or not 2 <= settings[key] <= 600:
+                raise Rejected("Decision interval must be from 2 through 600 seconds.")
+        elif key == "timeout":
+            if type(settings[key]) is not int or not 5 <= settings[key] <= 300:
+                raise Rejected("Inference timeout must be from 5 through 300 seconds.")
+        elif key == "retries":
+            if type(settings[key]) is not int or not 0 <= settings[key] <= 2:
+                raise Rejected("Inference retries must be from 0 through 2.")
         elif type(settings[key]) is not int or not 1 <= settings[key] <= 32768:
             raise Rejected(f"Invalid startup model setting: {key}.")
     if not 4096 <= settings["context"] <= 8192 or not 192 <= settings["tokens"] <= 1600:
@@ -554,7 +570,7 @@ class WorldManager:
             "version": 1, "name": f"{config['name']} · {arm['name']}",
             "cognitive": arm["cognitive"], "model": config["model"],
             "correspondence": arm["correspondence"],
-            "model_settings": {key: config[key] for key in default_model_settings()},
+            "model_settings": {key: config.get(key, default) for key, default in default_model_settings().items()},
             "provenance": {"kind": "test-lab-template", "run_id": run_id,
                            "fixture_sha256": fixture_sha,
                            "config_sha256": hashlib.sha256(config_bytes).hexdigest(),

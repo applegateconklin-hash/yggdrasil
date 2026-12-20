@@ -19,7 +19,8 @@ from . import welcome
 SCHEMA_VERSION = CURRENT_VERSION
 DEFAULTS = {
     "model": "qwen3.8:27b", "interval": 11, "timeout": 120, "retries": 1,
-    "context": 4096, "tokens": 640, "temperature": 0.65, "paused": False, "welcome_letter": True,
+    "context": 4096, "tokens": 640, "temperature": 0.65, "inference_priority": 0,
+    "paused": False, "welcome_letter": True,
 }
 SCHEMA = """
 CREATE TABLE world (id INTEGER PRIMARY KEY CHECK(id = 1), state TEXT NOT NULL CHECK(json_valid(state)));

@@ -1,0 +1,5 @@
+Process worker qualification attempt 002 — FAILED (harness sequencing defect)
+
+Observed: The three spawned workers completed their decision targets and were stopped before the first database verification. The subsequent crash/restart check recovered the disposable world, but the harness then attempted to open the SQLite database before stopping that recovered worker. Its active Windows FileLease correctly prevented the read. No production data was involved.
+
+Correction: Stop the recovered worker before the post-recovery database verification. Preserve this failed attempt in the qualification evidence.

@@ -349,7 +349,9 @@ class ManagedWorldsTests(unittest.TestCase):
                   "cognitive": {key: key in {"memory", "intentions"} for key in SWITCHES},
                   "model": "qwen3.8:27b",
                   "correspondence": "portable",
-                  "model_settings": {"context": 8192, "tokens": 1200, "temperature": 0.8, "thinking": False},
+                  "model_settings": {"context": 8192, "tokens": 1200, "temperature": 0.8, "thinking": False,
+                                     "interval": 19, "timeout": 60, "retries": 0,
+                                     "inference_priority": 350},
                   "provenance": {"kind": "owner"}}
         custom_id = self.manager.save_profile(custom)
         custom_world = self.execute("create", name="Custom profile world", confirm=True,
@@ -360,6 +362,10 @@ class ManagedWorldsTests(unittest.TestCase):
         self.assertEqual(custom_state["config"]["context"], 8192)
         self.assertEqual(custom_state["config"]["tokens"], 1200)
         self.assertEqual(custom_state["config"]["temperature"], 0.8)
+        self.assertEqual(custom_state["config"]["interval"], 19)
+        self.assertEqual(custom_state["config"]["timeout"], 60)
+        self.assertEqual(custom_state["config"]["retries"], 0)
+        self.assertEqual(custom_state["config"]["inference_priority"], 350)
         self.assertEqual(custom_state["config"]["correspondence"], "portable")
         self.assertEqual(self.manager.load_profile(custom_id)["correspondence"], "portable")
         self.execute("switch", target=world_id)
@@ -379,8 +385,17 @@ class ManagedWorldsTests(unittest.TestCase):
 
     def test_profile_validation_and_legacy_settings_are_fail_closed_without_mutation(self):
         from yggdrasil.world_manager import validate_profile
+        legacy=validate_profile({"version":1,"name":"Legacy","cognitive":dict.fromkeys(SWITCHES,False),
+            "model":"qwen3.8:27b","model_settings":{"context":4096,"tokens":640,
+                "temperature":0.65,"thinking":False}})
+        self.assertEqual(legacy["model_settings"]["inference_priority"],0)
+        self.assertEqual(legacy["model_settings"]["interval"],11)
         with self.assertRaises(Rejected):
             validate_profile({"version": 99})
+        invalid={"version":1,"name":"Invalid priority","cognitive":dict.fromkeys(SWITCHES,False),
+            "model":"qwen3.8:27b","model_settings":{**legacy["model_settings"],"inference_priority":1001}}
+        with self.assertRaisesRegex(Rejected,"Inference priority"):
+            validate_profile(invalid)
         before = self.active.store.state(self.active.store.db)
         with self.active.store.transaction() as db:
             db.execute("UPDATE world_metadata SET startup_profile=? WHERE id=1",

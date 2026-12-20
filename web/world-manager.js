@@ -39,7 +39,8 @@ function select(options, selected) {
 
 const SWITCHES = ["memory", "working", "procedural", "curiosity", "interests", "intentions", "learning"];
 const DEFAULT_MODEL = "qwen3.8:27b";
-const DEFAULT_SETTINGS = {context: 4096, tokens: 640, temperature: 0.65, thinking: false};
+const DEFAULT_SETTINGS = {context: 4096, tokens: 640, temperature: 0.65, thinking: false,
+  interval: 11, timeout: 120, retries: 1, inference_priority: 0};
 const OFF = Object.fromEntries(SWITCHES.map(key => [key, false]));
 const ON = Object.fromEntries(SWITCHES.map(key => [key, true]));
 
@@ -101,6 +102,10 @@ export function createWorldManager(api, {report, reload}) {
         tokens: Number(fields.tokens?.value ?? DEFAULT_SETTINGS.tokens),
         temperature: Number(fields.temperature?.value ?? DEFAULT_SETTINGS.temperature),
         thinking: fields.thinking?.value === "false" ? false : (fields.thinking?.value || false),
+        interval: Number(fields.interval?.value ?? DEFAULT_SETTINGS.interval),
+        timeout: Number(fields.timeout?.value ?? DEFAULT_SETTINGS.timeout),
+        retries: Number(fields.retries?.value ?? DEFAULT_SETTINGS.retries),
+        inference_priority: Number(fields.inferencePriority?.value ?? DEFAULT_SETTINGS.inference_priority),
       },
       provenance: selectedProfile?.provenance || {kind: "owner"},
     };
@@ -122,6 +127,10 @@ export function createWorldManager(api, {report, reload}) {
     fields.tokens.value = settings.tokens ?? DEFAULT_SETTINGS.tokens;
     fields.temperature.value = settings.temperature ?? DEFAULT_SETTINGS.temperature;
     fields.thinking.value = String(settings.thinking ?? false);
+    fields.interval.value = settings.interval ?? DEFAULT_SETTINGS.interval;
+    fields.timeout.value = settings.timeout ?? DEFAULT_SETTINGS.timeout;
+    fields.retries.value = settings.retries ?? DEFAULT_SETTINGS.retries;
+    fields.inferencePriority.value = settings.inference_priority ?? DEFAULT_SETTINGS.inference_priority;
     if (fields.profileCorrespondence) fields.profileCorrespondence.value = profile.correspondence || "home_terminal";
   }
 
@@ -204,8 +213,13 @@ export function createWorldManager(api, {report, reload}) {
     const tokens = input("number", DEFAULT_SETTINGS.tokens); tokens.min = "192"; tokens.max = "1600"; tokens.step = "1";
     const temperature = input("number", DEFAULT_SETTINGS.temperature); temperature.min = "0"; temperature.max = "2"; temperature.step = ".01";
     const thinking = select([["false", "Off"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]], "false");
+    const interval = input("number", DEFAULT_SETTINGS.interval); interval.min = "2"; interval.max = "600"; interval.step = "1";
+    const timeout = input("number", DEFAULT_SETTINGS.timeout); timeout.min = "5"; timeout.max = "300"; timeout.step = "1";
+    const retries = input("number", DEFAULT_SETTINGS.retries); retries.min = "0"; retries.max = "2"; retries.step = "1";
+    const inferencePriority = input("number", DEFAULT_SETTINGS.inference_priority); inferencePriority.min = "-1000"; inferencePriority.max = "1000"; inferencePriority.step = "1";
     fields.context = context; fields.tokens = tokens; fields.temperature = temperature; fields.thinking = thinking;
-    for (const control of [name, model, context, tokens, temperature, thinking]) {
+    fields.interval = interval; fields.timeout = timeout; fields.retries = retries; fields.inferencePriority = inferencePriority;
+    for (const control of [name, model, context, tokens, temperature, thinking, interval, timeout, retries, inferencePriority]) {
       const markCustom = () => {
         selectedProfileId = ""; presets.value = "custom";
         if (selectedProfile?.provenance?.kind === "built-in" || selectedProfile?.provenance?.kind === "test-lab-template") {
@@ -216,7 +230,9 @@ export function createWorldManager(api, {report, reload}) {
       control.addEventListener("change", markCustom);
     }
     modelSettings.append(field("Installed local Ollama model", model), field("Context tokens", context),
-      field("Output tokens", tokens), field("Temperature", temperature), field("Thinking mode", thinking));
+      field("Output tokens", tokens), field("Temperature", temperature), field("Thinking mode", thinking),
+      field("Decision interval in seconds", interval), field("Inference timeout in seconds", timeout),
+      field("Inference retries", retries), field("Inference priority · higher values are scheduled first", inferencePriority));
     section.append(node("h4", "Model settings · independent of cognition"), modelSettings,
       node("p", "Model choices come from the local Ollama inventory. A selected model must support the chosen thinking mode when inference begins.", "muted"));
 

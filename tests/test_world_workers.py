@@ -1,7 +1,9 @@
 from contextlib import closing
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
+import time
 import unittest
 from uuid import uuid4
 
@@ -15,9 +17,180 @@ from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
 from yggdrasil.world_manager import WorldManager, checked_path
 from yggdrasil.world_workers import WorldWorkers
+from yggdrasil.process_world_workers import ProcessWorldWorkers
 
 
 class ConcurrentWorldWorkerTests(unittest.TestCase):
+    @staticmethod
+    def _capture_crash(proxy, errors):
+        try: proxy.call('crash')
+        except RuntimeError as exc: errors.append(str(exc))
+
+    def test_process_worker_has_os_identity_and_restart_recovers_same_world(self):
+        with TemporaryDirectory() as folder:
+            base=Path(folder)/'root.sqlite3'
+            broker=InferenceBroker()
+            with closing(Store(base)) as store:
+                source=store.world_id
+                with store.transaction() as db:
+                    state=store.state(db);state['config'].update(paused=True,retries=0)
+                    store.save(db,state)
+            manager=WorldManager(base,source)
+            primary=manager.start(lambda store:Simulation(store,MockProvider(),LocalArchive(),held=True,
+                inference_broker=broker,installation_id='process-test-installation'))
+            item=manager.spawn({'confirm':True,'name':'Disposable Process World','terrain':'custom','seed':314,
+                                'welcome_letter':False},manager.selection())
+            with manager.update() as db: manager.insert(db,item)
+            path=checked_path(base,item)
+            with closing(Store(path,create=False,expected_world=item.id)) as store, store.transaction() as db:
+                identity={'id':store.resident_id,'name':'Isolated Resident',
+                          'description':'A disposable process isolation fixture.',
+                          **{key:[] for key in ('interest','preference','goal','project','relationship')}}
+                state=store.state(db);state['config'].update(paused=True,retries=0)
+                state['identity']=identity;store.save(db,state)
+            workers=ProcessWorldWorkers(base,'process-test-installation',
+                provider_factory=lambda world:MockProvider(),broker=broker,
+                worker_options={'controlled':True})
+            try:
+                started=workers.start(item.id)
+                same=workers.start(item.id)
+                self.assertEqual(same['pid'],started['pid'])
+                self.assertEqual(started['execution'],'isolated-process')
+                self.assertNotEqual(started['pid'],os.getpid())
+                self.assertGreater(started['process_created_at'],0)
+                self.assertEqual(len(started['source_identity']),64)
+                self.assertGreater(started['resources']['rss_bytes'],0)
+                self.assertEqual(started['state'],'paused',started)
+                self.assertEqual(workers.simulation(item.id).snapshot()['identity'],identity)
+                original_runtime=started['runtime']
+                proxy=workers.simulation(item.id)
+                proxy.admin('resume',{})
+                action=proxy.call('controlled-decision')
+                self.assertEqual(action['kind'],'idle')
+                proxy.admin('pause',{})
+                process=workers.workers[item.id][1]
+                crash_errors=[]
+                crashing=Thread(target=lambda: self._capture_crash(proxy,crash_errors))
+                crashing.start()
+                process.join(timeout=4)
+                crashing.join(timeout=2)
+                self.assertFalse(process.is_alive())
+                self.assertEqual(workers.list()[1]['state'],'failure')
+                recovered=workers.operate(item.id,'restart')
+                self.assertEqual(recovered['state'],'paused')
+                self.assertNotEqual(recovered['runtime'],original_runtime)
+                self.assertEqual(recovered['resident']['name'],'Isolated Resident')
+                workers.operate(item.id,'stop')
+                with closing(Store(path,create=False,expected_world=item.id)) as store:
+                    self.assertEqual(store.state(store.db)['identity'],identity)
+            finally:
+                workers.close();primary.stop();manager.close();broker.close()
+
+    def test_process_worker_closes_cleanly_after_host_gateway_disappears(self):
+        with TemporaryDirectory() as folder:
+            base=Path(folder)/'root.sqlite3'
+            broker=InferenceBroker()
+            with closing(Store(base)) as store:
+                source=store.world_id
+                with store.transaction() as db:
+                    state=store.state(db);state['config'].update(paused=True,retries=0)
+                    store.save(db,state)
+            manager=WorldManager(base,source)
+            primary=manager.start(lambda store:Simulation(store,MockProvider(),LocalArchive(),held=True,
+                inference_broker=broker,installation_id='watchdog-test'))
+            item=manager.spawn({'confirm':True,'name':'Watchdog Fixture','terrain':'custom','seed':271,
+                                'welcome_letter':False},manager.selection())
+            with manager.update() as db: manager.insert(db,item)
+            path=checked_path(base,item)
+            with closing(Store(path,create=False,expected_world=item.id)) as store, store.transaction() as db:
+                state=store.state(db);state['config'].update(paused=True,retries=0);store.save(db,state)
+            workers=ProcessWorldWorkers(base,'watchdog-test',provider_factory=lambda world:MockProvider(),
+                broker=broker)
+            try:
+                workers.start(item.id)
+                process=workers.workers[item.id][1]
+                workers.closed=True
+                workers.listener.close()
+                process.join(timeout=16)
+                self.assertFalse(process.is_alive(),'worker should self-stop after three lost host heartbeats')
+                with closing(Store(path,create=False,expected_world=item.id)) as store:
+                    self.assertEqual(store.world_id,item.id)
+                new_broker=InferenceBroker()
+                restarted=ProcessWorldWorkers(base,'watchdog-test',provider_factory=lambda world:MockProvider(),
+                    broker=new_broker)
+                try:
+                    fresh=restarted.start(item.id)
+                    self.assertNotEqual(fresh['pid'],process.pid)
+                    self.assertEqual(fresh['state'],'paused')
+                    self.assertIsNone(fresh['resident'])
+                    restarted.operate(item.id,'stop')
+                finally:
+                    restarted.close();new_broker.close()
+            finally:
+                workers.close();primary.stop();manager.close();broker.close()
+
+    def test_process_world_clocks_pause_and_failure_recovery_are_independent(self):
+        with TemporaryDirectory() as folder:
+            base=Path(folder)/'root.sqlite3'
+            broker=InferenceBroker()
+            with closing(Store(base)) as store:
+                source=store.world_id
+                with store.transaction() as db:
+                    state=store.state(db);state['config'].update(paused=True,retries=0)
+                    store.save(db,state)
+            manager=WorldManager(base,source)
+            primary=manager.start(lambda store:Simulation(store,MockProvider(),LocalArchive(),held=True,
+                inference_broker=broker,installation_id='clock-isolation-test'))
+            worlds=[]
+            try:
+                for name,seed in [('Clock Ash',8201),('Clock Birch',8202)]:
+                    item=manager.spawn({'confirm':True,'name':name,'terrain':'custom','seed':seed,
+                        'welcome_letter':False},manager.selection())
+                    with manager.update() as db: manager.insert(db,item)
+                    worlds.append(item.id)
+                    with closing(Store(checked_path(base,item),create=False,expected_world=item.id)) as store, store.transaction() as db:
+                        state=store.state(db)
+                        state['config'].update(paused=False,retries=0,interval=3600)
+                        state['identity']={'id':store.resident_id,'name':name,'description':'Disposable clock and failure-isolation fixture.',
+                            **{key:[] for key in ('interest','preference','goal','project','relationship')}}
+                        store.save(db,state)
+                workers=ProcessWorldWorkers(base,'clock-isolation-test',
+                    provider_factory=lambda world:MockProvider(),broker=broker)
+                try:
+                    first,second=worlds
+                    a=workers.start(first);b=workers.start(second)
+                    self.assertNotEqual(a['pid'],b['pid'])
+                    until(lambda: workers._record(first)['tick'] > 0.05 and
+                                 workers._record(second)['tick'] > 0.05,timeout=5)
+                    workers.operate(first,'pause')
+                    frozen=workers._record(first)['tick']
+                    before_second=workers._record(second)['tick']
+                    time.sleep(.25)
+                    after_first=workers._record(first)['tick']
+                    after_second=workers._record(second)['tick']
+                    self.assertAlmostEqual(after_first,frozen,delta=.03)
+                    self.assertGreater(after_second,before_second)
+                    workers.operate(first,'resume')
+                    old_pid=workers.workers[first][1].pid
+                    old_runtime=workers.workers[first][0].runtime_id
+                    errors=[]
+                    crashing=Thread(target=lambda:self._capture_crash(workers.simulation(first),errors))
+                    crashing.start();workers.workers[first][1].join(timeout=4);crashing.join(timeout=2)
+                    self.assertFalse(workers.workers[first][1].is_alive())
+                    self.assertEqual(workers._record(first)['state'],'failure')
+                    second_before_recovery=workers._record(second)['tick']
+                    time.sleep(.25)
+                    self.assertGreater(workers._record(second)['tick'],second_before_recovery)
+                    recovered=workers.operate(first,'restart')
+                    self.assertNotEqual(recovered['pid'],old_pid)
+                    self.assertNotEqual(recovered['runtime'],old_runtime)
+                    self.assertEqual(recovered['resident']['id'],a['resident']['id'])
+                    self.assertIn(workers._record(second)['state'],{'running','inference_in_progress'})
+                finally:
+                    workers.close()
+            finally:
+                primary.stop();manager.close();broker.close()
+
     def test_owner_api_starts_and_controls_secondary_world_without_switching_primary(self):
         with TemporaryDirectory() as folder:
             base=Path(folder)/'root.sqlite3'
@@ -39,10 +212,8 @@ class ConcurrentWorldWorkerTests(unittest.TestCase):
                     'description':'A disposable resident used for lifecycle routing tests.',
                     **{key:[] for key in ('interest','preference','goal','project','relationship')}}
                 store.save(db,state)
-            def factory(path,world,shared_broker,installation):
-                return Simulation(Store(path,create=False,expected_world=world),MockProvider(),LocalArchive(),
-                    held=True,inference_broker=shared_broker,installation_id=installation)
-            workers=WorldWorkers(base,'synthetic-installation',factory,broker=broker)
+            workers=ProcessWorldWorkers(base,'synthetic-installation',
+                provider_factory=lambda world:MockProvider(),broker=broker)
             server=LocalServer(0,primary)
             server.manager=manager
             server.world_workers=workers
@@ -62,19 +233,26 @@ class ConcurrentWorldWorkerTests(unittest.TestCase):
                         'instance':latest.get('instance'),'request_id':str(uuid4()),'data':{}})
                     return service.runtime_for(second.id)
                 started=operate('start')
-                self.assertEqual(started['state'],'paused')
+                self.assertTrue(workers.workers[second.id][1].is_alive(),workers._record(second.id))
+                self.assertEqual(started['state'],'paused',started)
                 self.assertEqual(primary.runtime_id,primary_id)
                 self.assertTrue(primary.worker.is_alive())
-                for action,expected in [('resume',{'running','inference_in_progress'}),('pause',{'paused'}),
-                                        ('restart',{'paused'}),('stop',{'stopped'})]:
+                prior_runtime = started['instance']
+                for action,expected in [('resume',{'running'}),('pause',{'paused'}),
+                                        ('resume',{'running'}),('restart',{'running'}),('stop',{'stopped'})]:
                     result=operate(action)
                     self.assertIn(result['state'],expected,(action,result))
                     started=result
                 self.assertEqual(primary.runtime_id,primary_id)
                 self.assertTrue(primary.worker.is_alive())
                 started=operate('start')
-                failed_sim=workers.simulation(second.id)
-                failed_sim.error='Synthetic disposable runtime failure.'
+                proxy=workers.simulation(second.id)
+                process=workers.workers[second.id][1]
+                crash_errors=[]
+                crashing=Thread(target=lambda:self._capture_crash(proxy,crash_errors))
+                crashing.start();process.join(timeout=4);crashing.join(timeout=2)
+                self.assertFalse(process.is_alive())
+                self.assertTrue(crash_errors)
                 self.assertEqual(service.runtime_for(second.id)['state'],'failure')
                 recovered=operate('restart')
                 self.assertIn(recovered['state'],{'paused','running','inference_in_progress'})

@@ -1,0 +1,37 @@
+[
+  {
+    "action": "start",
+    "world": "465bdd9f3b754b61ab84c4df7aa880d8",
+    "result": "completed"
+  },
+  {
+    "action": "start",
+    "world": "c2cd1ccd88c44671bb4151139e70a930",
+    "result": "completed"
+  },
+  {
+    "action": "pause",
+    "world": "465bdd9f3b754b61ab84c4df7aa880d8",
+    "result": "completed"
+  },
+  {
+    "action": "pause",
+    "world": "c2cd1ccd88c44671bb4151139e70a930",
+    "result": "completed"
+  },
+  {
+    "action": "resume",
+    "world": "465bdd9f3b754b61ab84c4df7aa880d8",
+    "result": "completed"
+  },
+  {
+    "action": "resume",
+    "world": "c2cd1ccd88c44671bb4151139e70a930",
+    "result": "completed"
+  },
+  {
+    "action": "restart",
+    "world": "c2cd1ccd88c44671bb4151139e70a930",
+    "result": "completed"
+  }
+]

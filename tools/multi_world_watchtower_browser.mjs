@@ -48,7 +48,10 @@ try {
       if (value) return value;
       await delay(100);
     }
-    throw new Error(`Timed out waiting for ${label}: ${await evaluate("document.body.innerText.slice(0,1600)")}`);
+    const page = await evaluate("document.body.innerText.slice(0,1600)");
+    const receipt = await evaluate(`(async()=>{try{const k=Object.keys(localStorage).find(k=>k.startsWith('watchtower-management-operation:'));const p=k&&JSON.parse(localStorage.getItem(k));return p?await (await fetch('api/requests/'+p.payload.request_id)).json():null}catch(e){return String(e)}})()`);
+    const uiError = await evaluate("document.querySelector('#error')?.textContent");
+    throw new Error(`Timed out waiting for ${label}: ${page}; uiError=${uiError}; receipt=${JSON.stringify(receipt)}`);
   };
   const click = async (selector, label) => {
     const ok = await evaluate(`(() => {const b=document.querySelector(${JSON.stringify(selector)}); if(!b||b.disabled)return false;b.click();return true})()`);
@@ -71,28 +74,57 @@ try {
   await waitFor("document.querySelector('#pairing')?.hidden", "host-approved session", 30000);
   await waitFor("document.querySelectorAll('[data-world-card]').length===3", "three world cards");
   const cardStates = await evaluate("[...document.querySelectorAll('[data-world-card]')].map(card=>({id:card.dataset.worldCard,state:card.querySelector('.state')?.textContent}))");
+  const queueCards = await evaluate("[...document.querySelectorAll('[data-world-card]')].filter(card=>card.innerText.includes('Shared inference queue:')).length");
+  if (queueCards !== 3) throw new Error(`Per-world cards did not show shared queue status: ${queueCards}`);
   const activeStates = new Set(["running", "waiting", "inference_in_progress"]);
   const activeWorlds = cardStates.filter(card => activeStates.has(card.state)).map(card => card.id);
   if (activeWorlds.length < 2) throw new Error(`Fewer than two disposable worlds reached an active state: ${JSON.stringify(cardStates)}`);
   const worlds = activeWorlds.slice(0, 2);
+  const worldClock = async id => evaluate(`fetch('api/overview').then(r=>r.json()).then(o=>o.worlds.find(w=>w.world===${JSON.stringify(id)})?.runtime.world_tick)`);
+  await waitFor(`fetch('api/overview').then(r=>r.json()).then(o=>[${JSON.stringify(worlds[0])},${JSON.stringify(worlds[1])}].every(id=>o.worlds.find(w=>w.world===id)?.runtime.world_tick>0.1))`, "independent world clocks to advance");
+  await click(`[data-world-card=${JSON.stringify(worlds[0])}] button`, "Observe world");
+  await waitFor("document.body.innerText.includes('Effective world runtime configuration')", "effective per-world configuration");
+  await click('[data-view=overview]', "Overview");
+  await waitFor("document.querySelectorAll('[data-world-card]').length===3", "world cards after configuration review");
   await click('[data-view=administration]', "Administration");
-  const selectWorld = async id => evaluate(`(() => {const s=document.querySelector('#world-select');s.value=${JSON.stringify(id)};s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+  const selectWorld = async id => {
+    await evaluate(`(() => {const s=document.querySelector('#world-select');s.value=${JSON.stringify(id)};s.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+    const label = await evaluate("document.querySelector('#world-select option:checked')?.textContent.split(' · ')[0]");
+    await waitFor(`document.querySelector('#content h2')?.textContent===${JSON.stringify(label)}`, `selected world ${label}`);
+  };
   const runtimeState = async id => evaluate(`document.querySelector('[data-runtime-world=${JSON.stringify(id)}]')?.textContent`);
   const lifecycle = async (id, action) => {
     await selectWorld(id);
     await waitFor(`document.querySelector('[data-lifecycle-action=${JSON.stringify(action)}]')?.disabled===false`, `${action} enabled for ${id}`);
     await click(`[data-lifecycle-action=${JSON.stringify(action)}]`, action);
-    const expected = action === "pause" ? "paused" : action === "resume" ? "active" : action === "stop" ? "stopped" : null;
+    if (["stop", "restart"].includes(action)) {
+      await waitFor("document.querySelector('#confirmation')?.open", `${action} confirmation dialog`);
+      await click('#confirm-apply', `confirm ${action}`);
+    }
+    const expected = action === "pause" ? "paused" : ["resume", "restart"].includes(action) ? "active" : action === "stop" ? "stopped" : null;
     if (expected === "active") await waitFor(`fetch('api/overview').then(r=>r.json()).then(o=>["running","waiting","inference_in_progress"].includes(o.worlds.find(w=>w.world===${JSON.stringify(id)})?.runtime.state))`, `${action} state for ${id}`);
     else if (expected) await waitFor(`fetch('api/overview').then(r=>r.json()).then(o=>o.worlds.find(w=>w.world===${JSON.stringify(id)})?.runtime.state===${JSON.stringify(expected)})`, `${action} state for ${id}`);
     await click('#refresh', 'Refresh');
   };
   await lifecycle(worldA, "pause");
   await waitFor(`document.querySelector('[data-runtime-world=${JSON.stringify(worldA)}]')?.textContent==='paused'`, "first world paused");
+  const tickAWhilePaused = await worldClock(worldA);
+  const tickBBefore = await worldClock(worldB);
+  await delay(1200);
+  const tickAAfter = await worldClock(worldA);
+  const tickBAfter = await worldClock(worldB);
   const stateBWhileApaused = await runtimeState(worldB);
-  if (stateBWhileApaused === "paused") throw new Error("Pausing one world also paused the other.");
+  if (stateBWhileApaused === "paused" || tickBAfter <= tickBBefore || Math.abs(tickAAfter-tickAWhilePaused) > 0.05)
+    throw new Error(`Clock independence failed: A ${tickAWhilePaused} -> ${tickAAfter}; B ${tickBBefore} -> ${tickBAfter}; state=${stateBWhileApaused}`);
   await lifecycle(worldB, "pause");
   await lifecycle(worldA, "resume");
+  await lifecycle(worldB, "resume");
+  const priorWorldB = await evaluate(`fetch('api/overview').then(r=>r.json()).then(o=>o.worlds.find(w=>w.world===${JSON.stringify(worldB)})?.runtime)`);
+  await lifecycle(worldB, "restart");
+  const restartedWorldB = await waitFor(`fetch('api/overview').then(r=>r.json()).then(o=>{const w=o.worlds.find(w=>w.world===${JSON.stringify(worldB)})?.runtime;return w&&w.instance!==${JSON.stringify(priorWorldB?.instance)}?w:null})`, "second world process restart");
+  const survivingWorldA = await evaluate(`fetch('api/overview').then(r=>r.json()).then(o=>o.worlds.find(w=>w.world===${JSON.stringify(worldA)})?.runtime)`);
+  if (!restartedWorldB?.pid || restartedWorldB.pid === priorWorldB?.pid) throw new Error("Restart did not replace only the selected worker process.");
+  if (!["running", "waiting", "inference_in_progress"].includes(survivingWorldA?.state)) throw new Error("Restarting world B interrupted world A.");
   await click('[data-view=overview]', "Overview");
   await click('#refresh', "Refresh overview");
   await waitFor("document.querySelectorAll('[data-world-card]').length===3", "overview reconnect");
@@ -101,8 +133,10 @@ try {
   const report = {browser: "Google Chrome headless via DevTools", viewport: "1280x900", mock_inference_only: true,
     worlds: cardStates.map(card => card.id), card_states_before_controls: cardStates,
     checks: ["paired isolated management browser", "three registered world cards", "two separate world workers active concurrently",
-      "pause targeted to first world", "second world continued running", "second world paused independently",
-      "first world resumed independently", "overview reconnect preserved all cards"],
+      "independent world clocks advanced", "pause froze the selected clock while the other advanced", "second world paused independently",
+      "first world resumed independently", "second world restarted with a new process while first continued",
+      "per-world inference queue visible", "effective configuration opened for selected world",
+      "overview reconnect preserved all cards"],
     screenshot: "watchtower-concurrent-worlds.png"};
   await writeFile(path.join(outputFolder, "browser-report.json"), JSON.stringify(report, null, 2) + "\n");
 } finally {

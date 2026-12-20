@@ -1,0 +1,67 @@
+{
+  "result": "PASS",
+  "execution": "three spawned OS world workers",
+  "fixture": "three isolated temporary SQLite worlds, same terrain seed and fresh resident setup",
+  "accepted_target": 400,
+  "accepted_total": 400,
+  "wall_seconds": 4.672,
+  "simulated_world_seconds": {
+    "9efc0a2b7dea44128f94e5a3ca0b74b8": 2926.807,
+    "500762e6ade046d2bb6a18d00ea93729": 2904.301,
+    "714dc3167b3143f3828880e8bfe1afaa": 2904.3
+  },
+  "worlds": {
+    "9efc0a2b7dea44128f94e5a3ca0b74b8": {
+      "target": 134,
+      "accepted": 134,
+      "decision_rows": 134,
+      "resident_events": 134,
+      "world_tick": 2926.807,
+      "resident": "Fixture Resident 1",
+      "worker_pid": 32048,
+      "action_sha256": "fae7a622fe6a2d4b268dcb1e38a6b5652a0525f227f6974053a0bc8662558443"
+    },
+    "500762e6ade046d2bb6a18d00ea93729": {
+      "target": 133,
+      "accepted": 133,
+      "decision_rows": 133,
+      "resident_events": 133,
+      "world_tick": 2904.301,
+      "resident": "Fixture Resident 2",
+      "worker_pid": 24008,
+      "action_sha256": "e302fef7ec964ac1c7ae4fb657f0fba3597d349bf8dc1476713016159bd8d18c"
+    },
+    "714dc3167b3143f3828880e8bfe1afaa": {
+      "target": 133,
+      "accepted": 133,
+      "decision_rows": 133,
+      "resident_events": 133,
+      "world_tick": 2904.3,
+      "resident": "Fixture Resident 3",
+      "worker_pid": 72216,
+      "action_sha256": "b57a534cc5d723148ec9b04a2cf8b2ce37576f7427b1c031e095f2b78af25396"
+    }
+  },
+  "provider_calls": {
+    "9efc0a2b7dea44128f94e5a3ca0b74b8": 134,
+    "500762e6ade046d2bb6a18d00ea93729": 133,
+    "714dc3167b3143f3828880e8bfe1afaa": 133
+  },
+  "host_broker_max_parallel_provider_calls": 1,
+  "broker": {
+    "queued": 0,
+    "in_flight": null,
+    "oldest_wait_seconds": 0,
+    "completed": 400,
+    "cancelled": 0,
+    "serialized": true,
+    "registered_runtimes": 1,
+    "queue_limit": 64
+  },
+  "failure_recovery": "unexpected process exit detected; explicit restart reused database and preserved resident identity",
+  "inference": "synthetic deterministic mock only; no Ollama, GPU, production service, or owner data",
+  "action_traces": {
+    "jsonl": "process-actions.jsonl",
+    "csv": "process-actions.csv"
+  }
+}

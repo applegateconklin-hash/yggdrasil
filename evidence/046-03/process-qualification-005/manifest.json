@@ -1,0 +1,19 @@
+{
+  "files": [
+    {
+      "path": "process-actions.csv",
+      "bytes": 66983,
+      "sha256": "b2e853a5aeaed5b8c085f330efb6813c68b39a4bd3b2ae6e0af7507fdab06e1c"
+    },
+    {
+      "path": "process-actions.jsonl",
+      "bytes": 234747,
+      "sha256": "76a124742f28a7dfa19822259651c41f19509a1099224a6c3ff4da22d26eca41"
+    },
+    {
+      "path": "process-report.json",
+      "bytes": 3172,
+      "sha256": "7af75f18cdb206aece888a56b89a6778e3fb05da56a16e155cbd207b30d007a2"
+    }
+  ]
+}

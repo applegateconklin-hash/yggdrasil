@@ -1,0 +1,96 @@
+[
+  {
+    "action": "start",
+    "world": "e0beea0d04754ae6a6e3d69a723c8c44",
+    "result": "completed"
+  },
+  {
+    "action": "start",
+    "world": "e3544e87f0164ff189768b00b55b132b",
+    "result": "completed"
+  },
+  {
+    "action": "pause",
+    "world": "e0beea0d04754ae6a6e3d69a723c8c44",
+    "result": "completed"
+  },
+  {
+    "action": "pause",
+    "world": "e3544e87f0164ff189768b00b55b132b",
+    "result": "completed"
+  },
+  {
+    "action": "resume",
+    "world": "e0beea0d04754ae6a6e3d69a723c8c44",
+    "result": "completed"
+  },
+  {
+    "action": "resume",
+    "world": "e3544e87f0164ff189768b00b55b132b",
+    "request_instance": "7af036a24ce54705bc59718df5108406",
+    "current_runtime": {
+      "world": "e3544e87f0164ff189768b00b55b132b",
+      "instance": "6b6a58e4fdff4178ad21aa6873fb2914",
+      "state": "paused",
+      "status": {
+        "phase": "ready",
+        "error": null,
+        "busy": false,
+        "paused": true,
+        "step_pending": false,
+        "stopping": false,
+        "worker_alive": true,
+        "next_decision_seconds": null,
+        "simulation_thread_alive": true
+      },
+      "activity": {
+        "kind": "idle",
+        "label": "Taking a quiet moment",
+        "start": 0.016,
+        "until": 22.016
+      },
+      "location": "home",
+      "world_tick": 3.687,
+      "pid": 14888,
+      "execution": "isolated-process",
+      "process_created_at": 1797727317.407238,
+      "source_identity": "15479176b12017a5dabc9631672ad26e706e13c6ba93338ab50f6cc5dab91411",
+      "configuration": {
+        "context": 4096,
+        "tokens": 640,
+        "temperature": 0.65,
+        "thinking": false,
+        "interval": 3600,
+        "timeout": 120,
+        "retries": 0,
+        "inference_priority": 0,
+        "model": "qwen3.8:27b",
+        "cognitive": {},
+        "behavior": {
+          "version": 1,
+          "journal_limit": 10
+        }
+      },
+      "resources": {
+        "rss_bytes": 93028352,
+        "cpu_percent": 0.0,
+        "threads": 9,
+        "sampled_at": 1797727322.9567003
+      },
+      "inference_queue": {
+        "queued": 0,
+        "in_flight": null,
+        "oldest_wait_seconds": 0,
+        "completed": 3,
+        "cancelled": 0,
+        "serialized": true,
+        "registered_runtimes": 3,
+        "queue_limit": 64
+      },
+      "sampled_at": 1797727322.8968277,
+      "expires_at": 1797727332.8968277
+    },
+    "result": "refused_or_unconfirmed",
+    "error": "RequestDenied: World is stopped or runtime changed. Refresh before operating."
+  }
+]

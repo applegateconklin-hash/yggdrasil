@@ -21,7 +21,7 @@ from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
 from yggdrasil.watchtower import DeviceAccess
 from yggdrasil.world_manager import WorldManager
-from yggdrasil.world_workers import WorldWorkers
+from yggdrasil.process_world_workers import ProcessWorldWorkers
 
 
 def main():
@@ -65,16 +65,27 @@ def main():
                 inference_broker=broker,installation_id=installation)
         primary=manager.start(make_primary)
         primary.release_hold()
-        def worker_factory(path,world,shared_broker,shared_installation):
-            return Simulation(Store(path,create=False,expected_world=world),MockProvider(),LocalArchive(),
-                held=True,inference_broker=shared_broker,installation_id=shared_installation)
-        workers=WorldWorkers(base,installation,worker_factory,broker=broker)
+        workers=ProcessWorldWorkers(base,installation,provider_factory=lambda world:MockProvider(),broker=broker)
         app=LocalServer(0,primary)
         app.manager=manager; app.world_workers=workers; app.inference_broker=broker
         app_thread=threading.Thread(target=app.serve_forever,kwargs={'poll_interval':.02},daemon=True)
         app_thread.start()
         bridge=RuntimeBridge(Settings(port=app.server_port,world=base,world_id=first))
         service = Management(base, root / "management", bridge, first)
+        operation_diagnostics = []
+        original_perform = service.perform
+        def traced_perform(device, action, data):
+            try:
+                result = original_perform(device, action, data)
+                operation_diagnostics.append({"action": action, "world": data.get("world"), "result": "completed"})
+                return result
+            except BaseException as exc:
+                operation_diagnostics.append({"action": action, "world": data.get("world"),
+                                              "request_instance": data.get("instance"),
+                                              "current_runtime": service.runtime_for(data.get("world", "")),
+                                              "result": "refused_or_unconfirmed", "error": f"{type(exc).__name__}: {exc}"})
+                raise
+        service.perform = traced_perform
         access = DeviceAccess(root / "management" / "devices.sqlite3", "browser-fixture",
                               "https://fixture.invalid", pairing_modes=ROLES)
         server = ManagementServer(0, service, access, "f" * 43)
@@ -112,9 +123,24 @@ def main():
                 raise RuntimeError(f"Browser pairing request did not arrive. {out} {err}")
             out, err = browser.communicate(timeout=60)
             if browser.returncode:
+                (args.output / "operation-diagnostics.json").write_text(
+                    json.dumps(operation_diagnostics, indent=2) + "\n", encoding="utf-8")
                 raise RuntimeError(f"Chrome browser qualification failed ({browser.returncode}): {out} {err}")
             report = json.loads((args.output / "browser-report.json").read_text(encoding="utf-8"))
+            process_evidence = [workers._record(world) for world in worlds[1:]]
+            if (any(item.get("execution") != "isolated-process" for item in process_evidence)
+                    or len({item.get("pid") for item in process_evidence}) != len(process_evidence)
+                    or any(item.get("pid") == os.getpid() for item in process_evidence)):
+                raise RuntimeError(f"Secondary browser worlds are not isolated OS processes: {process_evidence}")
+            report["worker_processes"] = [{"world": item["world"], "pid": item["pid"],
+                                           "created_at": item["process_created_at"],
+                                           "runtime": item["runtime"], "source_identity": item["source_identity"],
+                                           "execution": item["execution"]}
+                                          for item in process_evidence]
+            report["checks"].append("secondary workers have independent OS process IDs")
             report["result"] = "PASS"
+            (args.output / "operation-diagnostics.json").write_text(
+                json.dumps(operation_diagnostics, indent=2) + "\n", encoding="utf-8")
             (args.output / "browser-report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
             (args.output / "host-approved").unlink(missing_ok=True)
             (args.output / "pairing-requested").unlink(missing_ok=True)

@@ -1,0 +1,5 @@
+Process worker qualification attempt 001 — FAILED (harness sequencing defect)
+
+Observed: After completing its process-backed actions, the harness attempted to open each worker-owned SQLite database while that worker still held the Store FileLease. The intended safety boundary rejected access with PermissionError on the Windows lock file. No production data was involved; all world files were in a temporary qualification directory. The worker supervisor cleanup path ran during process exit.
+
+Correction: The harness now stops each disposable worker cleanly before reading its database, then starts one worker again for crash/restart recovery qualification.

@@ -81,6 +81,13 @@ class RuntimeBridge:
         if primary is None:
             return {"state": "stopped", "world": world, "instance": None}
         if primary and primary.get("ready") and primary.get("world_id") == world:
+            if self.supports_concurrency:
+                try:
+                    return self.lifecycle.owner_api("/api/admin/watchtower-world-runtime?world=" + world)
+                except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+                    return {"state": "unknown", "world": world,
+                            "instance": primary.get("world_runtime"),
+                            "error": f"The host could not authoritatively sample this world: {exc}"}
             return self.status()
         try:
             return self.lifecycle.owner_api("/api/admin/watchtower-world-runtime?world=" + world)
@@ -305,10 +312,10 @@ class ManagementHandler(HostControlHandler):
             world = query.get("world", [""])[0]
             before = query.get("before", [None])[0]
             record = service.catalog.observe(world, before=int(before) if before else None)
-            health = service.health()
-            record["runtime"] = health if health.get("world") == world else {
-                "state": "unknown" if health["state"] in {"disconnected", "starting"} else "stopped",
-                "instance": None, "sampled_at": health["sampled_at"], "expires_at": health["expires_at"]}
+            # The selected world in the desktop launcher is not the WATCHTOWER
+            # observation target. Sample this exact registered world without
+            # changing the desktop selection or conflating its runtime.
+            record["runtime"] = service.runtime_for(world)
             self.response(200, record)
         elif not post and path == "/api/digest":
             world = query.get("world", [""])[0]

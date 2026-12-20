@@ -1,0 +1,94 @@
+{
+  "result": "PASS",
+  "execution": "three spawned OS world workers",
+  "fixture": "three isolated temporary SQLite worlds, same terrain seed and fresh resident setup",
+  "accepted_target": 600,
+  "accepted_total": 600,
+  "wall_seconds": 6.125,
+  "simulated_world_seconds": {
+    "767027ce2d2240c9a7a7c6c7c5715cc1": 4378.903,
+    "b3186babc3b9431a9d205aea5507ee58": 4378.416,
+    "74bd131762f04e9e9a27be8e8fa23644": 4378.895
+  },
+  "worlds": {
+    "767027ce2d2240c9a7a7c6c7c5715cc1": {
+      "target": 200,
+      "accepted": 200,
+      "decision_rows": 200,
+      "resident_events": 200,
+      "world_tick": 4378.903,
+      "resident": "Fixture Resident 1",
+      "worker_pid": 19112,
+      "action_sha256": "7daaf0528933fb934ac3d0c1f13c54653ddf86434a7d4f4499ad479fd8b4095c"
+    },
+    "b3186babc3b9431a9d205aea5507ee58": {
+      "target": 200,
+      "accepted": 200,
+      "decision_rows": 200,
+      "resident_events": 200,
+      "world_tick": 4378.416,
+      "resident": "Fixture Resident 2",
+      "worker_pid": 17676,
+      "action_sha256": "e3696df6a32863fd4122ea1d225579a5f71032fc2ec090722e7c89d006061743"
+    },
+    "74bd131762f04e9e9a27be8e8fa23644": {
+      "target": 200,
+      "accepted": 200,
+      "decision_rows": 200,
+      "resident_events": 200,
+      "world_tick": 4378.895,
+      "resident": "Fixture Resident 3",
+      "worker_pid": 37376,
+      "action_sha256": "34ebf0953d2b35fdb19681bc64b22c9437cdedb758149fc522d5125b74cb5370"
+    }
+  },
+  "provider_calls": {
+    "767027ce2d2240c9a7a7c6c7c5715cc1": 200,
+    "b3186babc3b9431a9d205aea5507ee58": 200,
+    "74bd131762f04e9e9a27be8e8fa23644": 200
+  },
+  "worker_processes": {
+    "767027ce2d2240c9a7a7c6c7c5715cc1": {
+      "pid": 19112,
+      "created_at": 1797728240.4490235,
+      "source_identity": "6c2f4313c7df6523e7ad4ac3d882115359f9867b3181af64d8cd53d73846e76d",
+      "rss_bytes": 88023040,
+      "cpu_percent": 0.0
+    },
+    "b3186babc3b9431a9d205aea5507ee58": {
+      "pid": 17676,
+      "created_at": 1797728240.9399793,
+      "source_identity": "6c2f4313c7df6523e7ad4ac3d882115359f9867b3181af64d8cd53d73846e76d",
+      "rss_bytes": 88719360,
+      "cpu_percent": 0.0
+    },
+    "74bd131762f04e9e9a27be8e8fa23644": {
+      "pid": 37376,
+      "created_at": 1797728241.4324844,
+      "source_identity": "6c2f4313c7df6523e7ad4ac3d882115359f9867b3181af64d8cd53d73846e76d",
+      "rss_bytes": 88064000,
+      "cpu_percent": 0.0
+    }
+  },
+  "host_broker_max_parallel_provider_calls": 1,
+  "queue_samples": {
+    "max_queued": 1,
+    "max_oldest_wait_seconds": 0.0
+  },
+  "broker": {
+    "queued": 0,
+    "in_flight": null,
+    "oldest_wait_seconds": 0,
+    "completed": 600,
+    "cancelled": 0,
+    "serialized": true,
+    "registered_runtimes": 1,
+    "queue_limit": 64
+  },
+  "failure_recovery": "unexpected process exit detected; explicit restart reused database and preserved resident identity",
+  "inference": "synthetic deterministic mock only; no Ollama, GPU, production service, or owner data",
+  "action_traces": {
+    "jsonl": "process-actions.jsonl",
+    "csv": "process-actions.csv"
+  }
+}

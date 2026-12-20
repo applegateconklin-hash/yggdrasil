@@ -1,0 +1,58 @@
+{
+  "browser": "Google Chrome headless via DevTools",
+  "viewport": "1280x900",
+  "mock_inference_only": true,
+  "worlds": [
+    "1d8b1ff44bc54aa9865912802c2a9003",
+    "465bdd9f3b754b61ab84c4df7aa880d8",
+    "c2cd1ccd88c44671bb4151139e70a930"
+  ],
+  "card_states_before_controls": [
+    {
+      "id": "1d8b1ff44bc54aa9865912802c2a9003",
+      "state": "running"
+    },
+    {
+      "id": "465bdd9f3b754b61ab84c4df7aa880d8",
+      "state": "running"
+    },
+    {
+      "id": "c2cd1ccd88c44671bb4151139e70a930",
+      "state": "running"
+    }
+  ],
+  "checks": [
+    "paired isolated management browser",
+    "three registered world cards",
+    "two separate world workers active concurrently",
+    "independent world clocks advanced",
+    "pause froze the selected clock while the other advanced",
+    "second world paused independently",
+    "first world resumed independently",
+    "second world restarted with a new process while first continued",
+    "per-world inference queue visible",
+    "effective configuration opened for selected world",
+    "overview reconnect preserved all cards",
+    "secondary workers have independent OS process IDs"
+  ],
+  "screenshot": "watchtower-concurrent-worlds.png",
+  "worker_processes": [
+    {
+      "world": "465bdd9f3b754b61ab84c4df7aa880d8",
+      "pid": 74996,
+      "created_at": 1797727839.2638235,
+      "runtime": "a5b43c4fef084df982dea01306594f33",
+      "source_identity": "15479176b12017a5dabc9631672ad26e706e13c6ba93338ab50f6cc5dab91411",
+      "execution": "isolated-process"
+    },
+    {
+      "world": "c2cd1ccd88c44671bb4151139e70a930",
+      "pid": 26280,
+      "created_at": 1797727849.9333298,
+      "runtime": "fa6c05ce7a1e4e4cbac33a7ed9863aca",
+      "source_identity": "15479176b12017a5dabc9631672ad26e706e13c6ba93338ab50f6cc5dab91411",
+      "execution": "isolated-process"
+    }
+  ],
+  "result": "PASS"
+}

@@ -33,8 +33,9 @@ from .sky import SkySettings
 from .store import FileLease, Store
 from .test_lab import TEST_LAB_API_VERSION, TestLab
 from .terrain import CHUNK, SIZE
-from .world_manager import WorldManager, registry_path
+from .world_manager import WorldManager, registry_path, default_model_settings
 from .world_workers import WorldWorkers
+from .process_world_workers import ProcessWorldWorkers
 from .watchtower import COOKIE, TOKEN, DeviceAccess, safe_origin
 
 PROJECT = Path(__file__).resolve().parent.parent
@@ -152,9 +153,33 @@ class LocalServer(ThreadingHTTPServer):
         sim = active if active and active.store.world_id == world else self.world_workers.simulation(world)
         if sim is None:
             return {"world": world, "state": "stopped", "instance": None}
-        snapshot = sim.snapshot(mode="admin", controller=None, owner_view=True)
+        try:
+            snapshot = sim.snapshot(mode="admin", controller=None, owner_view=True)
+        except (RuntimeError, TimeoutError) as exc:
+            process = getattr(sim, "process", None)
+            alive = process.is_alive() if process is not None else False
+            return {"world": world, "instance": sim.runtime_id,
+                    "state": "unknown" if alive else "failure",
+                    "status": {"error": str(exc), "busy": None, "paused": None,
+                               "stopping": not alive, "worker_alive": alive,
+                               "exit_code": (process.exitcode if process is not None and not alive else None)},
+                    "activity": {}, "location": None, "world_tick": None,
+                    "pid": getattr(sim, "pid", None),
+                    "execution": getattr(sim, "execution", "in-process-thread")}
+        worker_info = {}
+        if getattr(sim, "execution", None) == "isolated-process":
+            try: worker_info = self.world_workers._record(world, snapshot=snapshot)
+            except (OSError, RuntimeError, ValueError): worker_info = {}
         status = snapshot["status"]
+        if getattr(sim, "execution", None) == "isolated-process":
+            status["simulation_thread_alive"] = status.get("worker_alive")
+            status["worker_alive"] = bool(sim.process.is_alive())
         activity = snapshot["activity"]
+        raw_config = snapshot.get("config", {})
+        effective_settings = {key: raw_config.get(key, value)
+                              for key, value in default_model_settings().items()}
+        effective_settings.update({key: raw_config.get(key, value) for key, value in
+                                   (("model", "qwen3.8:27b"), ("cognitive", {}), ("behavior", {"version": 1, "journal_limit": None}))})
         if status.get("stopping"):
             phase = "stopping"
         elif status.get("busy"):
@@ -167,8 +192,13 @@ class LocalServer(ThreadingHTTPServer):
             phase = "running"
         return {"world": item.id, "instance": sim.runtime_id, "state": phase,
                 "status": status, "activity": activity, "location": snapshot.get("place"),
-                "world_tick": snapshot.get("tick"), "pid": os.getpid(),
-                "execution": "in-process-thread"}
+                "world_tick": snapshot.get("tick"), "pid": getattr(sim, "pid", os.getpid()),
+                "execution": getattr(sim, "execution", "in-process-thread"),
+                "process_created_at": getattr(sim, "created_at", None),
+                "source_identity": getattr(sim, "source_identity", None),
+                "configuration": effective_settings,
+                "resources": worker_info.get("resources"),
+                "inference_queue": self.inference_broker.status() if self.inference_broker else None}
 
     def command_world_runtime(self, world, instance, action):
         if not valid_world_id(world) or self.manager is None or self.world_workers is None:
@@ -945,7 +975,10 @@ def main():
                     proxy.watchtower = access
 
             server.make_world, server.prepare_world, server.attach_world = make_world, prepare_world, attach_world
-            server.world_workers = WorldWorkers(args.data, installation_id, make_worker, broker=broker)
+            server.world_workers = ProcessWorldWorkers(args.data, installation_id,
+                provider_factory=lambda world: Ollama(args.ollama_port, cpu_threads=args.ollama_cpu_threads),
+                broker=broker, worker_options={"sky_settings": sky_settings,
+                                                "research_settings": research_settings})
             sim = manager.start(make_world) if manager.selection() else None
             if sim:
                 manager.validate_startup_profile()

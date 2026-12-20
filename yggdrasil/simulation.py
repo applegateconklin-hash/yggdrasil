@@ -49,7 +49,7 @@ Separate what you observed, what the visitor told you, and what you imagine.
 For profile or remember use an event_id from observed events or memory; distinguish interpretations from facts."""
 
 RANGES = {"reply_grace": (10, 300), "interval": (2, 600), "timeout": (5, 300), "retries": (0, 2),
-          "context": (4096, 8192), "tokens": (192, 1600)}
+          "context": (4096, 8192), "tokens": (192, 1600), "inference_priority": (-1000, 1000)}
 
 
 class ObservationBudgetExceeded(ValueError):
