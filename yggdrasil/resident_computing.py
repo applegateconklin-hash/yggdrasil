@@ -155,6 +155,9 @@ class GinnungagapComputerGatewayV1:
                             "state": item["state"], "completed_successfully": item["completed_successfully"],
                             **({"error_excerpt": item["error_excerpt"][-220:]}
                                if item.get("error_excerpt") else {})} for item in attempts]
+        if relevant_error and any(item["execution_id"] == relevant_error["execution_id"]
+                                  for item in recent_attempts):
+            relevant_error = None
         pending_input = bridge_state.get("pending_input_prompt")
         waiting_attempt = next((item for item in reversed(facts["execution_attempts"])
                                 if item["state"] == "waiting_for_input"), None)
@@ -185,7 +188,7 @@ class GinnungagapComputerGatewayV1:
                                for item in facts["game_authored_saves"][-2:]],
             "previous_revisions": [{"id": item["id"], "label": item["label"], "sha256": item["sha256"][:16]}
                                    for item in revisions[-2:]],
-            "recent_projects": recent_projects}
+            "recent_projects": [item for item in recent_projects if item["id"] != active_id]}
 
     def _allowed_operations(self):
         actions = set(ResidentComputeBridgeV1.ACTIONS)

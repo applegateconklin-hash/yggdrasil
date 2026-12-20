@@ -351,21 +351,11 @@ class Simulation:
                 observation["computer"]["project_continuity"] = self.computer.continuity_observation()
                 last_receipt = state.get("computer_observation")
                 if isinstance(last_receipt, dict) and isinstance(last_receipt.get("available_actions"), list):
-                    # `computer_open` performs a rich service inspection. Keep
-                    # capability discovery and concise continuity in the model
-                    # frame; file excerpts and full ProjectState facts remain
-                    # available via bounded computer actions instead of being
-                    # duplicated into every ordinary observation.
-                    projected = {"available_actions": last_receipt["available_actions"][:40]}
-                    continuity = last_receipt.get("project_continuity")
-                    if isinstance(continuity, dict):
-                        for key in ("project_id", "project_status", "resident_authored_purpose",
-                                    "last_edited_file", "current_revision_id", "last_successful_execution",
-                                    "recent_execution_results", "saved_progress", "recent_lifecycle",
-                                    "previous_revisions"):
-                            if key in continuity:
-                                projected[key] = continuity[key]
-                    observation["computer"]["last_receipt"] = projected
+                    # The current project is already projected in
+                    # project_continuity. Retain action discovery, but do not
+                    # duplicate the earlier full inspection in every frame.
+                    observation["computer"]["last_receipt"] = {
+                        "available_actions": last_receipt["available_actions"][:40]}
                 elif isinstance(last_receipt, dict) and last_receipt.get("truncated") is True:
                     # Rich computer inspections have their own bounded action
                     # result. Avoid embedding its excerpt into every world frame.
@@ -397,7 +387,12 @@ class Simulation:
         encoded = encode()
         # Approximate room for system instructions, grammar and completion. Provider
         # metrics report actual token counts, which vary by model and script.
-        budget = min(12_000, max(4_300, 3 * (config["context"] - config["tokens"] - 1024)))
+        # Ginnungagap adds a computer projection to the ordinary frame. Its
+        # measured system text and action grammar consume more than the old
+        # 1,024-token reserve, so trim optional world evidence earlier while
+        # retaining the project-continuity projection and legal offer keys.
+        reserve = 1400 if "computer" in observation else 1024
+        budget = min(12_000, max(4_300, 3 * (config["context"] - config["tokens"] - reserve)))
         # Optional derived evidence yields before authoritative offers and turns.
         workspace = observation.get("cognitive", {})
         for key in ("episodic_memory", "semantic_memory", "procedural", "observed_engagement", "intention_steps"):
@@ -408,7 +403,10 @@ class Simulation:
             if len(encoded.encode()) > budget and key in workspace:
                 workspace.pop(key)
                 encoded = encode()
-        for key, keep in (("recent_events", 1), ("recent_outcomes", 3), ("recalled_memory", 2), ("messages", 1)):
+        for key, keep in (("recent_events", 1),
+                          ("recent_outcomes", 1 if "computer" in observation else 3),
+                          ("recalled_memory", 1 if "computer" in observation else 2),
+                          ("messages", 1)):
             while len(encoded.encode()) > budget and len(observation[key]) > keep:
                 if key == "messages":
                     # Keep the oldest pending turn used to offer a reply.

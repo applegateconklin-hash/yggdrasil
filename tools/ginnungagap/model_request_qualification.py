@@ -33,6 +33,13 @@ def main():
     samples = []
     for item in captured:
         observation = json.loads(item["text"])
+        if item["name"] == "project_continuity_after_unrelated_activity":
+            continuity = observation["computer"]["project_continuity"]
+            project = continuity["active_project"]
+            if not (project["id"] and project["authored_purpose"]
+                    and continuity["current_revision_id"] and continuity["last_edited_file"]
+                    and continuity["saved_progress"] and observation["choices"]):
+                raise RuntimeError("Required project continuity was lost during context budgeting")
         actions = schema(observation["choices"])
         request = {"model": "qwen3.8:27b",
                    "messages": [{"role": "system", "content": SYSTEM},
@@ -59,6 +66,8 @@ def main():
                                   for key in ("system", "observation", "format_schema", "wire_json")}
         sample["wire_plus_output_tokens"] = sample["token_counts"]["wire_json"] + settings["tokens"]
         sample["wire_plus_output_fits_context"] = sample["wire_plus_output_tokens"] <= settings["context"]
+        if not sample["wire_plus_output_fits_context"]:
+            raise RuntimeError(f"Synthetic model request exceeds configured context: {sample['name']}")
     report = {"contract": "YGG-046-06C-MODEL-REQUEST-1", "synthetic": True,
               "model": model_identity, "samples": samples,
               "serialization": "Python json.dumps(..., ensure_ascii=False) of Ollama /api/chat payload",
