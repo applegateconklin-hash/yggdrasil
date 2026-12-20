@@ -34,6 +34,7 @@ RELEASE_PATHS = (
     "docs/desktop.md",
     "docs/world-manager.md",
     "docs/resident-history-export.md",
+    "docs/prospective-memory.md",
     "docs/watchtower.md",
     "docs/resident-compute/README.md",
     "docs/operations",

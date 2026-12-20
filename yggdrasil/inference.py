@@ -153,18 +153,25 @@ class Ollama:
                               "temperature": config.get("temperature", 0.65)}
         if self.cpu_threads is not None:
             generation_options.update(num_gpu=0, num_thread=self.cpu_threads)
-        result = self.request("/api/chat", {
+        payload = {
             "model": model, "messages": [{"role": "system", "content": system},
                                           {"role": "user", "content": observation}],
             "stream": False, "think": think, "format": schema, "keep_alive": "15s" if config.get("quiet") else "2m",
             "options": generation_options,
-        }, timeout=config["timeout"], inference=True)
+        }
+        wire_bytes = len(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
+        result = self.request("/api/chat", payload, timeout=config["timeout"], inference=True)
         if not isinstance(result, dict) or not result.get("done"):
             raise MalformedOutput("Ollama returned an incomplete chat response.")
         message = result.get("message", {})
         content = message.get("content") if isinstance(message, dict) else None
         metrics = {key: result[key] for key in ("total_duration", "eval_count", "eval_duration", "prompt_eval_count")
                    if type(result.get(key)) is int}
+        metrics.update(request_bytes=wire_bytes,
+                       observation_bytes=len(observation.encode("utf-8")),
+                       schema_bytes=len(json.dumps(schema, ensure_ascii=False, separators=(",", ":")).encode("utf-8")),
+                       system_bytes=len(system.encode("utf-8")),
+                       response_token_reservation=config["tokens"])
         return decode(content), metrics
 
     def cancel(self):

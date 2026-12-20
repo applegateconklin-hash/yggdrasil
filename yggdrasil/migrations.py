@@ -9,8 +9,9 @@ from .foundry import initialize as initialize_foundry
 from .mimir import initialize as initialize_mimir
 from .cognitive import initialize as initialize_cognitive, initialize_exposures, initialize_step_prerequisites
 from .research import TABLES as RESEARCH_TABLES, initialize as initialize_research
+from .prospective import initialize as initialize_prospective
 
-CURRENT_VERSION = 18
+CURRENT_VERSION = 19
 LEGACY_TABLES = ("world", "events", "memories", "artifacts", "messages", "decisions")
 LEGACY_FIELDS = {"tick", "config", "identity", "place", "activity", "visitor", "relationship", "recent_readings"}
 
@@ -111,6 +112,8 @@ def verify(db, *, expected=CURRENT_VERSION, full=False):
         if (row is None or row[0] != 1 or region_seed is None or row[3] != region_seed[0]
                 or (definition.world_type, definition.environment_preset, definition.seed) != (row[1], row[2], row[3])):
             raise RuntimeError("World definition and persistent terrain seed disagree.")
+    if actual >= 19 and not {"prospective_intentions", "prospective_revisions", "prospective_retrievals"} <= tables:
+        raise RuntimeError("World snapshot is missing prospective memory records.")
     require_integrity(db, full=full)
     return state
 
@@ -255,7 +258,7 @@ STEPS = {2: initialize_lineage, 3: initialize_region, 4: initialize_ecology, 5: 
          10: initialize_research, 11: initialize_foundry, 12: initialize_mimir,
          13: initialize_cognitive, 14: initialize_exposures, 15: initialize_step_prerequisites,
          16: initialize_startup_profile_metadata, 17: initialize_startup_parameters,
-         18: initialize_world_definition}
+         18: initialize_world_definition, 19: initialize_prospective}
 
 
 def upgrade(db):

@@ -17,6 +17,9 @@ SHEETS = {
     "intention_steps": "Project Steps", "offerings": "Crafting and Offerings",
     "messages": "Conversations", "mail": "Correspondence", "world": "World State",
     "world_metadata": "World Metadata", "actors": "Resident Metadata",
+    "prospective_intentions": "Prospective Intention Records",
+    "prospective_revisions": "Prospective Revision Records",
+    "prospective_retrievals": "Prospective Retrieval Records",
 }
 
 EVENT_KEYS = {
@@ -33,11 +36,48 @@ EVENT_KEYS = {
     "foundry_deliveries": "event_id", "harvested": "event_id",
     "ia_bookmarks": "event", "ia_jobs": "event", "library_works": "event_id",
     "proposals": "review_event", "visits": "entered_event",
+    "prospective_intentions": "source_event", "prospective_revisions": "event_id",
+    "prospective_retrievals": "event_id",
 }
 
 EVENT_HEAD = "e.id AS event_id, d.id AS decision_id, e.utc AS utc, e.tick AS tick, (SELECT world_id FROM world_metadata WHERE id=1) AS world_id, "
 EVENT_JOIN = " FROM events e LEFT JOIN decisions d ON d.event_id=e.id "
 FOCUSED = [
+    ("Intentions", "SELECT " + EVENT_HEAD +
+     "p.id AS intention_id,p.actor,p.source_kind,p.original_wording,p.current_wording,p.trigger_text,"
+     "i.status,p.created_utc,p.created_tick,p.related_intention "
+     "FROM prospective_intentions p JOIN intentions i ON i.id=p.id JOIN events e ON e.id=p.source_event "
+     "LEFT JOIN decisions d ON d.event_id=e.id ORDER BY p.id"),
+    ("Intention Revisions", "SELECT " + EVENT_HEAD +
+     "r.intention_id,r.operation,r.wording,r.trigger_text,r.status,r.defer_until,r.evidence_event,r.related_intention "
+     "FROM prospective_revisions r JOIN events e ON e.id=r.event_id LEFT JOIN decisions d ON d.event_id=e.id ORDER BY r.id"),
+    ("Trigger Matches", "SELECT " + EVENT_HEAD +
+     "r.intention_id,r.trigger_match,r.score,r.reason,r.selected,r.included "
+     "FROM prospective_retrievals r JOIN events e ON e.id=r.event_id LEFT JOIN decisions d ON d.event_id=e.id "
+     "WHERE r.trigger_match!='' ORDER BY r.id"),
+    ("Intention Retrievals", "SELECT " + EVENT_HEAD +
+     "r.intention_id,r.eligible,r.selected,r.included,r.score,r.reason,r.trigger_match,r.selected_action "
+     "FROM prospective_retrievals r JOIN events e ON e.id=r.event_id LEFT JOIN decisions d ON d.event_id=e.id ORDER BY r.id"),
+    ("Intention Exposures", "SELECT " + EVENT_HEAD +
+     "r.intention_id,r.score,r.trigger_match,r.selected_action "
+     "FROM prospective_retrievals r JOIN events e ON e.id=r.event_id LEFT JOIN decisions d ON d.event_id=e.id "
+     "WHERE r.included=1 ORDER BY r.id"),
+    ("Deferrals", "SELECT " + EVENT_HEAD +
+     "r.intention_id,r.wording,r.defer_until,r.status "
+     "FROM prospective_revisions r JOIN events e ON e.id=r.event_id LEFT JOIN decisions d ON d.event_id=e.id "
+     "WHERE r.operation='defer' ORDER BY r.id"),
+    ("Abandonments", "SELECT " + EVENT_HEAD +
+     "r.intention_id,r.wording,r.status,r.related_intention "
+     "FROM prospective_revisions r JOIN events e ON e.id=r.event_id LEFT JOIN decisions d ON d.event_id=e.id "
+     "WHERE r.operation IN ('abandon','replaced') ORDER BY r.id"),
+    ("Completion Evidence", "SELECT " + EVENT_HEAD +
+     "r.intention_id,r.wording,r.evidence_event,r.status "
+     "FROM prospective_revisions r JOIN events e ON e.id=r.event_id LEFT JOIN decisions d ON d.event_id=e.id "
+     "WHERE r.operation='complete' ORDER BY r.id"),
+    ("Reconsideration History", "SELECT " + EVENT_HEAD +
+     "r.intention_id,r.operation,r.wording,r.status,r.related_intention "
+     "FROM prospective_revisions r JOIN events e ON e.id=r.event_id LEFT JOIN decisions d ON d.event_id=e.id "
+     "WHERE r.operation NOT IN ('create','replace') ORDER BY r.id"),
     ("Event History", "SELECT " + EVENT_HEAD + "e.origin,e.kind,e.summary,e.details" + EVENT_JOIN + "ORDER BY e.id"),
     ("Decision Timeline", "SELECT " + EVENT_HEAD + "d.model,e.kind,e.summary,e.details" +
      " FROM decisions d JOIN events e ON e.id=d.event_id ORDER BY e.id"),

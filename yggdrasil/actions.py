@@ -4,7 +4,7 @@ import hashlib
 import math
 from dataclasses import dataclass
 
-from . import companion, foundry, mail, making, mimir, cognitive
+from . import companion, foundry, mail, making, mimir, cognitive, prospective
 from .internet_archive import ArchiveError
 from .knowledge import CATALOG_PAGE, pages
 from .memory import known_evidence
@@ -252,6 +252,8 @@ FIELDS = {
     "step_status": {"enum": ["open", "completed", "abandoned"]},
     "prerequisite": {"type": "integer"},
     "operation": {"type": "string"}, "arguments": {"type": "object"},
+    "trigger": {"type": "string"}, "prospective": prospective.output_schema(),
+    "defer_until": {"type": "number"},
 }
 REQUIRED = {
     "ia_search": {"topic"}, "ia_note": {"title", "body"}, "ia_recommend": {"title", "body"},
@@ -268,19 +270,22 @@ REQUIRED = {
 }
 OPTIONAL = {"adopt": {"title"}, "write": {"folder", "shared", "genre"}, "draft": {"folder"}, "finish_draft": {"shared"}, "craft": {"folder", "shared"}, "organize": {"folder", "shared"},
             "speak": {"await_reply"}, "reply": {"await_reply"},
-            "mail_send": {"attachment"}, "mail_reply": {"attachment"}, "intent_start": {"link"},
-            "intent_update": {"title", "body", "link"}}
+            "mail_send": {"attachment"}, "mail_reply": {"attachment"}, "intent_start": {"link", "trigger"},
+            "intent_update": {"title", "body", "link", "trigger", "evidence", "defer_until"}}
 OPTIONAL["intent_step_add"] = {"link", "prerequisite"}
 OPTIONAL["intent_step_update"] = {"evidence", "body"}
+PROSPECTIVE_COMPANIONS = {"reflect", "idle", "rest", "move", "read", "read_unread", "next_page",
+                          "previous_page", "open_bookmark", "write", "craft", "inspect", "observe"}
 
 
-def schema(choices):
+def schema(choices, prospective_enabled=False):
     # Group identical forms so the constrained decoder can offer both simple and authored actions.
     groups = {}
     for choice in choices:
         kind = choice.partition(":")[0]
         fields = sorted(REQUIRED.get(kind, set()))
-        optional = sorted(OPTIONAL.get(kind, set()))
+        optional = sorted(OPTIONAL.get(kind, set()) | ({"prospective"} if prospective_enabled and
+                          kind in PROSPECTIVE_COMPANIONS else set()))
         groups.setdefault((tuple(fields), tuple(optional)), []).append(choice)
     return {"anyOf": [
         {"type": "object", "properties": {
@@ -322,7 +327,9 @@ class Actions:
             raise Rejected("Action or target is no longer available.")
         kind, _, target = choice.partition(":")
         required = REQUIRED.get(kind, set())
-        optional = OPTIONAL.get(kind, set())
+        prospective_enabled = prospective.enabled(state["config"])
+        optional = OPTIONAL.get(kind, set()) | ({"prospective"} if prospective_enabled and
+                    kind in PROSPECTIVE_COMPANIONS else set())
         if not required <= data.keys() or data.keys() - {"choice"} - required - optional:
             raise Rejected("Unexpected or missing action fields.")
         if kind.startswith("ia_"):
@@ -340,6 +347,13 @@ class Actions:
         name = text(data, "title", 48 if kind in {"awaken", "adopt", "name_companion"} else 100, "title" in required)
         body = text(data, "body", 600 if kind in {"awaken", "profile", "remember", "speak", "reply", "farewell"} else 2400,
                     "body" in required)
+        structured_intention = None
+        if "prospective" in data:
+            try:
+                structured_intention = prospective.validate(db, self.store.resident_id, data["prospective"],
+                                                            action=kind, body=body, tick=state["tick"])
+            except ValueError as exc:
+                raise Rejected(str(exc)) from exc
         folder = text(data, "folder", 50, "folder" in data)
         evidence = data.get("evidence")
         if "evidence" in required:
@@ -351,6 +365,7 @@ class Actions:
                          "metrics": metrics}
         reading_link = (state["activity"].get("resource"), state["activity"].get("page"))
         intent = None
+        prospective_update = None
         step = None
         if self.research and kind in {"reflect", "remember"}:
             source = self.research.current_source(db, state)
@@ -358,6 +373,20 @@ class Actions:
                 event_details["reading_source"] = source
         if kind in {"intent_start", "intent_update"}:
             intent = self.prepare_intention(db, target, data, name, body, offered)
+            if kind == "intent_update" and db.execute(
+                    "SELECT 1 FROM prospective_intentions WHERE id=? AND actor=?",
+                    (int(target), self.store.resident_id)).fetchone():
+                operation = {"active": "revise" if name or body else "resume", "paused": "defer",
+                             "abandoned": "abandon", "completed": "complete"}[intent[2]]
+                update = {"operation": operation, "id": int(target), "wording": intent[1]}
+                for field in ("trigger", "evidence", "defer_until"):
+                    if field in data:
+                        update[field] = data[field]
+                try:
+                    prospective_update = prospective.validate(db, self.store.resident_id, update,
+                                                              action=kind, body=body, tick=state["tick"])
+                except ValueError as exc:
+                    raise Rejected(str(exc)) from exc
             event_details.update(intent_status=intent[2], intention=int(target) if target else None)
             finish(state, "reflecting", "Making a note about an intention", 5)
             result = ("Saved a self-selected intention." if not target else "Updated a self-selected intention."), None
@@ -474,6 +503,19 @@ class Actions:
                            (*intent, event, int(target), actor))
             else:
                 db.execute("INSERT INTO intentions VALUES (?,?,?,?,?,?,?)", (event, actor, *intent, event))
+            state["intentions_offset"] = 0
+            if kind == "intent_start" and prospective_enabled:
+                trigger = text(data, "trigger", 160, False) if kind == "intent_start" else ""
+                prospective.attach_existing(db, self.store, state, event, decision,
+                    operation="create" if not target else "revise", wording=intent[1], trigger=trigger,
+                    identifier=int(target) if target else None)
+            elif prospective_update:
+                prospective.attach_existing(db, self.store, state, event, decision,
+                    operation=prospective_update["operation"], wording=prospective_update["wording"],
+                    trigger=prospective_update["trigger"], identifier=int(target),
+                    evidence=prospective_update["evidence"], defer_until=prospective_update["defer_until"])
+        if structured_intention:
+            prospective.persist(db, self.store, state, event, decision, structured_intention, action=kind)
             state["intentions_offset"] = 0
         if step:
             operation, target_id, description, expected, status, citation, prerequisite = step

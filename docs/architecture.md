@@ -40,7 +40,7 @@ The map coordinate space is 1156 × 800. A move activity has start and end world
 
 ## Database
 
-The default database is `data/world.sqlite3`. SQLite runs in WAL mode with full synchronous commits and foreign keys on. The current schema is 17 and uses `PRAGMA user_version` with an additive migration ledger. Startup requires the current supported schema, and an older database must be upgraded explicitly in staging. A missing configured world or failed integrity check stops startup. Schema 16 added an optional `world_metadata.startup_profile` snapshot; schema 17 adds `startup_parameters` with an empty default for existing worlds. Neither migration rewrites resident-authored history.
+The default database is `data/world.sqlite3`. SQLite runs in WAL mode with full synchronous commits and foreign keys on. The current development schema is 19 and uses `PRAGMA user_version` with an additive migration ledger. Startup requires the current supported schema, and an older database must be upgraded explicitly in staging. A missing configured world or failed integrity check stops startup. Schema 16 added an optional `world_metadata.startup_profile` snapshot, schema 17 added `startup_parameters`, schema 18 added versioned world definitions, and schema 19 adds optional prospective-memory records. Migration does not rewrite resident-authored history or manufacture past intentions.
 
 | Record | Data |
 | --- | --- |

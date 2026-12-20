@@ -974,6 +974,12 @@ function showAdmin() {
   const children = [title("Simulation"), controls, statusLine,
     button("Refresh model list", loadModels, "subtle"), title("Local inference"),
     append(form, append(node("label", "Ollama model"), model), grid, apply)];
+  children.push(title("Prospective memory"),
+    muted("Optional recall of resident-authored intentions. Existing journals are not converted into commitments."),
+    button(config.prospective_memory ? "Disable prospective memory" : "Enable prospective memory", async () => {
+      await post("admin/configure", {prospective_memory: !config.prospective_memory});
+      toast(config.prospective_memory ? "Prospective memory disabled." : "Prospective memory enabled.");
+    }));
   const system = append(node("section", undefined, "system-info"), title("System information"),
     node("p", "Application version: " + (buildInfo?.version ?? "Unavailable")),
     append(node("p", "Source revision: "), node("code", buildInfo?.source_revision ?? "Unavailable")),
