@@ -41,7 +41,9 @@ def main():
     args = parser.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     report = {"source": command(["git", "rev-parse", "HEAD"]),
-              "working_tree_dirty": bool(command(["git", "status", "--porcelain"])),
+              # Browser output is intentionally written under ignored/untracked
+              # evidence paths; report tracked source modifications only.
+              "working_tree_dirty": bool(command(["git", "status", "--porcelain", "--untracked-files=no"])),
               "browser": "Installed Google Chrome in headless Windows mode, mock cognition"}
     with ExitStack() as cleanup:
         directory = Path(cleanup.enter_context(TemporaryDirectory()))
