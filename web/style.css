@@ -316,6 +316,7 @@ dialog h2 { font: 1.9rem Georgia, serif; }
 .world-lab-bootstrap input, .world-lab-bootstrap select { display: block; width: 100%; min-height: 2.5rem; }
 .world-lab-bootstrap input[type="checkbox"] { display: inline; width: auto; }
 .archive-passage { margin: .8rem 0; padding: .7rem 0 .7rem .9rem; border-left: 2px solid var(--gold, #bda673); line-height: 1.55; }
+.system-info code { overflow-wrap: anywhere; }
 
 .test-lab { display: grid; gap: 1rem; min-width: 0; }
 .test-lab h2, .test-lab h3 { margin: .25rem 0; }

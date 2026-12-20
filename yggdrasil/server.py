@@ -11,6 +11,7 @@ import re
 import shutil
 import socket
 import sqlite3
+import subprocess
 import threading
 import webbrowser
 from http.cookies import CookieError, SimpleCookie
@@ -45,6 +46,32 @@ DEFAULT_OLLAMA_PORT = 11434
 DEFAULT_WORLD = PROJECT / "data" / "world.sqlite3"
 DESKTOP_PROTOCOL = 2
 LOG = logging.getLogger("yggdrasil")
+
+
+def build_information(project=PROJECT):
+    """Return a small, path-free build identity for the local owner UI."""
+    manifest_path = project / "release.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        revision = manifest.get("source_commit")
+        version = manifest.get("version")
+        if (manifest.get("application") == "YGGDRASIL" and isinstance(version, str)
+                and isinstance(revision, str) and re.fullmatch(r"[0-9a-f]{40}", revision)):
+            return {"version": version, "source_revision": revision, "identity_source": "release manifest"}
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    try:
+        revision = subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=project,
+                                  capture_output=True, text=True, check=True, timeout=2).stdout.strip()
+        if not re.fullmatch(r"[0-9a-f]{40}", revision):
+            revision = None
+    except (OSError, subprocess.SubprocessError):
+        revision = None
+    return {"version": "Development source", "source_revision": revision,
+            "identity_source": "Git" if revision else "Unavailable"}
+
+
+BUILD_INFO = build_information()
 ASSETS = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/foundry.js": ("foundry.js", "text/javascript; charset=utf-8"),
@@ -468,6 +495,10 @@ class LocalHandler(BaseHTTPRequestHandler):
                 raise RequestDenied(403, "Manage worlds on the Windows host in Administrator mode.")
             manager = self.server.manager
             self.response(200, {"available": bool(manager), **(manager.describe() if manager else {})})
+        elif path == "/api/admin/build-info":
+            if mode != "admin" or self.private_transport:
+                raise RequestDenied(403, "System build information is available in local Administrator mode.")
+            self.response(200, BUILD_INFO)
         elif path == "/api/admin/watchtower-world-runtime":
             if mode != "admin" or self.private_transport:
                 raise RequestDenied(403, "Multi-world runtime diagnostics are available to the local owner only.")

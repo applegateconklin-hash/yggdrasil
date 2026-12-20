@@ -28,6 +28,7 @@ let moreCreations = true;
 let keys = new Set(), pad = null, moveInFlight = false, changedVisitor = 0;
 let stopped = false;
 let sessionToken, openingSession, viewRevision = 0, changingMode = false;
+let buildInfo;
 let client, refreshingClient;
 const pairing = createWatchtowerDialog(message => toast(message));
 const skyAudio = createAmbientAudio({control: $("sky-audio"), slider: $("sky-volume"), report: message => toast(message)});
@@ -259,7 +260,11 @@ function paintMode(next) {
   moreCreations = true;
   changeTab(entries[0][0]);
   paintPresence();
-  if (mode === "admin") { run(loadModels); run(loadDevices); }
+  if (mode === "admin") { run(loadModels); run(loadDevices); run(loadBuildInfo); }
+}
+async function loadBuildInfo() {
+  buildInfo = await api("admin/build-info");
+  if (tab === "admin") { signature = undefined; paintPanel(); }
 }
 async function changeMode(next) {
   if (changingMode || next === mode || (client && !client.modes?.includes(next))) return;
@@ -968,6 +973,11 @@ function showAdmin() {
   const children = [title("Simulation"), controls, statusLine,
     button("Refresh model list", loadModels, "subtle"), title("Local inference"),
     append(form, append(node("label", "Ollama model"), model), grid, apply)];
+  const system = append(node("section", undefined, "system-info"), title("System information"),
+    node("p", "Application version: " + (buildInfo?.version ?? "Unavailable")),
+    append(node("p", "Source revision: "), node("code", buildInfo?.source_revision ?? "Unavailable")),
+    muted("Build identity source: " + (buildInfo?.identity_source ?? "Checking")));
+  children.push(system);
   const environment = simulation.ecology;
   if (environment) {
     const wildlifeForm = node("form", undefined, "fields");
