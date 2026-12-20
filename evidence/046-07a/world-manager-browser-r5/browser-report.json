@@ -1,0 +1,48 @@
+{
+  "browser": "Google Chrome headless",
+  "viewport": "1440x900",
+  "gpu_disabled": true,
+  "checks": [
+    "application loads from isolated backend",
+    "Administrator World Launcher renders",
+    "Full Cognitive Workspace enables all seven features",
+    "Baseline disables all seven features",
+    "named startup profile saves and remains selectable",
+    "unsafe Clone is explicitly blocked",
+    "journal allowance changes the selected world",
+    "test world and matched pair appear with TEST classification",
+    "new-world welcome letter defaults on",
+    "owner can create a world with the welcome letter off",
+    "separate world is owner-confirmed",
+    "new world appears in saved world list",
+    "Resume selects the created world",
+    "World Manager has no page-level horizontal overflow at 1440, 768, 390, and 320 CSS pixels",
+    "original disposable world is restored",
+    "confirmed disposable test-world deletion"
+  ],
+  "selected_world_after_restore": "Original world",
+  "created_world_id": "511b2f2e07db4970b8e7f6bdde5d4767",
+  "welcome_disabled_world_id": "511b2f2e07db4970b8e7f6bdde5d4767",
+  "welcome_disabled_card": "Browser No Letter Fixture\n\nSaved · PERMANENT · Awaiting awakening · Awaiting awakening\n\nCreated 2026-12-20T07:42:45.982+00:00 · Last event none recorded\n\nWelcome letter off · version 2\n\nResume Browser No Letter Fixture\n\nWorld ID: 511b2f2e07db4970b8e7f6bdde5d4767",
+  "empty_at_creation": true,
+  "responsive": [
+    {
+      "viewport": 1440,
+      "document": 1425
+    },
+    {
+      "viewport": 768,
+      "document": 753
+    },
+    {
+      "viewport": 390,
+      "document": 390
+    },
+    {
+      "viewport": 320,
+      "document": 320
+    }
+  ],
+  "screenshot": "world-launcher-1440x900.png",
+  "mobile_screenshot": "world-launcher-390x844.png"
+}

@@ -1,0 +1,8 @@
+{
+  "browser": "installed Chrome headless",
+  "resident": null,
+  "worlds": 1,
+  "classification": "test",
+  "graceful_exit": true,
+  "production_world_touched": false
+}

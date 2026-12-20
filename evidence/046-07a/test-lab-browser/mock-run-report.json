@@ -1,0 +1,14 @@
+{
+  "run_id": "83b34e21db134b0993dac2429935759c",
+  "state": "COMPLETE",
+  "fixture_sha256": "431a31725151e26d810b7a9286ef8cfe39fecca9dd8310df6dc759f66f11b27a",
+  "journal_limits": [
+    null,
+    10
+  ],
+  "qualified": [
+    3,
+    3
+  ],
+  "gpu_inference": false
+}

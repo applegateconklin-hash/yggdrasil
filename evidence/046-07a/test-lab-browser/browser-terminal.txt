@@ -1,0 +1,92 @@
+YGGDRASIL
+/
+WATCHTOWER
+TEST LAB
+
+Standalone Test Lab connected · localhost
+
+Lab actions
+
+Experiments use disposable fixtures; resident worlds are not loaded.
+
+Experiment started.
+
+SAVED CONFIGURATIONS
+Journal policy comparison
+Editable configuration
+More
+＋ New configuration
+RECENT RUNS
+Journal policy comparison
+Complete
+Dec 19, 11:39 PM PST
+83b34e21
+More
+
+Isolated experiments
+Disposable fixtures and evidence
+
+SELECTED RUN · RECORDED SNAPSHOT
+
+Journal policy comparison
+
+Run workspace · Overview
+
+Configure experiment
+Overview
+Configure
+Activity
+Evidence
+Run 83b34e21
+
+Journal policy comparison
+
+Recorded configuration snapshot · Journal policy comparison
+
+Complete
+Last recorded activity
+Chose to wait for a while.
+Recorded Dec 19, 11:39 PM PST
+Progress and timing
+Overall accepted decisions
+6 / 6
+2 arms × 3 decisions · recorded target
+Wall time
+0.4 s
+Recorded elapsed time
+Simulated time
+110 s
+Recorded simulated time
+
+Current journal allowance: 0/10 completed · 10 remaining · blocked opportunities 0
+
+Arm 1 · Unlimited
+Recorded
+
+3 / 3 accepted decisions
+
+Journals: Unlimited · blocked opportunities 0
+Arm 2 · Ten per hour
+Recorded
+
+3 / 3 accepted decisions
+
+Journals: 0/10 completed · blocked opportunities 0
+Arm comparison
+Metric	Arm 1 · Unlimited	Arm 2 · Ten per hour	Difference · last vs first
+Accepted decisions	3 decisions	3 decisions	0 decisions
+Recorded actions	3 actions	3 actions	0 actions
+Wall time	0.1 s	0.1 s	+0 s
+Moves	Unavailable	Unavailable	Unavailable
+Distinct environmental interactions	0 interactions	0 interactions	0 interactions
+Distinct local reading passages	0 passages	0 passages	0 passages
+Near-duplicate journal entries	0 entries	0 entries	0 entries
+Journal allowance	Unlimited entries / world hour	10 entries / world hour	Unavailable
+Correspondence	home_terminal mode	home_terminal mode	Unavailable
+Correspondence available	2 decisions	2 decisions	0 decisions
+Messages sent	0 messages	0 messages	0 messages
+Replies read	0 replies	0 replies	0 replies
+Blocked journal opportunities	0 decisions	0 decisions	0 decisions
+Completed linked intentions	0 intentions	0 intentions	0 intentions
+Reported resources
+Recorded status and provenance

@@ -18,10 +18,22 @@ worker wiring, authenticated owner inspection and action APIs, and its separate
 under Ginnungagap. Test Lab, World Manager, WATCHTOWER and 05B viewing source
 remain in their existing workspaces.
 
+Source presence was checked directly across the integrated files and prior
+acceptance records:
+
+| Work | Integrated capability and evidence |
+| --- | --- |
+| 046-01 | Midgard/WATCHTOWER contracts, access boundaries and source convergence; [`YGG-046-01.md`](YGG-046-01.md) |
+| 046-02 | Independent WATCHTOWER management, world review and standalone Test Lab controls; [`YGG-046-02.md`](YGG-046-02.md) |
+| 046-03 | Concurrent registered worlds, per-world lifecycle/status, resource visibility and notifications; [`YGG-046-03.md`](YGG-046-03.md) |
+| 046-04 | Remote WATCHTOWER administration and shared host resource admission; [`YGG-046-04.md`](YGG-046-04.md) |
+| 046-05B | Midgard viewing layout with Events/Journal/Decisions, Resident/Place/Sky and responsive behavior; [`YGG-046-05B-VIEWING-UI-RECONCILIATION.md`](YGG-046-05B-VIEWING-UI-RECONCILIATION.md) |
+| 046-06A | Isolated resident-computing/WASI service and project continuity; [`QUALIFICATION-046-06A.md`](../design/ginnungagap/QUALIFICATION-046-06A.md) |
+| 046-06B | Authenticated owner computer inspection/game API, owner workspace, tokenizer counts and actual process-restart evidence; [`QUALIFICATION-06B.md`](../design/ginnungagap/QUALIFICATION-06B.md) |
+
 ## Verification
 
-- Full CPU suite after the 06B evidence integration: `python -m unittest discover -s tests -q` — 362 tests, 2
-  skipped, 0 failures. The two skips are the Test Lab redirected-path cases;
+- Full CPU suite after the 06B evidence integration: `python -m unittest discover -s tests -q` — **362 tests, 2 skipped, 0 failures**. The two skips are the Test Lab redirected-path cases;
   this Windows account cannot create the symlink fixtures. The containment
   refusal tests that do not need symlink creation ran and passed.
 - Focused resident-computing/WASI, service, concurrent worker and owner-page
@@ -33,12 +45,24 @@ remain in their existing workspaces.
   CSS pixels; Administrator link opened the resident-computing page; the page
   obtained an Administrator session and reported an empty running-computer
   inventory truthfully. No Ollama or production world was used.
-- Extracted source package smoke: the integrated package started on a
-  disposable empty World Lab database, served the resident-computing page and
-  JavaScript (HTTP 200), and reported version `046.07a` and exact source
-  revision `e07e7727764c5bd7b5a89a883f495eb7b2a47a99` from `release.json`. Two
-  independent builds were byte-identical: 13,863,630 bytes, SHA-256
-  `3d36cdc87e9cfe8ea1d69f2d78a0f4cecf5fb0dfbf4de8bcffb3fbe9f29943ed`.
+- Final package built twice from `f68bf1445a86a4d882126a768bdd90407d668015`:
+  both files were 13,880,695 bytes with SHA-256
+  `bf005d9ab1ec514b96f099fd564d1e8b26584f9549b8cf6c82dd463290ae0d40`.
+  An extracted copy started in empty-World-Lab mode on isolated ports and
+  reported schema 18, no selected world, and no resident. Chrome opened the
+  packaged app, verified the empty registry and 100-book inventory, and
+  created one disposable TEST world. It exited cleanly without resident
+  inference or GPU use.
+- Separate installed-Chrome World Manager qualification verified profile
+  save, cognitive-profile switching, journal allowance, fresh and matched
+  world creation, welcome-letter OFF, resume, return to the original fixture,
+  and confirmed disposable-world deletion. No page-level horizontal overflow
+  at 1440, 768, 390, or 320 CSS pixels.
+- Separate actual-browser Test Lab qualification imported and saved a
+  two-arm configuration, started the mock run from the UI, displayed its
+  terminal state, and reported `COMPLETE` with per-arm journal limits
+  Unlimited and 10. The backend exited cleanly; no worlds or GPU inference
+  were used.
 
 ## Browser evidence
 
@@ -50,20 +74,47 @@ The report and screenshots are in [`evidence/046-07a/`](../../evidence/046-07a/)
 | `observer-1440x900.png` | `265CB2F23CB84D2018546F184EF1E9BB4AE5E9AC671B8F37A8F83ABDEF302BF5` |
 | `observer-390x844.png` | `C3F0D469A04E5426DC708E9A2C52ECB8CBA15F81D51D3B287937C13653CC998C` |
 | `resident-computing-admin.png` | `645E794A168356494AD7FD284A4D1A8DF676F7E83C4E6160ACC278CBEAD18736` |
+| `world-manager-browser-r5/browser-report.json` | `4651D57D92ED041D83DA071BA6BED3F8B58189190ED417A7063D0F8AE585E5D9` |
+| `world-manager-browser-r5/report.json` | `C929FCEBB9FC1E4769BD2F5EF8197C0A2353CB8B13765DF9D8D68A0ED5582CB4` |
+| `world-manager-browser-r5/world-launcher-1440x900.png` | `7317BD2AFC3D018AADF093BCA315EE7B534D3F7E35AC37B7B7E2AE5955174565` |
+| `world-manager-browser-r5/world-launcher-390x844.png` | `6D4991B50ADE392A18EF722214ADFE5C4E179BA28E51E22144ED890A80DCDF96` |
+| `test-lab-browser/browser-report.json` | `A37801ABAF9ED0458DDA439B36C502CDEB4396DFD0F439854A9A4FE6EBC23C43` |
+| `test-lab-browser/mock-run-report.json` | `C16F8B975E3E0BC77BFFECD03F2355E3309A7E5E1F39E3076E4DD1DB55EB7CA2` |
+| `test-lab-browser/backend-report.json` | `8562250629CE0751DD7EBF896D39F0A95BEA9BE483F99869EFCC54867711333D` |
+| `test-lab-browser/test-lab-journal.png` | `714A38D5ACC8688BEF9120654B8F863957B4FE9C7A22D5EC51538F8AD3B9A7F1` |
+| `package-browser/browser-report.json` | `D3C37AACA9C3F51A904E88492F77835B22A7E7BCBA3049EBA1E219E793ADE72C` |
+| `package-browser/backend-report.json` | `BDA817636EC0B43A673F8A71CF6C6A7ECE6A9C9FAEF0BACD2F593C42D6E0486D` |
+| `package-browser/package-report.json` | `E753F47FB4882F4727A01A1FD7871A034A570C9EFCFB42D5E68EE3412E4539BB` |
+| `package-browser/empty-world-created.png` | `EA3C61108146D2C4D904E8D3F411860D6874CF79E4A4270CEB96BB3700014E9B` |
+| `package-browser/release.json` | `D442433EC0B446DED0351166F033E8A684F1752278F8926999581631BF093874` |
 
 ## Boundaries and remaining work
 
-The installed 044 release, its shortcut, Vesper's database, and Vesper's
-paused state were not changed. No GPU inference or real resident computer was
+The installed 044 release, its shortcuts, Vesper's database, and runtime were
+not changed. `/api/state` was not independently verified because the service
+correctly requires an application session; no unauthenticated workaround was
+attempted. No GPU inference or real resident computer was
 started. The WASI bundle is ignored/local test input and is not included in the
 source-bound ZIP builder; normal release packaging does not silently enable
 resident program execution. The package carries the resident-computing
 bootstrap guide and tool source; enabling the service still requires the
 pinned local asset bundle and an explicit disposable-lab launch flag.
 
-This is an integration checkpoint, not a 07A release verdict. Still required:
-complete the broader route/control and responsive browser audit; rebuild and
-smoke the package at the final commit; and record the published branch/read-back.
+### Installed launcher inventory
+
+Read-only shortcut inspection found that desktop shortcuts `YGGDRASIL` and
+`YGGDRASIL Fresh Awakening` both target the same installed
+`Launch-World-Lab.pyw`; `YGGDRASIL Test Lab` targets that same release's
+`tools/launch_test_lab.pyw`. None were changed. The private audit receipt is
+ignored local evidence at `data/qualification/owner-local-release-audit.json`,
+SHA-256 `eb640a362d8b9129586b12f4bd2101846286fe316cdfdd1c952ff98ff6d78f68`.
+
+The integrated source and packaged empty-world/browser checks pass, and the
+existing 046-04 authenticated administration/browser evidence remains part of
+the source history. Remaining release gates are the exact installed-044
+upgrade/rollback rehearsal, independent verification of the installed paused
+resident state through an authenticated application session, and remote
+branch publication/read-back.
 
 ### Release-switch evidence and blocker
 
@@ -99,6 +150,14 @@ startup therefore fails the approved-library integrity check. A rehearsal
 attempt using that archive stopped before launch for this reason. Earlier
 rehearsal attempts also exposed and corrected synthetic schema-18 lineage,
 welcome-letter, and actor-ID mismatches; no owner data was touched.
+
+One earlier World Manager browser attempt also failed only because its
+assertion expected a welcome-letter version of `1`; the created disposable
+world correctly showed version `2`. The check was changed to assert the
+disabled setting and verified it again against the saved startup metadata.
+The final clean-source browser run passed. The package smoke first attempted
+the already-owned Ollama port and was refused by the application's lease
+guard; no inference occurred. Its successful rerun used an unused Ollama port.
 
 Accordingly, the installed-release upgrade/rollback gate is **BLOCKED** until
 the actual 044 package provenance and launcher contract are reconciled with a

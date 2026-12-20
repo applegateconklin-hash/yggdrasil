@@ -1,0 +1,11 @@
+{
+  "version": "046.07a",
+  "source_commit": "f68bf1445a86a4d882126a768bdd90407d668015",
+  "package_file": "YGGDRASIL-046.07a-f68bf14.zip",
+  "package_bytes": 13880695,
+  "package_sha256": "bf005d9ab1ec514b96f099fd564d1e8b26584f9549b8cf6c82dd463290ae0d40",
+  "reproducible_builds": 2,
+  "identical": true,
+  "test_mode": "Empty disposable registry and no resident inference",
+  "gpu_inference": false
+}
