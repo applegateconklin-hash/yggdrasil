@@ -100,6 +100,8 @@ def main():
             if any(state in {"completed", "execution_timeout", "runtime_error", "failed"}
                    for state in competing_states):
                 raise AssertionError(f"A CPU workload ended before the interactive input: {competing_states}")
+            cpu_usage_before = [environments[index][0].resource_usage(
+                environments[index][0].context(), executions[index])["usage"] for index in range(2)]
             before = time.perf_counter()
             interactive.supply_input(interactive.context(), executions[2], "hello")
             wait_output(interactive, executions[2], "echo:hello")
@@ -109,6 +111,8 @@ def main():
             output_text = "".join(item["text"] for item in output["events"])
             if finished["state"] != "completed" or "echo:hello" not in output_text:
                 raise AssertionError("Interactive resident did not complete while CPU guests competed")
+            cpu_observations_after = [environments[index][0].inspect_execution(
+                environments[index][0].context(), executions[index]) for index in range(2)]
             cpu_samples = []
             for index in range(2):
                 adapter, _ = environments[index]
@@ -126,6 +130,12 @@ def main():
                       "interactive_baseline_turn_seconds": round(baseline_seconds, 6),
                       "interactive_turn_seconds_with_competition": round(interaction_seconds, 6),
                       "cpu_states_at_input": competing_states,
+                      "cpu_process_seconds_before_input": [item.get("process_cpu_seconds")
+                                                            for item in cpu_usage_before],
+                      "cpu_states_after_interactive_turn": [item["state"]
+                                                             for item in cpu_observations_after],
+                      "cpu_process_seconds_after_interactive_turn": [
+                          item["usage"].get("process_cpu_seconds") for item in cpu_observations_after],
                       "competition_wait_seconds": args.competition_wait_seconds,
                       "cpu_programs_usage": cpu_samples,
                       "host_active_after_shutdown": ledger.snapshot()["host_active"],
