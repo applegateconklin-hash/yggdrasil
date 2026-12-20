@@ -300,5 +300,3 @@ class ResourceGovernance:
                     "reason": "Ambiguous live worker identity." if unknown else
                               "Host available RAM is below its protected floor." if pressure == "critical" else None},
                 "scope_note": "YGGDRASIL reservations only; unrelated applications and external Ollama clients are observed only when telemetry exposes them."}
-
-\n

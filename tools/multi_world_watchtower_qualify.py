@@ -94,7 +94,7 @@ def main():
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": .02}, daemon=True)
         thread.start()
         try:
-            code = access.challenge(["observe", "mail", "control"])["code"]
+            code = access.challenge(["observe", "mail", "control", "lab"])["code"]
             for world in worlds[1:]:
                 service.perform('browser-fixture','start',{'world':world,'instance':None,
                     'request_id':str(uuid.uuid4()),'data':{}})

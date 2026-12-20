@@ -57,6 +57,10 @@ try {
     const ok = await evaluate(`(() => {const b=document.querySelector(${JSON.stringify(selector)}); if(!b||b.disabled)return false;b.click();return true})()`);
     if (!ok) throw new Error(`Cannot click ${label}.`);
   };
+  const clickByText = async (text, label) => {
+    const outcome = await evaluate(`(() => {const all=[...document.querySelectorAll('button')];const b=all.find(x=>x.textContent.trim()===${JSON.stringify(text)});if(!b)return {found:false,labels:all.map(x=>x.textContent.trim()).slice(-20)};if(b.disabled)return {found:true,disabled:true,labels:all.map(x=>x.textContent.trim()).slice(-20)};b.click();return {found:true,clicked:true}})()`);
+    if (!outcome.clicked) throw new Error(`Cannot click ${label}: ${JSON.stringify(outcome)}; content=${String(await evaluate("document.querySelector('#content')?.innerText")).slice(-1500)}`);
+  };
   await cdp("Page.enable"); await cdp("Runtime.enable");
   await cdp("Emulation.setDeviceMetricsOverride", {width: 1280, height: 900, deviceScaleFactor: 1, mobile: false});
   await cdp("Page.navigate", {url: origin + "/watchtower/"});
@@ -128,6 +132,50 @@ try {
   await click('[data-view=overview]', "Overview");
   await click('#refresh', "Refresh overview");
   await waitFor("document.querySelectorAll('[data-world-card]').length===3", "overview reconnect");
+  await click('[data-view=resources]', "Resources");
+  await waitFor("document.body.innerText.includes('Host resource governance')", "resource governance workspace");
+  const resourceStatus = await evaluate("document.querySelector('#content')?.innerText.slice(0,500)");
+  await cdp("Page.captureScreenshot", {format: "png", captureBeyondViewport: false}).then(result =>
+    writeFile(path.join(outputFolder, "watchtower-resources-desktop.png"), Buffer.from(result.data, "base64")));
+  await click('[data-view=notifications]', "Notifications");
+  await waitFor("document.body.innerText.includes('Persistent internal notifications')", "notification center");
+  await cdp("Page.captureScreenshot", {format: "png", captureBeyondViewport: false}).then(result =>
+    writeFile(path.join(outputFolder, "watchtower-notifications-desktop.png"), Buffer.from(result.data, "base64")));
+  await click('[data-view=testlab]', "Test Lab");
+  await waitFor("document.body.innerText.includes('WATCHTOWER Test Lab')", "remote Test Lab workspace");
+  const testLabHasMockOnlyDisclosure = await evaluate("document.querySelector('#content')?.innerText.includes('Only disposable fixtures with deterministic mock inference')");
+  if (!testLabHasMockOnlyDisclosure) throw new Error("Remote Test Lab did not disclose mock-only isolation.");
+  await cdp("Page.captureScreenshot", {format: "png", captureBeyondViewport: false}).then(result =>
+    writeFile(path.join(outputFolder, "watchtower-testlab-desktop.png"), Buffer.from(result.data, "base64")));
+  await clickByText("Check readiness", "mock readiness");
+  await waitFor("document.body.innerText.includes('Readiness READY')", "mock readiness result");
+  await clickByText("Start mock experiment", "start mock experiment");
+  await waitFor("fetch('api/test-lab/runs').then(r=>r.json()).then(o=>o.runs.some(x=>['complete','completed','finished'].includes(String(x.status?.state||'').toLowerCase())))", "mock run completion", 30000);
+  await click('[data-view=testlab]', "return Test Lab navigation");
+  await waitFor("document.body.innerText.includes('Recorded runs')", "recorded mock run");
+  await waitFor("document.querySelector('#content')?.innerText.includes('COMPLETE')", "completed state rendered in Test Lab", 12000);
+  const completedRun = await evaluate("fetch('api/test-lab/runs').then(r=>r.json()).then(o=>o.runs.find(x=>['complete','completed','finished'].includes(String(x.status?.state||'').toLowerCase())))");
+  if (!completedRun) throw new Error("Completed mock run was not present in Test Lab history.");
+  const exported = await evaluate(`fetch('api/test-lab/export?run=${completedRun.id}&artifact=results.json').then(async r=>({ok:r.ok,body:r.ok?await r.text():await r.text()}))`);
+  if (!exported.ok || !exported.body.includes("results")) throw new Error(`Mock run JSON export failed: ${JSON.stringify(exported)}`);
+  await cdp("Page.captureScreenshot", {format: "png", captureBeyondViewport: false}).then(result =>
+    writeFile(path.join(outputFolder, "watchtower-testlab-complete-desktop.png"), Buffer.from(result.data, "base64")));
+  await clickByText("Delete run", "delete eligible completed mock run");
+  await waitFor("document.querySelector('#confirmation')?.open", "completed-run deletion confirmation");
+  await click('#confirm-apply', "confirm disposable run deletion");
+  await waitFor(`fetch('api/test-lab/runs').then(r=>r.json()).then(o=>!o.runs.some(x=>x.id===${JSON.stringify(completedRun.id)}))`, "deleted run removed from history");
+  await cdp("Emulation.setDeviceMetricsOverride", {width: 390, height: 844, deviceScaleFactor: 1, mobile: true});
+  await click('[data-view=resources]', "Mobile Resources");
+  await waitFor("document.body.innerText.includes('Host resource governance')", "mobile resource workspace");
+  const mobileOverflow = await evaluate("({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,body:document.body.scrollWidth})");
+  if (mobileOverflow.scroll > mobileOverflow.width + 1) throw new Error(`Mobile management page has horizontal overflow: ${JSON.stringify(mobileOverflow)}`);
+  await cdp("Page.captureScreenshot", {format: "png", captureBeyondViewport: false}).then(result =>
+    writeFile(path.join(outputFolder, "watchtower-resources-mobile-390.png"), Buffer.from(result.data, "base64")));
+  await cdp("Emulation.setDeviceMetricsOverride", {width: 320, height: 740, deviceScaleFactor: 1, mobile: true});
+  const narrowOverflow = await evaluate("({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth,body:document.body.scrollWidth})");
+  if (narrowOverflow.scroll > narrowOverflow.width + 1) throw new Error(`Narrow mobile management page has horizontal overflow: ${JSON.stringify(narrowOverflow)}`);
+  await cdp("Page.captureScreenshot", {format: "png", captureBeyondViewport: false}).then(result =>
+    writeFile(path.join(outputFolder, "watchtower-resources-mobile-320.png"), Buffer.from(result.data, "base64")));
   await cdp("Page.captureScreenshot", {format: "png", captureBeyondViewport: false}).then(result =>
     writeFile(path.join(outputFolder, "watchtower-concurrent-worlds.png"), Buffer.from(result.data, "base64")));
   const report = {browser: "Google Chrome headless via DevTools", viewport: "1280x900", mock_inference_only: true,
@@ -136,7 +184,18 @@ try {
       "independent world clocks advanced", "pause froze the selected clock while the other advanced", "second world paused independently",
       "first world resumed independently", "second world restarted with a new process while first continued",
       "per-world inference queue visible", "effective configuration opened for selected world",
-      "overview reconnect preserved all cards"],
+      "overview reconnect preserved all cards", "resource governance rendered in authenticated browser",
+      "notifications rendered in authenticated browser", "remote mock-only Test Lab rendered",
+      "mock readiness and completion worked through browser UI", "completed run JSON export returned actual result data",
+      "eligible disposable mock run was permanently deleted through browser UI",
+      "390px and 320px mobile resources views had no document-level horizontal overflow"],
+    resource_workspace_sample: resourceStatus, mobile_viewports: {"390x844":mobileOverflow,"320x740":narrowOverflow},
+    mock_run: {id: completedRun.id, state: completedRun.status?.state, accepted: completedRun.status?.completed,
+      requested: completedRun.status?.requested, exported_bytes: exported.body.length, deleted_from_history: true},
+    screenshots: ["watchtower-concurrent-worlds.png", "watchtower-resources-desktop.png",
+      "watchtower-notifications-desktop.png", "watchtower-testlab-desktop.png",
+      "watchtower-testlab-complete-desktop.png", "watchtower-resources-mobile-390.png",
+      "watchtower-resources-mobile-320.png"],
     screenshot: "watchtower-concurrent-worlds.png"};
   await writeFile(path.join(outputFolder, "browser-report.json"), JSON.stringify(report, null, 2) + "\n");
 } finally {

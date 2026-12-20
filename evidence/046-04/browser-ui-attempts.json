@@ -1,0 +1,29 @@
+{
+  "attempts": [
+    {
+      "folder": "browser-ui-run2",
+      "disposition": "INCOMPLETE_SUPERSEDED",
+      "reason": "Initial actual-browser run did not yet qualify browser-driven run deletion."
+    },
+    {
+      "folder": "browser-ui-run3",
+      "disposition": "FAILED_HARNESS_TIMING",
+      "reason": "API observed terminal completion before the browser-rendered run list had refreshed; attempted Delete run action was not present."
+    },
+    {
+      "folder": "browser-ui-run4",
+      "disposition": "FAILED_HARNESS_TIMING",
+      "reason": "Same asynchronous UI refresh race; trace showed run rendered as starting while completion had already been detected by API."
+    },
+    {
+      "folder": "browser-ui-run5",
+      "disposition": "PASS_SUPERSEDED_BY_FINAL",
+      "reason": "Passed UI run/export/deletion at 390px; the final run repeated the full scenario and added 320px qualification."
+    },
+    {
+      "folder": "browser-ui-final",
+      "disposition": "PASS",
+      "reason": "Final end-to-end Chrome qualification; 390px and 320px viewports; mock readiness, 20 decisions per arm, export and deletion."
+    }
+  ]
+}
