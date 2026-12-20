@@ -143,9 +143,10 @@ class WelcomeLetterTests(unittest.TestCase):
         self.step({"choice": "awaken", "title": "Cedar", "body": "I was already here."})
         with closing(sqlite3.connect(self.path)) as db:
             before = db.execute("SELECT state FROM world WHERE id=1").fetchone()[0]
-            # Build a schema-16 fixture from this isolated database, then exercise only additive step 17.
+            # Build a schema-16 fixture from this isolated database, then exercise steps 17 and 18.
             db.execute("ALTER TABLE world_metadata DROP COLUMN startup_parameters")
-            db.execute("DELETE FROM schema_migrations WHERE version=17")
+            db.execute("DROP TABLE world_definition")
+            db.execute("DELETE FROM schema_migrations WHERE version IN (17,18)")
             db.execute("PRAGMA user_version=16")
             db.commit()
             upgrade(db)
@@ -153,6 +154,9 @@ class WelcomeLetterTests(unittest.TestCase):
             params = db.execute("SELECT startup_parameters FROM world_metadata WHERE id=1").fetchone()[0]
         self.assertEqual(before, after)
         self.assertEqual(params, "{}")
+        definition = json.loads(self.store.db.execute(
+            "SELECT configuration FROM world_definition WHERE id=1").fetchone()[0])
+        self.assertEqual(definition["world_type"], "MIDGARD")
         self.assertEqual(self.store.db.execute("SELECT count(*) FROM artifacts WHERE kind='welcome_letter'").fetchone()[0], 0)
 
     def test_legacy_owner_display_name_changes_without_rewriting_world_record(self):

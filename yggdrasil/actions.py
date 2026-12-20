@@ -9,7 +9,7 @@ from .internet_archive import ArchiveError
 from .knowledge import CATALOG_PAGE, pages
 from .memory import known_evidence
 from .perception import visible_habitat, visible_visitor, visible_wildlife
-from .world import OBJECTS, PLACES, available_places, resident_position, route
+from .world import OBJECTS, PLACES, available_places, resident_position, route, APPROACHES
 from . import welcome
 
 
@@ -44,8 +44,8 @@ def record_catalog(state, key, results):
     state["activity"]["catalog_result"] = {"count": len(results), "changed": old != digest}
 
 
-def close_to_resident(state):
-    return state["identity"] is not None and visible_visitor(state)
+def close_to_resident(state, places=PLACES):
+    return state["identity"] is not None and visible_visitor(state, places)
 
 
 def journal_allowance(db, state, actor):
@@ -68,15 +68,18 @@ def journal_allowance(db, state, actor):
             "next_tick": rows[used - limit][0] + 3600 if used >= limit and limit else None}
 
 
-def offer(state, db, store, archive, habitat=None, presence=None, research=None, wildlife=()):
+def offer(state, db, store, archive, habitat=None, presence=None, research=None, wildlife=(), world_definition=None):
     if state["identity"] is None:
         return {"awaken": "Choose your own name (title) and describe yourself as you are now (body)."}
     place = state["place"]
+    places = world_definition.places if world_definition else PLACES
+    objects = world_definition.objects if world_definition else OBJECTS
+    connections = world_definition.connections if world_definition else APPROACHES
     actor = state["identity"]["id"]
     known = {row[0] for row in db.execute("SELECT place FROM discovered_places WHERE actor=?", (actor,))}
-    choices = {f"move:{key}": f"Walk toward {PLACES[key]['name']}."
+    choices = {f"move:{key}": f"Walk toward {places[key]['name']}."
                + (" You've visited before." if key in known else "")
-               for key in available_places(db, state)}
+               for key in available_places(db, state, places, connections)}
     choices.update({
         "idle": "Wait and do nothing for a little while.",
         "reflect": "Write a private journal entry (title, body).",
@@ -100,19 +103,28 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None,
                 f"Update your step: {step['description'][:75]}. Completion needs an observed event as evidence.")
     if db.execute("SELECT count(*) FROM intentions WHERE actor=?", (actor,)).fetchone()[0] > mimir.INTENTION_PAGE:
         choices["intent_review"] = "Look at the next group of your saved intentions."
-    if presence and close_to_resident(state):
+    if presence and close_to_resident(state, places):
         choices.update(presence.choice(db))
     departure = presence.observed_departure(db) if presence else None
     if departure:
         choices[f"farewell:{departure['id']}"] = "Optionally leave one brief, neutral farewell for the departed visitor."
-    if place in {"home", "garden", "lookout"}:
+    if place in (set(places) if world_definition and world_definition.world_type == "GINNUNGAGAP" else {"home", "garden", "lookout"}):
         choices["rest"] = "Take a longer rest at the local resting place."
-    if place == "home":
+    if place == "home" and (world_definition is None or world_definition.world_type == "MIDGARD"):
         resident = state["identity"]["id"]
         choices["forecast"] = "Read the world weather and short forecast on the home terminal."
         if welcome.verify(db):
             choices["read_welcome_letter"] = "Read or revisit the owner-authored welcome letter left in The Hearth."
-    if mail.available(state):
+    if world_definition and world_definition.world_type == "GINNUNGAGAP":
+        if world_definition.capabilities["computer"]:
+            choices["computer_open"] = "Open your private virtual computer and inspect its available functions."
+            choices["computer_action"] = ("Use a supported private computer operation. Supply operation and arguments; "
+                                           "available operations are shown in computer status.")
+        if place == "home" and world_definition.configuration["welcome_letter_enabled"] and welcome.verify(db):
+            choices["read_welcome_letter"] = "Read or revisit the welcome letter on the desk."
+        if world_definition.capabilities["reading"] and place == "home":
+            choices["browse"] = "Browse the general library catalog from your computer."
+    if mail.available(state) and (world_definition is None or world_definition.capabilities["correspondence"]):
         resident = state["identity"]["id"]
         choices["mail_send"] = ("Send Matthew a note, question, request, suggestion, invitation or shared artifact "
                                 "(body and mail_kind).")
@@ -123,7 +135,7 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None,
                                           else "Read this letter again.")
             if row["received"] is not None:
                 choices[f"mail_reply:{key}"] = "Write a reply (body and mail_kind)."
-    if place in {"home", "library"} and (research is None or research.offline_collection(db, state)):
+    if (world_definition is None or world_definition.capabilities["reading"]) and place in {"home", "library"} and (research is None or research.offline_collection(db, state)):
         choices["browse"] = "Browse the complete offline catalog at the terminal or archive shelves."
         choices["search"] = "Search full text and topics at the terminal or archive shelves (body is the query)."
         catalog = archive.browse()
@@ -161,43 +173,43 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None,
                 choices[f"previous_page:{active}"] = "Return to the previous section."
             choices[f"bookmark:{active}"] = "Bookmark the current page for returning later."
             choices[f"reading_note:{active}"] = "Save a persistent reading note for this page (title, body)."
-    if place in {"home", "library"}:
+    if place in {"home", "library"} and (world_definition is None or world_definition.world_type == "MIDGARD"):
         choices["write"] = ("Create a persistent document using the terminal (title, body, optional folder and shared)."
                             if place == "home" else
                             "Write persistent reading notes at the table (title, body, optional folder and shared).")
-    if place in {"home", "library", "workshop"}:
+    if place in {"home", "library", "workshop"} and (world_definition is None or world_definition.world_type == "MIDGARD"):
         choices["draft"] = "Start a persistent private draft (title, body, optional folder and genre)."
         for work in store.artifacts(db, limit=8):
             if work["kind"] in {"draft", "write", "book", "story", "art", "note"}:
                 choices[f"revise:{work['id']}"] = f"Revise {work['title']} and preserve its earlier version (title, body)."
             if work["kind"] == "draft":
                 choices[f"finish_draft:{work['id']}"] = f"Finish {work['title']} (genre and optional shared setting)."
-    materials = foundry.visible_inventory(db, actor, place)
+    materials = foundry.visible_inventory(db, actor, place) if not world_definition or world_definition.world_type == "MIDGARD" else {}
     animal = companion.read(db, actor)
-    if companion.opportunity(state, animal):
+    if (not world_definition or world_definition.world_type == "MIDGARD") and companion.opportunity(state, animal):
         choices["adopt"] = "Optionally adopt the garden cat. You may choose a title for its name or leave it unnamed."
-    if companion.nearby(state, animal):
+    if (not world_definition or world_definition.world_type == "MIDGARD") and companion.nearby(state, animal):
         choices["name_companion"] = "Name or rename your cat (title)."
         for behavior in companion.BEHAVIORS:
             choices[f"meet_companion:{behavior}"] = f"Spend time with your cat or invite it to {behavior}."
-    if place == "workshop":
+    if place == "workshop" and (world_definition is None or world_definition.world_type == "MIDGARD"):
         for kind, required in making.RECIPES.items():
             if all(materials.get(resource, 0) >= units for resource, units in required.items()):
                 choices[f"make:{kind}"] = f"Build a {kind.replace('_', ' ')} from your stored supplies."
         choices["craft"] = "Create a described object at the workbench (title, body, optional folder and shared)."
-    if place in {"home", "workshop"}:
+    if place in {"home", "workshop"} and (world_definition is None or world_definition.world_type == "MIDGARD"):
         for item in store.artifacts(db, limit=8):
             if item["kind"] == "welcome_letter":
                 continue
             choices[f"open:{item['id']}"] = f"Open your creation {item['title']}."
             choices[f"organize:{item['id']}"] = f"Move {item['title']} (folder) or change its visitor access (shared)."
-    for key, obj in OBJECTS.items():
+    for key, obj in objects.items():
         if obj["place"] == place:
             choices[f"inspect:{key}"] = f"Look closely at the {obj['name']}."
     if habitat:
         for identifier, material in making.close_sites(habitat, state, db):
             choices[f"collect:{identifier}"] = f"Gather one unit of {material.replace('_', ' ')} here."
-    if place in making.PARCELS:
+    if (not world_definition or world_definition.world_type == "MIDGARD") and place in making.PARCELS:
         for plant, (material, _, _) in making.PLANTS.items():
             if materials.get(material, 0):
                 choices[f"plant:{plant}"] = f"Plant a {plant} within this parcel at nearby world coordinates x and y."
@@ -205,21 +217,21 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None,
             if piece["kind"] in making.PLACEABLE and (piece["x"] is None or math.dist(
                     resident_position(state), (piece["x"], piece["y"])) <= 80):
                 choices[f"place_piece:{piece['id']}"] = f"Place or move {piece['title']} in this parcel at nearby x and y."
-    for piece in making.nearby_items(db, state):
+    for piece in making.nearby_items(db, state) if (world_definition is None or world_definition.world_type == "MIDGARD") else ():
         if piece["kind"] in making.PLANTS:
             choices[f"tend:{piece['id']}"] = f"Tend the nearby {piece['kind']}."
         elif piece["kind"] == "note":
             choices[f"read_note:{piece['id']}"] = "Read the note left here."
         elif piece["kind"] == "gift":
             choices[f"accept_gift:{piece['id']}"] = "Accept an offered supply gift at this site."
-    if place in {"home", "workshop"}:
+    if place in {"home", "workshop"} and (world_definition is None or world_definition.world_type == "MIDGARD"):
         choices["proposal"] = "Propose a larger building for owner review (title, body, building); it will not be built automatically."
         for piece in making.owned_items(db, actor):
             if piece["kind"] in making.PLACEABLE and piece["x"] is None:
                 choices[f"gift_piece:{piece['id']}"] = f"Offer {piece['title']} to the owner as a gift."
-    for item in visible_habitat(habitat, state):
+    for item in visible_habitat(habitat, state, places):
         choices[f"observe:{item['id']}"] = f"Look closely at the nearby {item['asset']}."
-    for animal in visible_wildlife(state, wildlife):
+    for animal in visible_wildlife(state, wildlife, places):
         choices[f"observe_wildlife:{animal['id']}"] = f"Watch the visible {animal['species']} for a moment."
     if research is not None:
         choices.update(research.choices(state, db))
@@ -237,6 +249,7 @@ FIELDS = {
     "status": {"enum": list(mimir.INTENTION_STATUSES)}, "link": {"type": "string"},
     "step_status": {"enum": ["open", "completed", "abandoned"]},
     "prerequisite": {"type": "integer"},
+    "operation": {"type": "string"}, "arguments": {"type": "object"},
 }
 REQUIRED = {
     "ia_search": {"topic"}, "ia_note": {"title", "body"}, "ia_recommend": {"title", "body"},
@@ -249,6 +262,7 @@ REQUIRED = {
     "profile": {"title", "body", "category", "evidence"}, "speak": {"body"}, "reply": {"body"}, "farewell": {"body"},
     "intent_start": {"title", "body"}, "intent_update": {"status"},
     "intent_step_add": {"body"}, "intent_step_update": {"step_status"},
+    "computer_action": {"operation", "arguments"},
 }
 OPTIONAL = {"adopt": {"title"}, "write": {"folder", "shared", "genre"}, "draft": {"folder"}, "finish_draft": {"shared"}, "craft": {"folder", "shared"}, "organize": {"folder", "shared"},
             "speak": {"await_reply"}, "reply": {"await_reply"},
@@ -282,11 +296,13 @@ class Outcome:
 
 
 class Actions:
-    def __init__(self, store, archive, habitat=None, presence=None):
+    def __init__(self, store, archive, habitat=None, presence=None, world_definition=None, computer_gateway=None):
         self.store = store
         self.archive = archive
         self.habitat = habitat
         self.presence = presence
+        self.world_definition = world_definition
+        self.computer_gateway = computer_gateway
         self.sky = None
         self.research = None
         self.wildlife = lambda: ()
@@ -298,7 +314,8 @@ class Actions:
         if not isinstance(data, dict):
             raise Rejected("The action must be an object.")
         choice = text(data, "choice", 100)
-        offered = offer(state, db, self.store, self.archive, self.habitat, self.presence, self.research, self.wildlife())
+        offered = offer(state, db, self.store, self.archive, self.habitat, self.presence, self.research,
+                        self.wildlife(), self.world_definition)
         if choice not in offered:
             raise Rejected("Action or target is no longer available.")
         kind, _, target = choice.partition(":")
@@ -415,6 +432,7 @@ class Actions:
         elif kind in {"collect", "make", "plant", "place_piece", "tend", "proposal", "gift_piece", "accept_gift"}:
             result = self.creative_activity(state, kind, target, title=name)
         else:
+            self._active_decision = decision
             result = getattr(self, f"act_{kind}")(db, state, target, name, body, folder, data)
         summary, memory = result
         if kind in mimir.LOCAL_READS:
@@ -600,19 +618,26 @@ class Actions:
         return f"{title} chose a name and described themself.", ("self-description", body)
 
     def act_move(self, db, state, target, title, body, folder, data):
+        places = self.world_definition.places if self.world_definition else PLACES
+        connections = self.world_definition.connections if self.world_definition else APPROACHES
+        paths = self.world_definition.paths if self.world_definition else PATHS
         start = state["place"]
-        points = route(start, target, self.habitat.clear if self.habitat else None)
+        points = route(start, target, self.habitat.clear if self.habitat else None,
+                       places=places, paths=paths, connections=connections)
         if not points or any(making.blocked(db, a, b) for a, b in zip(points, points[1:])):
             from .terrain import navigate
-            destination = PLACES[target]
-            points = navigate(resident_position(state), (destination["x"], destination["y"]),
+            destination = places[target]
+            points = ([list(resident_position(state, places)), [destination["x"], destination["y"]]]
+                      if self.world_definition and self.world_definition.world_type == "GINNUNGAGAP" else
+                      navigate(resident_position(state, places), (destination["x"], destination["y"]),
                               clearance=lambda a, b: (not self.habitat or self.habitat.clear(a, b)) and not making.blocked(db, a, b))
+                      )
         if not points:
             raise Rejected("No walkable route reaches that place.")
         distance = sum(math.dist(a, b) for a, b in zip(points, points[1:]))
         state["place"] = target
-        finish(state, "moving", f"Walking to {PLACES[target]['name']}", distance / 100, path=points, origin=start)
-        summary = f"Set out from {PLACES[start]['name']} for {PLACES[target]['name']}."
+        finish(state, "moving", f"Walking to {places[target]['name']}", distance / 100, path=points, origin=start)
+        summary = f"Set out from {places[start]['name']} for {places[target]['name']}."
         return summary, ("experience", summary)
 
     def act_idle(self, db, state, target, title, body, folder, data):
@@ -620,7 +645,9 @@ class Actions:
         return "Chose to wait for a while.", None
 
     def act_rest(self, db, state, target, title, body, folder, data):
-        where = {"home": "the bed", "garden": "the garden bench", "lookout": "the willow seat"}[state["place"]]
+        places = self.world_definition.places if self.world_definition else PLACES
+        where = {"home": "the bed", "garden": "the garden bench", "lookout": "the willow seat"}.get(state["place"],
+                 f"a quiet place in {places[state['place']]['name']}")
         finish(state, "resting", f"Resting at {where}", 65)
         return f"Settled down to rest at {where}.", None
 
@@ -692,9 +719,25 @@ class Actions:
         return f"Wrote the reading note {title!r}.", ("interpretation", body)
 
     def act_inspect(self, db, state, target, title, body, folder, data):
-        obj = OBJECTS[target]
+        obj = (self.world_definition.objects if self.world_definition else OBJECTS)[target]
         finish(state, "exploring", f"Looking at {obj['name']}", 2)
         return f"Examined {obj['name']}.", ("experience", obj["description"])
+
+    def act_computer_open(self, db, state, target, title, body, folder, data):
+        if self.computer_gateway is None:
+            raise Rejected("The private computer service is unavailable.")
+        state["computer_observation"] = self.computer_gateway.inspect()
+        finish(state, "computing", "Inspecting the private computer", 2)
+        return "Opened the private computer and inspected its capabilities.", None
+
+    def act_computer_action(self, db, state, target, title, body, folder, data):
+        if self.computer_gateway is None:
+            raise Rejected("The private computer service is unavailable.")
+        request_id = "decision-" + str(self._active_decision)
+        result = self.computer_gateway.dispatch(data["operation"], data["arguments"], request_id)
+        state["computer_observation"] = result
+        finish(state, "computing", "Using the private computer", 2)
+        return f"Computer operation {data['operation']} returned a structured receipt.", None
 
     def act_observe(self, db, state, target, title, body, folder, data):
         selection = next((item for item in visible_habitat(self.habitat, state) if item["id"] == target), None)

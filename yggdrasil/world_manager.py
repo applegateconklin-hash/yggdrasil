@@ -19,14 +19,16 @@ from .migrations import valid_world_id, verify
 from .store import FileLease, Store, utc
 from . import welcome, mail
 from .world import PLACES, OBJECTS
+from .world_types import (WorldDefinitionError, encode as encode_world_definition,
+                          from_configuration, normalize_configuration)
 
 
 FIELD_SETS = {
     "checkpoint": {"name"}, "rename": {"name"},
     "restart": set(), "restore": {"confirm", "checkpoint"},
-    "fresh": {"confirm", "name", "terrain", "seed", "profile", "profile_id", "welcome_letter", "correspondence"},
-    "create": {"confirm", "name", "terrain", "seed", "profile", "profile_id", "welcome_letter", "classification", "correspondence"},
-    "create-matched": {"confirm", "name", "profile", "profile_id", "welcome_letter", "count", "correspondence"},
+    "fresh": {"confirm", "name", "terrain", "seed", "profile", "profile_id", "welcome_letter", "correspondence", "world_definition"},
+    "create": {"confirm", "name", "terrain", "seed", "profile", "profile_id", "welcome_letter", "classification", "correspondence", "world_definition"},
+    "create-matched": {"confirm", "name", "profile", "profile_id", "welcome_letter", "count", "correspondence", "world_definition"},
     "delete": {"target", "confirm"},
     "switch": {"target"}, "profile-save": {"profile"},
     "behavior": {"limit"}, "correspondence": {"mode"},
@@ -363,9 +365,12 @@ class WorldManager:
                 columns = {row[1] for row in db.execute("PRAGMA table_info(world_metadata)")}
                 startup = (json.loads(db.execute("SELECT startup_parameters FROM world_metadata WHERE id=1").fetchone()[0])
                            if "startup_parameters" in columns else {})
+                definition = (json.loads(db.execute("SELECT configuration FROM world_definition WHERE id=1").fetchone()[0])
+                              if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='world_definition'").fetchone()
+                              else {"version": 1, "world_type": "MIDGARD", "environment_preset": "DEFAULT"})
                 view.update(available=True, resident=(state["identity"] or {}).get("name"),
                             last_activity=state["activity"]["label"], last_event=last[0] if last else None,
-                            startup_parameters=startup)
+                            startup_parameters=startup, world_definition=definition)
         except (OSError, sqlite3.Error, RuntimeError, ValueError, TypeError, KeyError):
             pass
         return view
@@ -401,6 +406,9 @@ class WorldManager:
             metadata = json.loads(active.store.db.execute("SELECT startup_profile FROM world_metadata WHERE id=1").fetchone()[0])
             startup_parameters = json.loads(active.store.db.execute(
                 "SELECT startup_parameters FROM world_metadata WHERE id=1").fetchone()[0])
+            world_definition = json.loads(active.store.db.execute(
+                "SELECT configuration FROM world_definition WHERE id=1").fetchone()[0])
+            resolved_definition = from_configuration(world_definition)
             journal = (journal_allowance(active.store.db, state, active.store.resident_id)
                        if state["identity"] else {"limit": state["config"].get("behavior", {}).get("journal_limit"),
                                                    "used": 0, "remaining": None, "next_tick": None})
@@ -410,10 +418,12 @@ class WorldManager:
                            for item in items], "history": events,
                 "world_events": world_events,
                 "content_inventory": {"library": active.archive.browse(),
-                                      "places": [{"id": key, "name": value["name"]} for key, value in PLACES.items()],
+                                      "places": [{"id": key, "name": value["name"]}
+                                                 for key, value in resolved_definition.places.items()],
                                       "objects": [{"id": key, "name": value["name"], "place": value["place"]}
-                                                  for key, value in OBJECTS.items()]},
+                                                  for key, value in resolved_definition.objects.items()]},
                 "profiles": profiles, "current_profile": metadata, "startup_parameters": startup_parameters,
+                "world_definition": world_definition,
                 "cognitive": cognitive_flags(state["config"]),
                 "model": state["config"].get("model", "qwen3.8:27b"),
                 "journal": journal, "world_tick": state["tick"],
@@ -440,6 +450,27 @@ class WorldManager:
         with closing(readonly(self.path)) as db:
             if db.execute("SELECT 1 FROM saved_worlds WHERE label_key=?", (name.casefold(),)).fetchone():
                 raise Rejected("A world with that name already exists.")
+        raw_definition = data.get("world_definition")
+        if raw_definition is None and fresh and self.active is not None:
+            with self.active.store.lock:
+                row = self.active.store.db.execute(
+                    "SELECT configuration FROM world_definition WHERE id=1").fetchone()
+            if row:
+                raw_definition = {"version": 1, "world_type": json.loads(row[0])["world_type"],
+                                  "environment_preset": json.loads(row[0])["environment_preset"],
+                                  "seed": json.loads(row[0])["world_seed"],
+                                  "configuration": {key: value for key, value in json.loads(row[0]).items()
+                                                    if key not in {"world_type", "environment_preset", "world_seed"}}}
+        raw_definition = raw_definition or {}
+        if (not isinstance(raw_definition, dict) or raw_definition.get("version", 1) != 1
+                or raw_definition.keys() - {"version", "world_type", "environment_preset", "seed", "configuration"}):
+            raise Rejected("World definition must use the supported version 1 fields.")
+        world_type = raw_definition.get("world_type", "MIDGARD")
+        preset = raw_definition.get("environment_preset")
+        explicit_seed = raw_definition.get("seed")
+        raw_config = raw_definition.get("configuration", {})
+        if explicit_seed is not None and (type(explicit_seed) is not int or not 0 <= explicit_seed < 2**32):
+            raise Rejected("World seed must be from 0 through 4,294,967,295.")
         policy = data.get("terrain", "new")
         profile = None
         profile_id = data.get("profile_id")
@@ -457,7 +488,11 @@ class WorldManager:
             if profile_id:
                 raise Rejected("The selected saved profile does not match the correspondence setting.")
             profile = validate_profile({**profile, "correspondence": correspondence})
-        if policy == "reuse":
+        if explicit_seed is not None:
+            if policy == "custom" and data.get("seed") is not None and data["seed"] != explicit_seed:
+                raise Rejected("World definition seed conflicts with terrain seed.")
+            seed = explicit_seed
+        elif policy == "reuse":
             with self.active.store.lock:
                 seed = self.active.store.db.execute("SELECT seed FROM region WHERE id='midgard'").fetchone()[0]
         elif policy == "new":
@@ -468,6 +503,19 @@ class WorldManager:
                 raise Rejected("Terrain seed must be a whole number from 0 to 4,294,967,295.")
         else:
             raise Rejected("Choose how the terrain seed is selected.")
+        try:
+            world_config = normalize_configuration(raw_config, world_type=world_type, preset=preset, seed=seed if seed is not None else 0)
+            world_config["correspondence_policy"] = correspondence
+            world_config["welcome_letter_enabled"] = welcome_enabled
+            world_config = normalize_configuration(
+                {key: value for key, value in world_config.items()
+                 if key not in {"world_type", "environment_preset", "world_seed"}},
+                world_type=world_type, preset=preset, seed=seed if seed is not None else 0)
+        except WorldDefinitionError as exc:
+            raise Rejected(str(exc)) from exc
+        classification = data.get("classification", "permanent")
+        if world_config["laboratory_mode"] and classification != "test":
+            raise Rejected("Resident computing laboratory mode is only allowed in disposable TEST worlds.")
         root = directory(self.base) / "worlds"
         if root.resolve() != root:
             raise RuntimeError("The managed worlds directory was redirected.")
@@ -477,7 +525,8 @@ class WorldManager:
         item = None
         target = None
         try:
-            with closing(Store(holding / "world.sqlite3", terrain_seed=seed)) as candidate, candidate.lock:
+            with closing(Store(holding / "world.sqlite3", terrain_seed=seed, world_type=world_type,
+                               environment_preset=preset, world_configuration=world_config)) as candidate, candidate.lock:
                 item = SavedWorld(candidate.world_id, name, True, utc(), forked_from=current.id if fresh else None)
                 if profile:
                     self.apply_profile(candidate, profile, profile_id)
@@ -488,12 +537,15 @@ class WorldManager:
                     candidate_state["config"]["behavior"] = {"version": 1, "journal_limit":
                         profile["provenance"]["journal_limit"] if profile and
                         profile.get("provenance", {}).get("kind") == "test-lab-template" and
-                        "journal_limit" in profile["provenance"] else 10}
+                        "journal_limit" in profile["provenance"] else world_config["journal_policy"]["limit_per_hour"]}
                     if current is None:
                         candidate_state["config"]["paused"] = True
                     candidate.save(db, candidate_state)
-                    db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1",
-                               (json.dumps(welcome.startup_parameters(welcome_enabled, correspondence)),))
+                    startup = welcome.startup_parameters(
+                        welcome_enabled, correspondence, world_type=world_type,
+                        programming_enabled=world_config["programming_enabled"],
+                        execution_enabled=world_config["computing_enabled"] and world_config["laboratory_mode"])
+                    db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1", (json.dumps(startup),))
                 state = verify(candidate.db, full=True)
                 if state["identity"] is not None:
                     raise RuntimeError("A new world must begin without an inherited identity.")
@@ -761,14 +813,15 @@ class WorldManager:
             if type(count) is not int or not 2 <= count <= 4:
                 raise Rejected("Create two to four matched test worlds.")
             base_name = label(data.get("name"))
-            seed = secrets.randbits(32)
+            definition = data.get("world_definition") or {}
+            seed = definition.get("seed") if isinstance(definition, dict) and definition.get("seed") is not None else secrets.randbits(32)
             group = uuid.uuid4().hex
             created = []
             committed = False
             try:
                 for index in range(count):
                     item = self.spawn({**data, "name": f"{base_name} {index + 1}",
-                                       "terrain": "custom", "seed": seed}, current)
+                                       "terrain": "custom", "seed": seed, "classification": "test"}, current)
                     created.append(item)
                 digests = []
                 for item in created:
@@ -776,7 +829,9 @@ class WorldManager:
                     with closing(readonly(path)) as source:
                         state = verify(source, full=True)
                         region = source.execute("SELECT seed FROM region WHERE id='midgard'").fetchone()[0]
+                        definition = json.loads(source.execute("SELECT configuration FROM world_definition WHERE id=1").fetchone()[0])
                     digest = hashlib.sha256(json.dumps({"state": state, "terrain_seed": region,
+                        "world_definition": definition,
                         "library_manifest": "vesper-library-expansion-001"}, sort_keys=True).encode()).hexdigest()
                     digests.append(digest)
                 if len(set(digests)) != 1:

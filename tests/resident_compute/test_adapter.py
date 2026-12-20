@@ -68,6 +68,33 @@ class AdapterFixture(unittest.TestCase):
         state = wait_for(self.adapter, eid)
         return state, output(self.adapter, eid)
 
+    def test_snapshot_publication_disk_full_preserves_previous_project(self):
+        original = self.write("print('previous valid project')\n")
+
+        class CompletedWorker:
+            events = []
+            def poll(self): return "completed"
+            def drain(self): pass
+            def files(self): return {"main.py": b"print('unpublished replacement')\\n"}
+            def close(self): pass
+            def usage(self): return {"active_seconds": 0.1}
+
+        execution = "synthetic-snapshot-publication-failure"
+        with self.adapter.db:
+            self.adapter.db.execute("INSERT INTO executions VALUES (?,?,?,?,?,?,?,?)",
+                (execution, self.project, "main.py", "2026-01-01T00:00:00Z", None, "running", "[]", "{}"))
+            self.adapter.db.execute("CREATE TRIGGER injected_disk_full BEFORE INSERT ON files "
+                                    "BEGIN SELECT RAISE(ABORT,'synthetic disk full'); END")
+        self.adapter.active[execution] = CompletedWorker()
+        state = self.adapter.inspect_execution(self.adapter.context("snapshot-failure-status"), execution)
+        self.assertEqual(state["state"], "snapshot_failure")
+        self.assertIn("synthetic disk full", state["usage"]["snapshot_failure"])
+        current = self.adapter.read_file(self.adapter.context(), self.project, "main.py")
+        self.assertEqual(current["sha256"], original["sha256"])
+        self.assertIn("previous valid project", current["text"])
+        self.adapter.db.execute("DROP TRIGGER injected_disk_full")
+        self.assertEqual(self.adapter.db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+
     def test_project_file_revision_and_receipts(self):
         first = self.write("print('one')\n")
         replay = self.adapter.write_file(self.adapter.context(first["request_id"]), self.project, "main.py",

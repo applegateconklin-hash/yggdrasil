@@ -48,14 +48,14 @@ APPROACHES = {
 }
 
 
-def available_places(db, state):
+def available_places(db, state, places=PLACES, connections=APPROACHES, anchors=VILLAGE):
     place = state["place"]
-    known = set(VILLAGE)
+    known = set(anchors)
     known.update(row[0] for row in db.execute(
         "SELECT place FROM discovered_places WHERE actor=?", (state["identity"]["id"],)))
-    neighboring = set(APPROACHES.get(place, ()))
-    neighboring.update(key for key, values in APPROACHES.items() if place in values)
-    return [key for key in PLACES if key != place and key in known | neighboring]
+    neighboring = set(connections.get(place, ()))
+    neighboring.update(key for key, values in connections.items() if place in values)
+    return [key for key in places if key != place and key in known | neighboring]
 
 
 PATHS = [
@@ -99,7 +99,23 @@ OBJECTS = {
 }
 
 
-def route(start, finish, clearance=None):
+def route(start, finish, clearance=None, *, places=PLACES, paths=PATHS, connections=APPROACHES):
+    if places is not PLACES:
+        if finish not in connections.get(start, ()) and start not in connections.get(finish, ()):
+            return []
+        direct = next((path for path in paths
+                       if (path[0], path[1]) in ((start, finish), (finish, start))), None)
+        if direct is not None:
+            source, target, bends = direct
+            first = [places[start]["x"], places[start]["y"]]
+            last = [places[finish]["x"], places[finish]["y"]]
+            route_points = [first, *bends, last]
+            if source == start and target == finish:
+                return route_points
+            return list(reversed(route_points))
+        a, b = places[start], places[finish]
+        points = (a["x"], a["y"]), (b["x"], b["y"])
+        return navigate(*points, clearance=clearance) if clearance else [list(points[0]), list(points[1])]
     if start == finish:
         return [[PLACES[start]["x"], PLACES[start]["y"]]]
     if start not in VILLAGE or finish not in VILLAGE:
@@ -114,17 +130,17 @@ def route(start, finish, clearance=None):
     return route(start, "crossroads")[:-1] + route("crossroads", finish)
 
 
-def visitor_place(x, y):
-    for name, place in PLACES.items():
+def visitor_place(x, y, places=PLACES):
+    for name, place in places.items():
         left, top, right, bottom = place["bounds"]
         if left <= x <= right and top <= y <= bottom:
             return name
     return None
 
 
-def resident_position(state):
+def resident_position(state, places=PLACES):
     activity = state["activity"]
-    place = PLACES[state["place"]]
+    place = places[state["place"]]
     if activity["kind"] != "moving" or state["tick"] >= activity["until"]:
         return place["x"], place["y"]
     points = activity["path"]

@@ -85,7 +85,8 @@ class FileLease:
 
 
 class Store:
-    def __init__(self, path, *, create=True, expected_world=None, terrain_seed=None):
+    def __init__(self, path, *, create=True, expected_world=None, terrain_seed=None,
+                 world_type="MIDGARD", environment_preset=None, world_configuration=None):
         if terrain_seed is not None and (type(terrain_seed) is not int or not 0 <= terrain_seed < 2**32):
             raise ValueError("Terrain seed must be a whole number from 0 to 4,294,967,295.")
         self.path = Path(path)
@@ -115,6 +116,15 @@ class Store:
                     if target == 3 and terrain_seed is not None:
                         self.db.execute("UPDATE region SET seed=? WHERE id='midgard'", (terrain_seed,))
                     record_step(self.db, target)
+                from .world_types import encode, normalize_configuration
+                actual_seed = self.db.execute("SELECT seed FROM region WHERE id='midgard'").fetchone()[0]
+                raw_settings = ({key: value for key, value in world_configuration.items()
+                                 if key not in {"world_type", "environment_preset", "world_seed"}}
+                                if isinstance(world_configuration, dict) else world_configuration)
+                selected = normalize_configuration(raw_settings, world_type=world_type,
+                                                   preset=environment_preset, seed=actual_seed)
+                self.db.execute("UPDATE world_definition SET version=1,world_type=?,environment_preset=?,seed=?,configuration=? WHERE id=1",
+                                (selected["world_type"], selected["environment_preset"], actual_seed, encode(selected)))
                 self.db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1",
                                 (json.dumps(welcome.startup_parameters(True)),))
                 self.db.commit()

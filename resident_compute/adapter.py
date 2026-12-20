@@ -271,9 +271,16 @@ class ExecutionAdapterV1:
 
     def _replace_files(self, project_id: str, files: dict[str, bytes]):
         self._quota(files)
-        self.db.execute("DELETE FROM files WHERE project_id=?", (project_id,))
-        self.db.executemany("INSERT INTO files VALUES (?,?,?,?,?)",
-                            [(project_id, name, body, _hash(body), _now()) for name, body in files.items()])
+        self.db.execute("SAVEPOINT publish_project_snapshot")
+        try:
+            self.db.execute("DELETE FROM files WHERE project_id=?", (project_id,))
+            self.db.executemany("INSERT INTO files VALUES (?,?,?,?,?)",
+                                [(project_id, name, body, _hash(body), _now()) for name, body in files.items()])
+        except BaseException:
+            self.db.execute("ROLLBACK TO publish_project_snapshot")
+            self.db.execute("RELEASE publish_project_snapshot")
+            raise
+        self.db.execute("RELEASE publish_project_snapshot")
 
     def capabilities(self, ctx: Identity):
         return self._receipt(ctx, "capabilities", {}, lambda: {
@@ -683,9 +690,16 @@ class ExecutionAdapterV1:
                     self._replace_files(row["project_id"], files)
             except (ValueError, AdapterError):
                 state = "storage_limit"
+            except sqlite3.Error as exc:
+                state = "snapshot_failure"
+                failure = str(exc).replace("\r", " ").replace("\n", " ")[:160]
+            else:
+                failure = None
             events = _json(program.events)
             program.close()
             usage = program.usage()
+            if state == "snapshot_failure":
+                usage["snapshot_failure"] = failure
             self.db.execute("UPDATE executions SET state=?,ended_utc=?,output=?,usage=? WHERE id=?",
                             (state, _now(), events, _json(usage), execution_id))
             self.active.pop(execution_id, None)

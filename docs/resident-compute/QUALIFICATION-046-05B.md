@@ -26,7 +26,7 @@ python -m unittest discover -s tests/resident_compute -v
 
 The focused command covers inherited 05A runtime behavior and the complete 05B bridge, owner, continuity, supervisor, admission and runtime qualification. Added cases verify each wait category, native process suspension/resumption, direct-stdin budget enforcement, FIFO admission and cancellation, factual ProjectStateV1 records, pending-prompt/recent-output/error observations, game save recovery, cross-process service recovery, published/unpublished owner game access, storage limits and bounded edits over code larger than the 4,096-token context. Current result: **49/49 Python tests passed in 109.294 s**. Embedded Rust VFS tests: **4/4 passed**.
 
-The accepted 046-02 integrated CPU suite passed **313 tests, 2 skipped, 190.666 s** in `evidence/046-05b/integrated-cpu-final-audit.log`. The immediately prior full run (190.731 s) is preserved as `integrated-cpu-completion.log`: it had two transient `WinError 10053` localhost fixture disconnects and one artificial absolute-deadline assertion. All three affected tests passed in isolation before the successful full rerun.
+The accepted 046-02 integrated CPU suite reported **311 passed, 2 skipped (313 total), 190.666 s** in `evidence/046-05b/integrated-cpu-final-audit.log`. The immediately prior full run (190.731 s) is preserved as `integrated-cpu-completion.log`: it had two transient `WinError 10053` localhost fixture disconnects and one artificial absolute-deadline assertion. All three affected tests passed in isolation before the successful full rerun.
 
 ## Latency investigation
 

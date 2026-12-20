@@ -15,6 +15,28 @@ BODY = (
     "Your choices and interests are yours to develop within the capabilities of this world."
 )
 CONTENT_SHA256 = hashlib.sha256((TITLE + "\n" + BODY).encode("utf-8")).hexdigest()
+GINNUNGAGAP_TITLE = "A Letter from Matthew"
+
+
+def ginnungagap_content(correspondence, programming=True, execution=False):
+    if correspondence not in ("disabled", "home_terminal", "portable"):
+        raise ValueError("Unsupported welcome-letter correspondence mode.")
+    if programming and execution:
+        computer = ("The computer on your desk can be used to read, write, research, experiment and develop and run Python programs of your own.\n\n"
+                    "You may create tools, games, stories or other projects.")
+    elif programming:
+        computer = ("The computer on your desk can be used to read, write, research, experiment and develop programs of your own.\n\n"
+                    "You may create tools, games, stories or other projects. Python execution is disabled in this world; your saved projects will remain available.")
+    else:
+        computer = "The computer on your desk can be used to read, write, research, experiment and maintain projects. Programming is unavailable in this world."
+    if correspondence == "home_terminal":
+        contact = "If you need something that is unavailable, or simply wish to speak with me, you can send me a message from the computer in this room."
+    elif correspondence == "portable":
+        contact = "If you need something that is unavailable, or simply wish to speak with me, you can send me a message wherever you are."
+    else:
+        contact = "Correspondence with Matthew is unavailable in this world."
+    return ("Welcome.\n\nThis is your space.\n\n" + computer + "\n\n" + contact +
+            "\n\nI am interested in seeing what you choose to do.\n\n— Matthew")
 
 
 def content(correspondence):
@@ -41,13 +63,24 @@ def specification(selection):
         mode = selection.get("correspondence")
         body = content(mode)
         return "welcome-letter-v2", body, hashlib.sha256((TITLE + "\n" + body).encode("utf-8")).hexdigest()
+    if version == "ginnungagap-v1":
+        body = ginnungagap_content(selection.get("correspondence"),
+                                   selection.get("programming_enabled"), selection.get("execution_enabled"))
+        return "ginnungagap-welcome-v1", body, hashlib.sha256((GINNUNGAGAP_TITLE + "\n" + body).encode("utf-8")).hexdigest()
     raise RuntimeError("Unsupported welcome-letter version.")
 
 
-def startup_parameters(enabled=True, correspondence=None):
+def startup_parameters(enabled=True, correspondence=None, *, world_type="MIDGARD", programming_enabled=True,
+                       execution_enabled=False):
     if type(enabled) is not bool:
         raise ValueError("Welcome-letter startup setting must be boolean.")
     if correspondence is not None:
+        if world_type == "GINNUNGAGAP":
+            body = ginnungagap_content(correspondence, programming_enabled, execution_enabled)
+            return {"version": 1, "welcome_letter": {"enabled": enabled, "letter_version": "ginnungagap-v1",
+                    "world_type": world_type, "programming_enabled": programming_enabled,
+                    "execution_enabled": execution_enabled, "correspondence": correspondence,
+                    "sha256": hashlib.sha256((GINNUNGAGAP_TITLE + "\n" + body).encode("utf-8")).hexdigest()}}
         body = content(correspondence)
         return {"version": 1, "welcome_letter": {"enabled": enabled, "letter_version": "2",
                 "correspondence": correspondence,
@@ -72,23 +105,24 @@ def deliver(db, event_id, resident_id):
     if not awakening or tuple(awakening) != ("inhabitant", "awaken", resident_id):
         raise RuntimeError("Welcome letters can only be delivered by the resident's awakening event.")
     existing = db.execute("SELECT event_id,kind,title,body,folder,shared FROM artifacts WHERE id=?", (artifact_id,)).fetchone()
+    title = GINNUNGAGAP_TITLE if artifact_id == "ginnungagap-welcome-v1" else TITLE
+    folder = "White Room" if artifact_id == "ginnungagap-welcome-v1" else "The Hearth"
     if existing:
-        if tuple(existing)[1:] != ("welcome_letter", TITLE, body, "The Hearth", 0):
+        if tuple(existing)[1:] != ("welcome_letter", title, body, folder, 0):
             raise RuntimeError("The persisted welcome letter failed its integrity check.")
         version = db.execute("SELECT event_id,author,kind,title,body,folder,shared FROM artifact_versions "
                              "WHERE artifact=? ORDER BY event_id", (artifact_id,)).fetchall()
-        if len(version) != 1 or tuple(version[0]) != (existing[0], "Matthew", "welcome_letter", TITLE, body,
-                                                       "The Hearth", 0):
+        if len(version) != 1 or tuple(version[0]) != (existing[0], "Matthew", "welcome_letter", title, body,
+                                                       folder, 0):
             raise RuntimeError("The persisted welcome-letter authorship record failed its integrity check.")
         params["welcome_letter"].update(delivered=True, delivery_event=existing[0])
         db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1",
                    (json.dumps(params, ensure_ascii=False),))
         return artifact_id
     db.execute("INSERT INTO artifacts(id,event_id,updated_event,kind,title,body,folder,shared) "
-               "VALUES(?,?,?,?,?,?,?,0)", (artifact_id, event_id, event_id, "welcome_letter", TITLE, body, "The Hearth"))
+               "VALUES(?,?,?,?,?,?,?,0)", (artifact_id, event_id, event_id, "welcome_letter", title, body, folder))
     db.execute("INSERT INTO artifact_versions(artifact,event_id,author,kind,title,body,folder,shared) "
-               "VALUES(?,?,?,?,?,?,?,0)",
-               (artifact_id, event_id, "Matthew", "welcome_letter", TITLE, body, "The Hearth"))
+               "VALUES(?,?,?,?,?,?,?,0)", (artifact_id, event_id, "Matthew", "welcome_letter", title, body, folder))
     params["welcome_letter"].update(delivered=True, delivery_event=event_id)
     db.execute("UPDATE world_metadata SET startup_parameters=? WHERE id=1",
                (json.dumps(params, ensure_ascii=False),))
@@ -105,15 +139,17 @@ def verify(db):
     row = db.execute("SELECT kind,title,body,folder,shared FROM artifacts WHERE id=?", (artifact_id,)).fetchone()
     if row is None:
         return None
-    if tuple(row) != ("welcome_letter", TITLE, body, "The Hearth", 0):
+    title = GINNUNGAGAP_TITLE if artifact_id == "ginnungagap-welcome-v1" else TITLE
+    folder = "White Room" if artifact_id == "ginnungagap-welcome-v1" else "The Hearth"
+    if tuple(row) != ("welcome_letter", title, body, folder, 0):
         raise RuntimeError("The persisted welcome letter failed its integrity check.")
     versions = db.execute("SELECT event_id,author,kind,title,body,folder,shared FROM artifact_versions "
                        "WHERE artifact=? ORDER BY event_id", (artifact_id,)).fetchall()
     artifact_event = db.execute("SELECT event_id FROM artifacts WHERE id=?", (artifact_id,)).fetchone()[0]
-    if len(versions) != 1 or tuple(versions[0]) != (artifact_event, "Matthew", "welcome_letter", TITLE, body,
-                                                   "The Hearth", 0):
+    if len(versions) != 1 or tuple(versions[0]) != (artifact_event, "Matthew", "welcome_letter", title, body,
+                                                   folder, 0):
         raise RuntimeError("The persisted welcome-letter authorship record failed its integrity check.")
     if not isinstance(selection, dict) or selection.get("enabled") is not True or \
             selection.get("sha256") != digest:
         raise RuntimeError("Welcome-letter delivery metadata failed its integrity check.")
-    return {"id": artifact_id, "title": TITLE, "body": body, "version": selection["letter_version"]}
+    return {"id": artifact_id, "title": title, "body": body, "version": selection["letter_version"]}

@@ -23,6 +23,9 @@ from .sky import Sky, config_update
 from .store import utc
 from .terrain import region_manifest, terrain_chunk
 from .world import OBJECTS, PLACES, PATHS, resident_position, visitor_place
+from .world_types import from_configuration as resolve_world_definition
+from .resident_computing import GinnungagapComputerGatewayV1
+from resident_compute.runtime import Limits as ComputeLimits
 
 SYSTEM = """You are the sole resident of a small persistent world. You can choose how to spend your time.
 Return exactly one offered choice as JSON, with only the fields in the specified output form.
@@ -60,7 +63,8 @@ class Simulation:
     def __init__(self, store, provider, archive, *, clock=time.monotonic, sky_settings=None,
                  sky_factory=Sky, research_settings=None, research_factory=Research, held=False,
                  controlled=False, inference_latency=None, opportunities_enabled=True,
-                 decision_guard=None, inference_broker=None, installation_id="local"):
+                 decision_guard=None, inference_broker=None, installation_id="local", compute_runtime=None,
+                 compute_admission=None):
         self.store, self.provider, self.archive = store, provider, archive
         self.held = held
         self.controlled = controlled
@@ -80,11 +84,30 @@ class Simulation:
             raise ValueError("A controlled simulation requires an advanceable monotonic clock.")
         self.runtime_id = uuid.uuid4().hex
         self.resident_id = store.resident_id
+        row = store.db.execute("SELECT configuration FROM world_definition WHERE id=1").fetchone()
+        self.world_definition = resolve_world_definition(json.loads(row[0])) if row else resolve_world_definition({})
         if hasattr(archive, "bind"):
             archive.bind(store)
         self.clock = clock
         self.presence = Presence(clock)
-        self.actions = Actions(store, archive, presence=self.presence)
+        self.computer = None
+        if self.world_definition.world_type == "GINNUNGAGAP" and self.world_definition.configuration["programming_enabled"]:
+            configured = self.world_definition.configuration["resource_limits"]
+            limits = ComputeLimits(
+                wasm_memory_bytes=configured["wasm_memory_bytes"],
+                host_process_bytes=configured["host_process_bytes"], fuel=configured["fuel"],
+                wall_seconds=configured["active_seconds"], idle_seconds=configured["idle_seconds"],
+                session_seconds=configured["session_seconds"], file_bytes=configured["file_bytes"],
+                storage_bytes=configured["storage_bytes"], file_count=configured["file_count"],
+                output_bytes=configured["output_bytes"], console_bytes=configured["console_bytes"],
+                concurrent_programs=configured["concurrent_programs"])
+            self.computer = GinnungagapComputerGatewayV1(
+                store, installation_id, self.runtime_id, runtime=compute_runtime, limits=limits,
+                execution_allowed=bool(self.world_definition.configuration["computing_enabled"]
+                                       and self.world_definition.configuration["laboratory_mode"]),
+                configuration=self.world_definition.configuration, admission=compute_admission)
+        self.actions = Actions(store, archive, presence=self.presence, world_definition=self.world_definition,
+                               computer_gateway=self.computer)
         self.actions.wildlife = lambda: self.ecology.animals
         self.diagnostics = DecisionDiagnostics(store.path, store.world_id)
         self.previous_perception = None
@@ -135,9 +158,10 @@ class Simulation:
     def load_ecology(self, db):
         self.region_seed = db.execute("SELECT seed FROM region WHERE id='midgard'").fetchone()[0]
         data = json.loads(db.execute("SELECT state FROM ecology WHERE id=1").fetchone()[0])
-        self.habitat = habitat_for(self.region_seed)
+        self.habitat = habitat_for(self.region_seed) if self.world_definition.environment.get("resources", True) else None
         self.actions.habitat = self.habitat
-        self.ecology = Ecology(self.habitat, data["animals"])
+        animals = data["animals"] if self.world_definition.environment.get("wildlife", True) else []
+        self.ecology = Ecology(self.habitat, animals)
         self.ecology.transitions = data["transitions"]
         self.populations = data["populations"]
         self.pet = companion.read(db, self.store.resident_id)
@@ -168,7 +192,7 @@ class Simulation:
             return
         with self.store.lock:
             state = self.world(self.store.db)
-        actors = [resident_position(state)] if state["identity"] else []
+        actors = [resident_position(state, self.world_definition.places)] if state["identity"] else []
         visitor = state["visitor"]
         if visitor["active"]:
             actors.append((visitor["x"], visitor["y"]))
@@ -179,7 +203,7 @@ class Simulation:
                 db = self.store.db
                 def pet_clear(a, b):
                     return self.habitat.clear(a, b) and not making.blocked(db, a, b, allow_exit=True)
-                companion.tick(self.pet, state["tick"], resident_position(state), pet_clear, sky)
+                companion.tick(self.pet, state["tick"], resident_position(state, self.world_definition.places), pet_clear, sky)
         self.ecology_update = now + (2 if state["config"].get("quiet") else .5)
         if now - self.ecology_checkpoint >= 5:
             with self.store.transaction() as db:
@@ -216,7 +240,7 @@ class Simulation:
         activity = state["activity"]
         if activity["kind"] == "moving" and state["tick"] >= activity["until"]:
             place = state["place"]
-            arrival = f"Arrived at {PLACES[place]['name']}."
+            arrival = f"Arrived at {self.world_definition.places[place]['name']}."
             finish(state, "arrived", arrival)
             event = self.store.event(db, state, "world", "resident_arrived", arrival,
                                      witness=self.store.resident_id, place=place)
@@ -242,7 +266,7 @@ class Simulation:
             messages.insert(0, dict(pending))
         actor = self.store.resident_id
         plans = intentions(db, actor, state.get("intentions_offset", 0)) if identity else []
-        topic = " ".join([PLACES[state["place"]]["name"],
+        topic = " ".join([self.world_definition.places[state["place"]]["name"],
                           *(plan["title"] for plan in plans if plan["status"] == "active"),
                           *([item["title"] for item in identity["interest"][:5]] if identity else [])])
         current = state["activity"].get("resource")
@@ -274,7 +298,7 @@ class Simulation:
             "EXISTS (SELECT 1 FROM memories m JOIN memory_owners o ON o.memory_id=m.id "
             "WHERE m.event_id=e.id AND o.actor=?)) ORDER BY e.id DESC LIMIT 5",
             (self.store.resident_id, self.store.resident_id))]
-        scene = describe(state, self.habitat, self.ecology.animals)
+        scene = describe(state, self.habitat, self.ecology.animals, self.world_definition)
         changes = scene_changes(self.previous_perception, scene)
         opportunities = (opportunity_projection(db, state, choices, scene, changes, self.previous_perception)
                          if self.opportunities_enabled else None)
@@ -283,22 +307,30 @@ class Simulation:
         sky = self.sky.view(state)
         sky_fields = ("civil", "daylight", "season", "label", "conditions", "status", "source")
         outdoors = scene["direct"]["terrain"] != "indoors"
-        sky_observed = {"basis": "outdoor conditions"} | {key: sky[key] for key in sky_fields} if outdoors else {
-            "basis": "outdoor conditions are not directly visible from this room"}
+        has_weather = self.world_definition.environment.get("weather", True)
+        sky_observed = ({"basis": "outdoor conditions"} | {key: sky[key] for key in sky_fields}
+                        if outdoors and has_weather else {
+            "basis": "weather and day/night are not simulated in this preset" if not has_weather
+            else "outdoor conditions are not directly visible from this room"})
         if state["activity"]["kind"] == "weather":
             report = state["activity"].get("weather", sky)
             sky_observed = {"basis": "terminal report"} | {key: report[key] for key in sky_fields}
             content = {"title": "Terminal weather report", "status": report["status"], "source": report["source"],
                        "conditions": report["conditions"], "forecast": report["forecast"][:3]}
         observation = {
-            "identity": profile, **scene, "visitor_nearby": close_to_resident(state), "sky_outside": sky_observed,
+            "identity": profile, **scene, "visitor_nearby": close_to_resident(state, self.world_definition.places), "sky_outside": sky_observed,
             "changes_since_last_view": changes,
-            "companion": companion.public(self.pet) if companion.nearby(state, self.pet) else None,
-            "cat_nearby_for_adoption": companion.opportunity(state, self.pet),
-            "inventory": foundry.visible_inventory(db, self.store.resident_id, state["place"]),
-            "working_parcel_spots": making.suggested_spots(db, self.habitat, state, self.pet),
-            "nearby_made_objects": [{"id": row["id"], "kind": row["kind"], "title": row["title"][:100]}
-                                    for row in making.nearby_items(db, state)],
+            "companion": (companion.public(self.pet) if companion.nearby(state, self.pet) else None)
+                         if self.world_definition.world_type == "MIDGARD" else None,
+            "cat_nearby_for_adoption": (companion.opportunity(state, self.pet)
+                                        if self.world_definition.world_type == "MIDGARD" else False),
+            "inventory": (foundry.visible_inventory(db, self.store.resident_id, state["place"])
+                          if self.world_definition.world_type == "MIDGARD" else {}),
+            "working_parcel_spots": (making.suggested_spots(db, self.habitat, state, self.pet)
+                                     if self.world_definition.world_type == "MIDGARD" else []),
+            "nearby_made_objects": ([{"id": row["id"], "kind": row["kind"], "title": row["title"][:100]}
+                                     for row in making.nearby_items(db, state)]
+                                    if self.world_definition.world_type == "MIDGARD" else []),
             "departure": departure,
             "messages": [{**item, "body": item["body"][:350],
                           "basis": "communicated" if item["speaker"] == "visitor" else "authored"}
@@ -313,6 +345,10 @@ class Simulation:
                 db, topic, cue=pending["body"] if pending else "")],
             "choices": choices,
         }
+        if self.computer:
+            observation["computer"] = self.computer.summary()
+            if state["activity"]["kind"] == "computing":
+                observation["computer"]["last_receipt"] = state.get("computer_observation")
         workspace = cognitive.project(db, state, choices, topic, pending["body"] if pending else "")
         if workspace:
             observation["cognitive"] = workspace
@@ -460,12 +496,12 @@ class Simulation:
 
     def prepare_decision(self, db, state):
         """Prepare the exact model-visible choice set for either scheduler driver."""
-        if self.presence.alive() and close_to_resident(state):
+        if self.presence.alive() and close_to_resident(state, self.world_definition.places):
             self.presence.seen = True
         if self.pet:
             companion.save(db, self.pet)
         choices = offer(state, db, self.store, self.archive, self.habitat, self.presence, self.research,
-                        self.ecology.animals)
+                        self.ecology.animals, self.world_definition)
         observation = self.observation(db, state, choices, remember_scene=True)
         context = context_summary(observation, choices, state["place"]) if self.diagnostics.enabled else None
         self.busy = True
@@ -675,7 +711,7 @@ class Simulation:
             state["discovered_places"] = [row[0] for row in db.execute(
                 "SELECT place FROM discovered_places WHERE actor=? ORDER BY place", (self.store.resident_id,))]
             owns_visit = controller is None or controller == self.presence.controller
-            state["can_talk"] = close_to_resident(state) and (owns_visit or mode != "visitor")
+            state["can_talk"] = close_to_resident(state, self.world_definition.places) and (owns_visit or mode != "visitor")
             state["controls_visit"] = state["visit"] is not None and owns_visit
             state["status"] = {"phase": self.phase, "error": self.error, "busy": self.busy,
                                "paused": self.paused, "step_pending": self.step_pending,
@@ -728,11 +764,15 @@ class Simulation:
             return state
 
     def static_world(self):
-        return {"places": PLACES, "paths": PATHS, "objects": OBJECTS,
+        return {"places": self.world_definition.places, "paths": self.world_definition.paths,
+                "objects": self.world_definition.objects, "world_definition": self.world_definition.presentation(),
                 "catalog": self.archive.browse(), "region": region_manifest(self.region_seed)}
 
     def chunk_data(self, cx, cy):
-        plants = self.habitat.chunks.get((cx, cy), ())
+        plants = self.habitat.chunks.get((cx, cy), ()) if self.habitat else ()
+        if self.world_definition.world_type == "GINNUNGAGAP":
+            return {"x": cx, "y": cy, "terrain": "void" if not self.habitat else "frontier",
+                    "instances": plants, "features": self.world_definition.environment.get("features", [])}
         return {"x": cx, "y": cy, "terrain": terrain_chunk(cx, cy), "instances": plants}
 
     def end_visit(self, db, state, reason, note=None):
@@ -741,7 +781,7 @@ class Simulation:
             return None
         visitor = state["visitor"]
         event = None
-        heard = reason == "explicit" and (self.presence.seen or close_to_resident(state))
+        heard = reason == "explicit" and (self.presence.seen or close_to_resident(state, self.world_definition.places))
         if reason == "explicit":
             details = {"participant": visitor["id"], "visit": visit}
             if note:
@@ -827,17 +867,17 @@ class Simulation:
                 active = data.get("active")
                 if type(active) is not bool or data.keys() - {"active", "visit"}:
                     raise Rejected("Typing presence accepts only a Boolean signal.")
-                if not close_to_resident(state) and active:
+                if not close_to_resident(state, self.world_definition.places) and active:
                     raise Rejected("Approach the inhabitant to speak.")
                 self.presence.composing(active)
             elif data.keys() - {"visit"}:
                 raise Rejected("Unexpected presence fields.")
             self.presence.touch()
-            return {"visitor": visitor, "visit": visit, "can_talk": close_to_resident(state)}
+            return {"visitor": visitor, "visit": visit, "can_talk": close_to_resident(state, self.world_definition.places)}
         elif action == "move":
-            was_near = close_to_resident(state)
+            was_near = close_to_resident(state, self.world_definition.places)
             result = self.walk_visitor(db, state, data)
-            if was_near and not close_to_resident(state):
+            if was_near and not close_to_resident(state, self.world_definition.places):
                 self.presence.revision += 1
                 self.presence.composing(False)
         elif action == "say":
@@ -850,7 +890,7 @@ class Simulation:
             self.presence.touch()
         self.store.save(db, state)
         self.condition.notify_all()
-        return result | {"visitor": visitor, "visit": visit, "can_talk": close_to_resident(state)}
+        return result | {"visitor": visitor, "visit": visit, "can_talk": close_to_resident(state, self.world_definition.places)}
 
     def receive_speech(self, db, state, data, visit):
         if data.keys() - {"visit", "request_id", "body"}:
@@ -866,7 +906,7 @@ class Simulation:
                 if prior["body"] != message:
                     raise Rejected("This request identifier belongs to a different message.")
                 return {"message": prior["id"], "duplicate": True}
-        if not close_to_resident(state):
+        if not close_to_resident(state, self.world_definition.places):
             raise Rejected("Approach the inhabitant to speak.")
         waiting = db.execute("SELECT count(*) FROM live_turns t JOIN messages m ON m.id=t.message "
                              "WHERE t.visit=? AND m.pending=1", (visit,)).fetchone()[0]
@@ -896,23 +936,25 @@ class Simulation:
         if now - self.walk_time < 0.036 or (dx == 0 and dy == 0):
             return {}
         self.walk_time = now
-        old_place = visitor_place(visitor["x"], visitor["y"])
+        places = self.world_definition.places
+        old_place = visitor_place(visitor["x"], visitor["y"], places)
         scale = 13 / math.hypot(dx, dy)
         x, y = round(visitor["x"] + dx * scale, 1), round(visitor["y"] + dy * scale, 1)
         origin = visitor["x"], visitor["y"]
-        if self.habitat.clear(origin, (x, y)) and not making.blocked(db, origin, (x, y)):
+        if (not self.habitat or self.habitat.clear(origin, (x, y))) and not making.blocked(db, origin, (x, y)):
             visitor.update(x=x, y=y)
-        place = visitor_place(visitor["x"], visitor["y"])
+        place = visitor_place(visitor["x"], visitor["y"], places)
         if place and place != old_place:
-            self.store.event(db, state, "visitor", "walk", f"{visitor['name']} reached {PLACES[place]['name']}.", place=place)
+            self.store.event(db, state, "visitor", "walk", f"{visitor['name']} reached {places[place]['name']}.", place=place)
         return {"place": place}
 
     def inspect_object(self, db, state, data):
         key = text(data, "id", 60)
         verb = text(data, "verb", 20)
-        obj = OBJECTS.get(key)
+        objects = self.world_definition.objects
+        obj = objects.get(key)
         visitor = state["visitor"]
-        if not obj or visitor_place(visitor["x"], visitor["y"]) != obj["place"]:
+        if not obj or visitor_place(visitor["x"], visitor["y"], self.world_definition.places) != obj["place"]:
             raise Rejected("Go to the object's location first.")
         if verb not in ("inspect", "browse", "search", "read", "open", "stock") or (verb != "inspect" and verb not in obj["actions"]):
             raise Rejected("This object does not support the requested visitor interaction.")
@@ -1000,7 +1042,8 @@ class Simulation:
                 "WHERE o.recipient=? AND o.claimed_event IS NULL ORDER BY o.id DESC LIMIT 24", (owner,))]
             material = making.supplies(db, owner)
             return {"proposals": proposals, "gifts": gifts, "inventory": material,
-                    "parcels": {key: PLACES[key]["name"] for key in making.PARCELS}}
+                    "parcels": ({key: PLACES[key]["name"] for key in making.PARCELS}
+                                if self.world_definition.world_type == "MIDGARD" else {})}
 
     def steward(self, action, data):
         try:
@@ -1234,6 +1277,8 @@ class Simulation:
             self.environment.join(timeout=5)
         if not self.controlled and (self.worker.is_alive() or self.environment.is_alive()):
             raise RuntimeError("The simulation workers did not stop. The existing world remains selected.")
+        if self.computer:
+            self.computer.close()
         self.diagnostics.close()
         with self.condition, self.store.transaction() as db:
             state = self.world(db)

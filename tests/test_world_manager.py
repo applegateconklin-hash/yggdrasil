@@ -141,6 +141,25 @@ class ManagedWorldsTests(unittest.TestCase):
         self.assertNotIn("identity", config)
         self.assertNotIn("journal", config)
 
+    def test_ginnungagap_type_and_preset_are_selectable_persisted_and_fresh_preserves_them(self):
+        created = self.execute("create", name="Ginnungagap Void", classification="test", confirm=True,
+            world_definition={"version": 1, "world_type": "GINNUNGAGAP", "environment_preset": "VOID",
+                              "seed": 460605})["created"]
+        self.execute("switch", target=created)
+        self.assertEqual(self.active.world_definition.world_type, "GINNUNGAGAP")
+        self.assertEqual(self.active.world_definition.environment_preset, "VOID")
+        self.assertIn("ginnungagap_computer", self.active.world_definition.objects)
+        self.assertNotIn("crossroads", self.active.world_definition.places)
+        fresh = self.execute("fresh", name="Ginnungagap fresh", confirm=True)
+        self.assertEqual(fresh["cutover"], "fresh")
+        self.assertEqual(self.active.world_definition.world_type, "GINNUNGAGAP")
+        self.assertEqual(self.active.world_definition.environment_preset, "VOID")
+        with self.active.store.lock:
+            saved = json.loads(self.active.store.db.execute(
+                "SELECT configuration FROM world_definition WHERE id=1").fetchone()[0])
+        self.assertEqual(saved["world_type"], "GINNUNGAGAP")
+        self.assertEqual(saved["environment_preset"], "VOID")
+
     def test_restart_checkpoints_and_lineage_rejection(self):
         original = self.active
         saved_history = self.historical()
@@ -474,18 +493,22 @@ class ManagedWorldsTests(unittest.TestCase):
             self.assertEqual(memory_count, 0)
             self.assertEqual(world_profile["provenance"]["run_id"], run_id)
 
-    def test_schema_17_staged_upgrade_adds_optional_startup_metadata_without_state_changes(self):
+    def test_schema_15_staged_upgrade_adds_startup_and_world_definition_without_state_changes(self):
         with self.active.store.lock:
             state_before = self.active.store.state(self.active.store.db)
             self.active.store.db.execute("ALTER TABLE world_metadata DROP COLUMN startup_parameters")
             self.active.store.db.execute("ALTER TABLE world_metadata DROP COLUMN startup_profile")
-            self.active.store.db.execute("DELETE FROM schema_migrations WHERE version IN (16,17)")
+            self.active.store.db.execute("DROP TABLE world_definition")
+            self.active.store.db.execute("DELETE FROM schema_migrations WHERE version IN (16,17,18)")
             self.active.store.db.execute("PRAGMA user_version=15")
             self.active.store.db.commit()
             migrations.upgrade(self.active.store.db)
             self.assertEqual(self.active.store.state(self.active.store.db), state_before)
-            self.assertEqual(self.active.store.db.execute("PRAGMA user_version").fetchone()[0], 17)
+            self.assertEqual(self.active.store.db.execute("PRAGMA user_version").fetchone()[0], 18)
             self.assertEqual(self.active.store.db.execute(
                 "SELECT startup_profile FROM world_metadata WHERE id=1").fetchone()[0], "{}")
             self.assertEqual(self.active.store.db.execute(
                 "SELECT startup_parameters FROM world_metadata WHERE id=1").fetchone()[0], "{}")
+            definition = json.loads(self.active.store.db.execute(
+                "SELECT configuration FROM world_definition WHERE id=1").fetchone()[0])
+            self.assertEqual((definition["world_type"], definition["environment_preset"]), ("MIDGARD", "DEFAULT"))
