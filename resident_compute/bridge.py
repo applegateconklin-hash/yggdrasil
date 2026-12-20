@@ -14,8 +14,9 @@ class Principal:
     runtime_incarnation: str
 
 class ResidentComputeBridgeV1:
+    """Version-1 bridge; 06A adds explicitly authored project objectives."""
     contract_version=1
-    ACTIONS=("computer_open","computer_close","computer_status","project_create","project_list","project_open","project_close","project_abandon","project_facts","file_create","file_list","file_read","file_edit","file_rename","file_delete","revision_save","revision_compare","revision_restore","program_run","program_input","program_output","program_status","program_stop","program_suspend","program_resume","program_save","reference_search","reference_read")
+    ACTIONS=("computer_open","computer_close","computer_status","project_create","project_list","project_open","project_close","project_abandon","project_objective","project_facts","file_create","file_list","file_read","file_edit","file_rename","file_delete","revision_save","revision_compare","revision_restore","program_run","program_input","program_output","program_status","program_stop","program_suspend","program_resume","program_save","reference_search","reference_read")
     def __init__(self, adapter:ExecutionAdapterV1, principal:Principal, result_bytes=6000):
         self.adapter,self.principal=adapter,principal
         self.adapter.bind_runtime_incarnation(principal.runtime_incarnation)
@@ -113,6 +114,8 @@ class ResidentComputeBridgeV1:
                 purpose_row=self._state.execute("SELECT value FROM bridge_state WHERE key=?",(self._scope+"/purpose/"+self.active_project,)).fetchone()
                 self.active_purpose=purpose_row[0] if purpose_row else None; self._persist()
             elif action=="project_abandon": result=self.project_state.abandon(ctx,project())
+            elif action=="project_objective": result=self.project_state.record_objective(ctx,project(),args.get("text"),
+                status=args.get("status","open"),objective_id=args.get("objective_id"))
             elif action=="project_facts": result=self.project_state.read(ctx,project())
             elif action=="project_close":
                 result=self.adapter.close_project(ctx,args.get("project_id",project())); self.active_project=self.current_file=None; self._persist()

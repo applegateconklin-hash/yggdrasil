@@ -337,6 +337,6 @@ test_process_world_records_mail_inventory_and_memory_stay_world_scoped (test_wor
 test_two_registered_worlds_run_and_pause_independently (test_world_workers.ConcurrentWorldWorkerTests.test_two_registered_worlds_run_and_pause_independently) ... ok
 
 ----------------------------------------------------------------------
-Ran 332 tests in 227.541s
+Ran 332 tests in 230.992s
 
 OK (skipped=2)

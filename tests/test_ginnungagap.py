@@ -104,6 +104,14 @@ class GinnungagapTests(unittest.TestCase):
                     created = simulation.computer.dispatch("project_create",
                         {"name": "resident-project", "purpose": "Finish my small original game."}, "continuity-project")
                     project = created["result"]["project_id"]
+                    objective = simulation.computer.dispatch("project_objective", {"project_id": project,
+                        "text": "Add another room to the original game."}, "continuity-objective-open")
+                    completed_objective = simulation.computer.dispatch("project_objective", {"project_id": project,
+                        "objective_id": objective["result"]["objective"]["id"],
+                        "text": "Add another room to the original game.", "status": "completed"},
+                        "continuity-objective-completed")
+                    outstanding = simulation.computer.dispatch("project_objective", {"project_id": project,
+                        "text": "Write the ending."}, "continuity-objective-outstanding")
                     first = simulation.computer.dispatch("file_create", {"project_id": project,
                         "path": "main.py", "text": "raise ValueError('remember this error')\n"}, "continuity-source-error")
                     digest = first["result"]["sha256"]
@@ -151,6 +159,13 @@ class GinnungagapTests(unittest.TestCase):
                 self.assertEqual(projection["active_project"]["id"], project)
                 self.assertEqual(projection["active_project"]["authored_purpose"], "Finish my small original game.")
                 self.assertEqual(projection["active_project"]["status"], "abandoned")
+                self.assertEqual(projection["outstanding_objectives"], [{
+                    "id": outstanding["result"]["objective"]["id"],
+                    "text": "Write the ending.",
+                    "updated_utc": outstanding["result"]["objective"]["updated_utc"]}])
+                self.assertEqual(objective["result"]["objective"]["id"],
+                                 completed_objective["result"]["objective"]["id"])
+                self.assertEqual(completed_objective["result"]["objective"]["status"], "completed")
                 self.assertEqual(projection["last_edited_file"], "main.py")
                 self.assertEqual(projection["last_successful_revision_id"],
                                  successful_revision["result"]["revision_id"])
@@ -161,6 +176,16 @@ class GinnungagapTests(unittest.TestCase):
                 self.assertIn("remember this error", projection["relevant_error"]["excerpt"])
                 self.assertLessEqual(len(observation.encode("utf-8")),
                                      store.state(db)["config"].get("observation_bytes", 7296))
+                prior_runtime = simulation.runtime_id
+                world_id, world_path = store.world_id, store.path
+                simulation.stop()
+                store = Store(world_path, create=False, expected_world=world_id)
+                simulation = Simulation(store, MockProvider(), LocalArchive(), held=True, compute_runtime=runtime)
+                self.assertNotEqual(simulation.runtime_id, prior_runtime)
+                recovered = simulation.computer.continuity_observation()
+                self.assertEqual(recovered["active_project"]["id"], project)
+                self.assertEqual(recovered["outstanding_objectives"][0]["id"],
+                                 outstanding["result"]["objective"]["id"])
             finally:
                 simulation.stop()
 

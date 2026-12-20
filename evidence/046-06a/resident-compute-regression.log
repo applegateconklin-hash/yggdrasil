@@ -55,6 +55,6 @@ test_wait_kinds_and_explicit_suspension_are_accounted_separately (test_session_c
 test_reduced_process_memory_limit_terminates_allocation_child (test_win_job.WindowsJobTests.test_reduced_process_memory_limit_terminates_allocation_child) ... ok
 
 ----------------------------------------------------------------------
-Ran 55 tests in 107.168s
+Ran 55 tests in 113.474s
 
 OK

@@ -15,6 +15,6 @@ test_three_synthetic_worlds_have_isolated_concurrent_programs_and_admission (tes
 test_world_resource_limits_reach_private_wasi_runtime (tests.test_ginnungagap.GinnungagapTests.test_world_resource_limits_reach_private_wasi_runtime) ... ok
 
 ----------------------------------------------------------------------
-Ran 15 tests in 67.048s
+Ran 15 tests in 61.760s
 
 OK

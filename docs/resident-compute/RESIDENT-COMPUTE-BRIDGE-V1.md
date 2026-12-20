@@ -7,7 +7,7 @@ Each `dispatch(action, args, request_id)` returns a bounded JSON receipt with co
 | Action group | Actions |
 | --- | --- |
 | Computer | `computer_open`, `computer_close`, `computer_status` |
-| Projects | `project_create`, `project_list`, `project_open`, `project_close`, `project_abandon`, `project_facts` |
+| Projects | `project_create`, `project_list`, `project_open`, `project_close`, `project_abandon`, `project_objective`, `project_facts` |
 | Files | `file_create`, `file_list`, `file_read`, `file_edit`, `file_rename`, `file_delete` |
 | History | `revision_save`, `revision_compare`, `revision_restore` |
 | Execution | `program_run`, `program_input`, `program_output`, `program_status`, `program_stop`, `program_suspend`, `program_resume`, `program_save` |
@@ -18,6 +18,10 @@ Each `dispatch(action, args, request_id)` returns a bounded JSON receipt with co
 Execution starts classify interactive waits as `resident_inference`; owner player sessions classify them as `owner_interaction`. Usage receipts separately report those wait durations, active execution, startup, program suspension and total session lifetime. `program_suspend` supports both a running worker and a worker at `input()`. `program_resume` resumes the worker and restores its previous wait kind. Suspended programs retain their resident/world/host reservation and count against total session lifetime.
 
 `project_facts` implements [ProjectStateV1](PROJECT-STATE-V1.md). It exposes source-linked records for resident-authored project facts, current files, revisions, actual execution results and diagnostics, game-authored save operations, last edits, matched successful revisions, abandonment and voluntary project resumption.
+
+## 046-06A simulation extension
+
+The simulation-owned bridge derives identity from its `Store` and runtime incarnation. `project_objective` creates or updates one resident-authored objective with an explicit `open`, `completed`, or `abandoned` status and operation attribution. `ProjectStateV1` stores the bounded history. `ProjectContinuityObservationV1` presents up to four open objectives only while the resident is using the computer; it does not infer or create objectives.
 
 ## Owner player interface reservation
 

@@ -136,6 +136,10 @@ class GinnungagapComputerGatewayV1:
         current_revision = next((item["id"] for item in reversed(revisions)
                                  if item["sha256"] == facts["source_project_sha256"]), None)
         successful = facts["last_successful_execution"]
+        outstanding_objectives = [{"id": item["id"], "text": item["text"][:160],
+                                   "updated_utc": item["updated_utc"]}
+                                  for item in facts["resident_authored_objectives"]
+                                  if item["status"] == "open"][-4:]
         attempts = facts["execution_attempts"][-2:]
         relevant_error = next(({"execution_id": item["execution_id"],
                                 "excerpt": item["error_excerpt"][-220:]}
@@ -167,6 +171,7 @@ class GinnungagapComputerGatewayV1:
             "last_edited_file": (facts["last_edited_file"]["path"] if facts["last_edited_file"] else None),
             "current_revision_id": current_revision,
             "last_successful_revision_id": successful.get("matching_revision_id") if successful else None,
+            "outstanding_objectives": outstanding_objectives,
             "recent_execution_results": recent_attempts,
             "relevant_error": relevant_error,
             "pending_input": pending_input,
@@ -180,7 +185,7 @@ class GinnungagapComputerGatewayV1:
         actions = set(ResidentComputeBridgeV1.ACTIONS)
         if not self.projects_enabled:
             actions -= {"project_create", "project_list", "project_open", "project_close", "project_abandon",
-                        "project_facts", "file_create", "file_list", "file_read", "file_edit", "file_rename",
+                        "project_objective", "project_facts", "file_create", "file_list", "file_read", "file_edit", "file_rename",
                         "file_delete", "revision_save", "revision_compare", "revision_restore"}
         if not self.programming_enabled:
             actions -= {"program_run", "program_input", "program_output", "program_status", "program_stop",
