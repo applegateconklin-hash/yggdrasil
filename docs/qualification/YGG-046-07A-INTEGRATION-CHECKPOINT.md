@@ -152,6 +152,14 @@ attempt using that archive stopped before launch for this reason. Earlier
 rehearsal attempts also exposed and corrected synthetic schema-18 lineage,
 welcome-letter, and actor-ID mismatches; no owner data was touched.
 
+A targeted read-only comparison also hashed the installed `server.py`,
+`migrations.py`, `world_manager.py`, `web/app.js`, `web/index.html`, and
+`Launch-World-Lab.pyw` files. None matched the corresponding tracked file at
+`b016c80`, `212aebc`, or this integration head (`Launch-World-Lab.pyw` was
+compared with the source `Launch-Yggdrasil.pyw`). These six results support
+the package mismatch diagnosis but do not identify the original build source.
+The comparison did not read or copy the installed `data/` directory.
+
 One earlier World Manager browser attempt also failed only because its
 assertion expected a welcome-letter version of `1`; the created disposable
 world correctly showed version `2`. The check was changed to assert the
