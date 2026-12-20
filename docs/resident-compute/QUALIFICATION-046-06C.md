@@ -12,7 +12,7 @@ The first passing run is in [cpu-fairness.json](../../evidence/046-06c/cpu-fairn
 
 - Demonstrate real volume-full behavior on a bounded disposable volume without filling the primary host volume, then qualify snapshot publication and restart recovery.
 - Measure repeated CPU-bound fairness and a no-contention interactive baseline.
-- Measure complete model request tokens and implement deterministic budgeting with required-field preservation.
+- Implement deterministic model context budgeting with required-field preservation. The first complete serialized-request measurement is in [model-request.json](../../evidence/046-06c/model-request.json). The synthetic initial request used 3,030 tokenizer tokens, or 3,670 with the configured 640-token response allowance. The project-continuity request used 3,566 tokens, or **4,206** with the response allowance, exceeding the configured 4,096 context by 110. These are wire-JSON counts; Ollama's model chat template is not yet measured. The current byte-budget heuristic is insufficient for this case.
 - Assemble release-bound independent containment review materials. Independent approval is a separate gate.
 
 Production execution remains disabled. All current 06C fixtures are synthetic and use no model inference or GPU.

@@ -1,0 +1,75 @@
+"""Measure complete synthetic Ollama wire requests with the verified installed tokenizer."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import sys
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from tools.ginnungagap import demo
+from tools.ginnungagap.model_context_qualification import installed_vocab, run_probe
+from yggdrasil.actions import schema
+from yggdrasil.simulation import SYSTEM
+from yggdrasil.world_manager import default_model_settings
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--model-blob", type=Path, required=True)
+    parser.add_argument("--manifest", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    vocab, model_identity = installed_vocab(args.model_blob.resolve(), args.manifest.resolve())
+    captured = []
+    with tempfile.TemporaryDirectory(prefix="ygg-046-06c-request-") as temporary:
+        demo.main(Path(temporary) / "demo.json", observation_sink=captured)
+    settings = default_model_settings()
+    texts = []
+    samples = []
+    for item in captured:
+        observation = json.loads(item["text"])
+        actions = schema(observation["choices"])
+        request = {"model": "qwen3.8:27b",
+                   "messages": [{"role": "system", "content": SYSTEM},
+                                {"role": "user", "content": item["text"]}],
+                   "stream": False, "think": settings["thinking"], "format": actions,
+                   "keep_alive": "2m", "options": {"num_ctx": settings["context"],
+                                                   "num_predict": settings["tokens"],
+                                                   "temperature": settings["temperature"]}}
+        wire = json.dumps(request, ensure_ascii=False).encode("utf-8")
+        parts = {"system": SYSTEM, "observation": item["text"],
+                 "format_schema": json.dumps(actions, ensure_ascii=False),
+                 "wire_json": wire.decode("utf-8")}
+        for key, value in parts.items():
+            texts.append({"name": item["name"] + ":" + key, "text": value})
+        samples.append({"name": item["name"], "wire_bytes": len(wire),
+                        "wire_sha256": hashlib.sha256(wire).hexdigest(),
+                        "schema_choice_count": len(observation["choices"]),
+                        "configured_context_tokens": settings["context"],
+                        "configured_output_tokens": settings["tokens"]})
+    probe = run_probe(vocab, texts)
+    counts = {part["name"]: part["token_count"] for part in probe["observations"]}
+    for sample in samples:
+        sample["token_counts"] = {key: counts[sample["name"] + ":" + key]
+                                  for key in ("system", "observation", "format_schema", "wire_json")}
+        sample["wire_plus_output_tokens"] = sample["token_counts"]["wire_json"] + settings["tokens"]
+        sample["wire_plus_output_fits_context"] = sample["wire_plus_output_tokens"] <= settings["context"]
+    report = {"contract": "YGG-046-06C-MODEL-REQUEST-1", "synthetic": True,
+              "model": model_identity, "samples": samples,
+              "serialization": "Python json.dumps(..., ensure_ascii=False) of Ollama /api/chat payload",
+              "limits": ["Wire JSON token counts include system text, observation/history/computer state, "
+                         "action schema, options and configured output allowance.",
+                         "Ollama converts the wire payload into a model chat template; template token count is not measured.",
+                         "No model weights were loaded for inference and no GPU was used."]}
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    print(json.dumps({"samples": samples}))
+
+
+if __name__ == "__main__":
+    main()

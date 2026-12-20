@@ -1,0 +1,57 @@
+{
+  "contract": "YGG-046-06C-MODEL-REQUEST-1",
+  "synthetic": true,
+  "model": {
+    "model": "qwen3.8:27b",
+    "model_layer_sha256": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
+    "model_layer_size_bytes": 16810714464,
+    "model_file_sha256_verified": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
+    "model_blob_sha256_seconds": 10.91,
+    "gguf_tokenizer_model": "gpt2",
+    "gguf_pretokenizer": "qwen35",
+    "vocabulary_size": 248320,
+    "merge_count": 247587,
+    "bos_token_id": 248044,
+    "add_bos_token": false
+  },
+  "samples": [
+    {
+      "name": "initial_computer_capabilities",
+      "wire_bytes": 11705,
+      "wire_sha256": "6fdff2ef9bc83e3ba24d751824b92c64e05ae8c32a61225fb95bc4e3549a5a53",
+      "schema_choice_count": 29,
+      "configured_context_tokens": 4096,
+      "configured_output_tokens": 640,
+      "token_counts": {
+        "system": 457,
+        "observation": 1576,
+        "format_schema": 780,
+        "wire_json": 3030
+      },
+      "wire_plus_output_tokens": 3670,
+      "wire_plus_output_fits_context": true
+    },
+    {
+      "name": "project_continuity_after_unrelated_activity",
+      "wire_bytes": 12884,
+      "wire_sha256": "90aa7b96d346318ecfd48702f50d7d109908fa597aff0f68a6602de2fd392c3b",
+      "schema_choice_count": 29,
+      "configured_context_tokens": 4096,
+      "configured_output_tokens": 640,
+      "token_counts": {
+        "system": 457,
+        "observation": 2094,
+        "format_schema": 780,
+        "wire_json": 3566
+      },
+      "wire_plus_output_tokens": 4206,
+      "wire_plus_output_fits_context": false
+    }
+  ],
+  "serialization": "Python json.dumps(..., ensure_ascii=False) of Ollama /api/chat payload",
+  "limits": [
+    "Wire JSON token counts include system text, observation/history/computer state, action schema, options and configured output allowance.",
+    "Ollama converts the wire payload into a model chat template; template token count is not measured.",
+    "No model weights were loaded for inference and no GPU was used."
+  ]
+}
