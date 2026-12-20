@@ -459,7 +459,7 @@ export function createTestLabConsole({api, report, onNavigate}) {
       field("Model", selectInput("model", modelChoices, draft.model)),
       field("Execution mode", selectInput("device", [["cpu", "CPU"], ["gpu", caps?.can_start_gpu ? "GPU" : "GPU · local owner only"],
         ...(caps?.mock_available ? [["mock", "Mock fixture"]] : [])], draft.device),
-        draft.device === "gpu" ? "GPU telemetry and local model are checked at Start." : ""),
+        draft.device === "gpu" ? "Local Administrator Start creates and consumes one signed receipt for this exact run. No calendar or after-hours check is added. The existing private key must be present; a missing key blocks Start. GPU telemetry, model profile and the worker lease are checked at Start and during the run." : ""),
       field("Accepted decisions per arm", textInput("decisions", draft.decisions, "number"), "1–1,000 per arm."),
       field("Arm count", selectInput("arm_count", [1, 2, 3, 4].map(n => [String(n), String(n)]), draft.arms.length)));
     experiment.append(primaryFields);

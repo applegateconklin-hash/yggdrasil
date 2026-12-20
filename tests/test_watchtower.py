@@ -92,7 +92,7 @@ class WatchtowerTests(unittest.TestCase):
         self.assertEqual(self.request("/api/test-lab/readiness", {"config": {"device": "gpu"}},
                                       allowed)[0], 403,
                          "GPU process diagnostics remain local to the Windows Administrator session.")
-        self.assertEqual(self.request("/api/test-lab/gpu/clearance", {}, allowed)[0], 410)
+        self.assertEqual(self.request("/api/test-lab/gpu/clearance", {}, allowed)[0], 403)
         gpu_config = test_lab_config()
         gpu_config.update(device="gpu", model="qwen3.8:27b")
         status, saved, _ = self.request("/api/test-lab/config/save", {"config": gpu_config}, allowed)

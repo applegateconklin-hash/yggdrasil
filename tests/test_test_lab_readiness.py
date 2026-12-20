@@ -16,7 +16,7 @@ from uuid import uuid4
 from tests.test_test_lab import config
 from yggdrasil.inference import Ollama
 from yggdrasil.test_lab import TestLab
-from yggdrasil.test_lab_clearance import stable_gpu_baseline
+from yggdrasil.test_lab_clearance import key_at, stable_gpu_baseline
 
 
 class ReadinessTests(unittest.TestCase):
@@ -201,6 +201,7 @@ class ReadinessTests(unittest.TestCase):
 
     def test_authoritative_worker_refusal_survives_empty_log_and_release_record(self):
         lab = TestLab(self.root / "gpu-lab", mock_enabled=True)
+        key_at(lab.root, create=True)  # disposable test-only signing key
         sample = config()
         sample.update(device="gpu", model="qwen3.8:27b")
         saved = lab.save({"config": sample})
@@ -227,7 +228,7 @@ class ReadinessTests(unittest.TestCase):
 
             with patch("yggdrasil.test_lab.subprocess.Popen", side_effect=spawn):
                 with self.assertRaisesRegex(ValueError, "GPU utilization 33%"):
-                    lab.start({"config_id": saved["id"], "request_id": request_id})
+                    lab.start_owner({"config_id": saved["id"], "request_id": request_id})
         run = next((lab.root / "runs").iterdir())
         status_bytes = (run / "status.json").read_bytes()
         self.assertEqual(json.loads(status_bytes), blocked)

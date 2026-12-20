@@ -32,7 +32,8 @@ from yggdrasil.reading_events import display as reading_display
 from yggdrasil.simulation import SYSTEM, Simulation
 from yggdrasil.store import FileLease, Store
 from yggdrasil.test_lab import validate_config
-from yggdrasil.test_lab_clearance import config_hash, gpu_snapshot, stable_gpu_baseline, utc_value, verify_receipt
+from yggdrasil.test_lab_clearance import (config_hash, gpu_snapshot, stable_gpu_baseline,
+                                           utc_value, verify_local_start_receipt)
 
 
 class LabStopped(RuntimeError):
@@ -405,13 +406,15 @@ def preload_gpu_model(client, config, root):
 def gpu_release_receipt(clearance, *, stopped, lease_released, error=None, now=None,
                         synthetic=False):
     when = time.time() if now is None else now
-    remaining = (None if synthetic or not clearance else
+    remaining = (None if synthetic or not clearance or "end_utc" not in clearance else
                  utc_value(clearance["end_utc"]).timestamp() - when)
     return {"owned_process_stopped": stopped, "host_lease_released": lease_released,
             "error": error, "seconds_before_window_end": round(remaining, 3)
             if remaining is not None else None,
             "within_approved_window": remaining > 0 if remaining is not None else None,
-            "mode": "legacy_clearance" if clearance else "owner_started",
+            "mode": ("single_use_owner_receipt" if clearance and
+                     clearance.get("authorization") == "local_authenticated_admin_start" else
+                     "legacy_clearance" if clearance else "unauthorized"),
             "utc": datetime.fromtimestamp(when, timezone.utc).isoformat()}
 
 
@@ -663,18 +666,20 @@ def main():
               "config": config, "arms": [], "completed": 0, "requested": config["decisions"]}
     if synthetic_gpu:
         status["synthetic_gpu_mock_transport"] = True
-    if config["device"] == "gpu":
-        # Direct owner Start: no calendar receipt or time-window attestation.
-        # Machine-level contention checks and the worker lease still apply.
-        # A per-run marker prevents a second invocation from replaying one
-        # already-started experiment after its worker lease has been released.
-        with (root / "gpu-started").open("x", encoding="ascii") as started:
-            started.write("owner start\n")
     cutoff = time.time() + (600 if config["device"] == "mock" else 4 * 3600)
     control = Control(root, status, cutoff)
     lease = None
     try:
         if config["device"] == "gpu":
+            clearance_path = root / "clearance.json"
+            if not clearance_path.is_file():
+                raise ValueError("Single-use local GPU owner receipt is missing; Start through the local Administrator session.")
+            clearance = json.loads(clearance_path.read_text(encoding="utf-8"))
+            verify_local_start_receipt(Path(os.environ["YGG_TEST_LAB_ROOT"]), clearance,
+                                       config=config, config_id=launch.get("config_id"),
+                                       run_id=launch.get("run_id"), request_id=launch.get("request_id"))
+            with (root / "gpu-started").open("x", encoding="ascii") as started:
+                started.write("single-use owner receipt\n")
             gpu_lease = FileLease(Path(tempfile.gettempdir()) / "brokkr-yggdrasil-gpu.lock")
             if not synthetic_gpu:
                 gpu_baseline = stable_gpu_baseline()
@@ -713,7 +718,7 @@ def main():
         write_json(root / "source_receipt.json", {str(path.relative_to(Path(__file__).resolve().parents[1])):
                                                    digest(path) for path in source_files})
         control.update(config_sha256=config_hash(config), source_sha256=digest(Path(__file__)))
-        control.update(gpu_start_mode="owner_started" if config["device"] == "gpu" else None)
+        control.update(gpu_start_mode="single_use_owner_receipt" if config["device"] == "gpu" else None)
         source, source_hash = prepare(root, config)
         control.update(fixture_sha256=source_hash)
         @contextmanager

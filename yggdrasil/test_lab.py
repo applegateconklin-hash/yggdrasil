@@ -22,7 +22,8 @@ from .cognitive import SWITCHES
 from .inference import Ollama, permitted_model
 from .resource_governance import AdmissionRefused
 from .store import FileLease
-from .test_lab_clearance import stable_gpu_baseline
+from .test_lab_clearance import (make_local_start_receipt, stable_gpu_baseline,
+                                 verify_local_start_receipt)
 
 
 class ResourceAdmissionError(ValueError):
@@ -428,6 +429,53 @@ class TestLab:
         result["exports_available"] = available
         return result
 
+    def authorize_gpu(self, data):
+        """Issue one signed receipt for an authenticated local owner Start."""
+        if not isinstance(data, dict) or set(data) != {"config_id", "request_id"}:
+            raise ValueError("A local GPU Start must identify its saved configuration and request.")
+        config_id, request_id = clean_id(data["config_id"]), clean_id(data["request_id"])
+        with self.lock, closing(self.connect()) as db, db:
+            existing_run = db.execute("SELECT id FROM runs WHERE request_id=?", (request_id,)).fetchone()
+            if existing_run:
+                raise ValueError("This GPU Start request already has a recorded run.")
+            row = db.execute("SELECT body FROM configs WHERE id=?", (config_id,)).fetchone()
+            if row is None:
+                raise ValueError("Save the GPU experiment configuration first.")
+            config = validate_config(json.loads(row[0]), mock_enabled=self.mock_enabled)
+            if config["device"] != "gpu":
+                raise ValueError("Single-use GPU authorization applies only to a saved GPU configuration.")
+            prior = db.execute("SELECT id,run_id,config_id,body,used FROM clearances WHERE request_id=?",
+                               (request_id,)).fetchone()
+            if prior:
+                if prior["config_id"] != config_id or prior["used"]:
+                    raise ValueError("This one-use GPU authorization was already used or belongs to another configuration.")
+                receipt = json.loads(prior["body"])
+                verify_local_start_receipt(self.root, receipt, config=config, config_id=config_id,
+                                           run_id=prior["run_id"], request_id=request_id)
+                return {"id": prior["id"], "run_id": prior["run_id"], "duplicate": True}
+            run_id = uuid4().hex
+            receipt = make_local_start_receipt(self.root, config=config, config_id=config_id,
+                                               request_id=request_id, run_id=run_id)
+            db.execute("INSERT INTO clearances VALUES (?,?,?,?,?,0)",
+                       (receipt["id"], run_id, request_id, config_id, json.dumps(receipt)))
+        return {"id": receipt["id"], "run_id": run_id, "duplicate": False}
+
+    def start_owner(self, data):
+        """Local authenticated owner path; paired Test Lab clients cannot call it."""
+        if not isinstance(data, dict) or set(data) != {"config_id", "request_id"}:
+            raise ValueError("Experiment Start accepts only its saved configuration and request ID.")
+        request_id = clean_id(data.get("request_id"))
+        with closing(self.connect()) as db:
+            prior = db.execute("SELECT id FROM runs WHERE request_id=?", (request_id,)).fetchone()
+        if prior:
+            return self.start(data)
+        config_id = clean_id(data.get("config_id"))
+        if self.config_device(config_id) != "gpu":
+            return self.start(data)
+        receipt = self.authorize_gpu({"config_id": config_id, "request_id": request_id})
+        return self.start({"config_id": config_id, "request_id": request_id,
+                           "clearance_id": receipt["id"]})
+
     def delete_run(self, identifier):
         """Remove one sealed disposable run and its indexed history row."""
         identifier = clean_id(identifier)
@@ -561,12 +609,24 @@ class TestLab:
             config = validate_config(json.loads(row[0]), mock_enabled=self.mock_enabled)
             receipt = None
             if config["device"] == "gpu":
+                if set(data) != {"config_id", "request_id", "clearance_id"}:
+                    raise ValueError("A single-use local GPU owner receipt is required before Start.")
+                clearance_id = clean_id(data.get("clearance_id"))
+                clearance = db.execute("SELECT id,run_id,config_id,body,used FROM clearances WHERE id=?",
+                                       (clearance_id,)).fetchone()
+                if clearance is None or clearance["used"]:
+                    raise ValueError("Single-use local GPU owner receipt is unavailable or already used.")
+                if clearance["config_id"] != config_id:
+                    raise ValueError("Single-use local GPU owner receipt belongs to a different saved configuration.")
+                receipt = json.loads(clearance["body"])
+                verify_local_start_receipt(self.root, receipt, config=config, config_id=config_id,
+                                           run_id=clearance["run_id"], request_id=request_id)
                 if not self.synthetic_gpu:
                     try:
                         stable_gpu_baseline()
                     except RuntimeError as exc:
                         raise ValueError(f"GPU Start refused: {exc}") from exc
-            if set(data) != {"config_id", "request_id"}:
+            elif set(data) != {"config_id", "request_id"}:
                 raise ValueError("Experiment Start accepts only its saved configuration and request ID.")
             if config["device"] != "mock" and not self.synthetic_gpu:
                 inventory = Ollama().status()
@@ -580,12 +640,21 @@ class TestLab:
                     reservation = self.resources.reserve("testlab-" + uuid4().hex, "test_lab", "test-lab")
                 except AdmissionRefused as exc:
                     raise ResourceAdmissionError(f"Resource admission refused this experiment: {exc}") from exc
-            identifier = uuid4().hex
+            identifier = receipt["run_id"] if receipt else uuid4().hex
             directory = self.root / "runs" / identifier
             directory.mkdir()
             (directory / "config.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+            if receipt:
+                (directory / "clearance.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+                (directory / "clearance_receipt.json").write_text(json.dumps(
+                    {key: value for key, value in receipt.items() if key != "signature"}, indent=2) + "\n",
+                    encoding="utf-8")
             now = datetime.now(timezone.utc).isoformat()
             db.execute("INSERT INTO runs VALUES (?,?,?,?,?)", (identifier, request_id, config_id, now, "running"))
+            if receipt:
+                updated = db.execute("UPDATE clearances SET used=1 WHERE id=? AND used=0", (receipt["id"],))
+                if updated.rowcount != 1:
+                    raise ValueError("Single-use local GPU owner receipt was already consumed.")
             # Publish the run before the worker starts so history and control
             # endpoints can observe it during readiness.
             db.commit()
@@ -595,7 +664,8 @@ class TestLab:
             launch_token = secrets.token_urlsafe(32)
             (directory / "launch.json").write_text(json.dumps({
                 "token_sha256": hashlib.sha256(launch_token.encode("utf-8")).hexdigest(),
-                "run_id": identifier, "config_sha256": hashlib.sha256(
+                "run_id": identifier, "config_id": config_id, "request_id": request_id,
+                "config_sha256": hashlib.sha256(
                     json.dumps(config, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest(),
             }), encoding="utf-8")
             worker_env["YGG_TEST_LAB_LAUNCH_TOKEN"] = launch_token

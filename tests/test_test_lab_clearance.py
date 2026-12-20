@@ -1,5 +1,6 @@
 """Owner GPU receipt checks use mock transport and never load a model."""
 
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 import json
 import os
@@ -16,7 +17,8 @@ from tests.test_test_lab import config
 from yggdrasil.inference import InferenceError
 from yggdrasil.test_lab import TestLab
 from yggdrasil.test_lab_clearance import (ACKS, DAYTIME_OVERRIDE, gpu_snapshot, make_receipt,
-                                          stable_gpu_baseline, verify_receipt)
+                                          key_at, make_local_start_receipt, stable_gpu_baseline,
+                                          verify_local_start_receipt, verify_receipt)
 from tools.test_lab_worker import Control, GpuMonitor, LabGuard, required_gpu_seconds
 
 
@@ -33,6 +35,7 @@ class TestLabClearanceTests(unittest.TestCase):
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
+        key_at(self.root, create=True)  # disposable test-only key
         self.now = after_hours()
         self.sample = config()
         self.sample["device"] = "gpu"
@@ -95,15 +98,18 @@ class TestLabClearanceTests(unittest.TestCase):
             verify_receipt(self.root, tampered, config=self.sample,
                            run_id="c" * 32, now=daytime)
 
-    def test_synthetic_gpu_runs_directly_without_owner_clearance(self):
+    def test_local_owner_start_consumes_single_use_signed_receipt(self):
         environment = {"YGG_TEST_LAB_MOCK": "1", "YGG_TEST_LAB_SYNTHETIC_GPU": "1",
                        "YGG_TEST_LAB_SYNTHETIC_NOW": self.now.isoformat()}
         with patch.dict(os.environ, environment):
             lab = TestLab(self.root / "lab", mock_enabled=True)
+            key_at(lab.root, create=True)  # disposable test-only signing key
             gpu_sample = dict(self.sample, device="gpu", model="qwen3.8:27b")
             saved = lab.save({"config": gpu_sample})
             request = "f" * 32
-            run = lab.start({"config_id": saved["id"], "request_id": request})
+            with self.assertRaisesRegex(ValueError, "single-use local GPU owner receipt"):
+                lab.start({"config_id": saved["id"], "request_id": request})
+            run = lab.start_owner({"config_id": saved["id"], "request_id": request})
             lab.process.wait(timeout=20)
             result = lab.status(run["id"])
             self.assertEqual(result["state"], "COMPLETE")
@@ -113,7 +119,9 @@ class TestLabClearanceTests(unittest.TestCase):
                              {"id": run["id"], "duplicate": True})
             self.assertTrue((lab.root / "runs" / run["id"] / "release.json").is_file())
             release = json.loads((lab.root / "runs" / run["id"] / "release.json").read_text(encoding="utf-8"))
-            self.assertEqual(release["mode"], "owner_started")
+            self.assertEqual(release["mode"], "single_use_owner_receipt")
+            with closing(lab.connect()) as db:
+                self.assertEqual(db.execute("SELECT used FROM clearances WHERE run_id=?", (run["id"],)).fetchone()[0], 1)
             self.assertTrue(lab.export(run["id"], "source_receipt.json").is_file())
             self.assertTrue(lab.export(run["id"], "profile.json").is_file())
             folder = lab.root / "runs" / run["id"]
@@ -122,6 +130,36 @@ class TestLabClearanceTests(unittest.TestCase):
                                     text=True, timeout=8, env=os.environ.copy())
             self.assertNotEqual(direct.returncode, 0)
             self.assertIn("must be launched by the backend", direct.stderr + direct.stdout)
+
+    def test_single_use_receipt_rejects_tampering_expiry_and_missing_key(self):
+        root = self.root / "receipt-root"
+        root.mkdir()
+        key_at(root, create=True)  # disposable test-only signing key
+        receipt = make_local_start_receipt(root, config=self.sample, config_id="a" * 32,
+                                           request_id="b" * 32, run_id="c" * 32, now=self.now)
+        self.assertEqual(verify_local_start_receipt(root, receipt, config=self.sample,
+            config_id="a" * 32, run_id="c" * 32, request_id="b" * 32,
+            now=self.now + timedelta(seconds=1))["authorization"], "local_authenticated_admin_start")
+        altered = dict(receipt, run_id="d" * 32)
+        with self.assertRaisesRegex(ValueError, "signature"):
+            verify_local_start_receipt(root, altered, config=self.sample, config_id="a" * 32,
+                run_id="d" * 32, request_id="b" * 32, now=self.now)
+        with self.assertRaisesRegex(ValueError, "expired"):
+            verify_local_start_receipt(root, receipt, config=self.sample, config_id="a" * 32,
+                run_id="c" * 32, request_id="b" * 32, now=self.now + timedelta(minutes=6))
+        (root / "clearance.key").unlink()
+        with self.assertRaisesRegex(ValueError, "missing or unreadable"):
+            verify_local_start_receipt(root, receipt, config=self.sample, config_id="a" * 32,
+                run_id="c" * 32, request_id="b" * 32, now=self.now)
+
+    def test_owner_start_does_not_create_missing_private_key(self):
+        root = self.root / "no-key-lab"
+        lab = TestLab(root, mock_enabled=True)
+        saved = lab.save({"config": dict(self.sample, device="gpu")})
+        with self.assertRaisesRegex(ValueError, "missing or unreadable"):
+            lab.start_owner({"config_id": saved["id"], "request_id": "d" * 32})
+        self.assertFalse((root / "clearance.key").exists())
+        self.assertEqual(lab.runs(), [])
 
     def test_gpu_probe_rejects_competing_compute_and_missing_telemetry(self):
         processes = "43210, C:\\Program Files\\Ollama\\ollama.exe\n"
