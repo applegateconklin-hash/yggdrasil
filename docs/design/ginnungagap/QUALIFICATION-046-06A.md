@@ -54,4 +54,4 @@ The inherited 046-05B integrated CPU transcript preserves its raw `Ran 313 tests
 
 ## Remaining integration work
 
-Recommended 046-06B scope: independent containment audit and actual bounded host-volume failure testing; connect injected admission to the accepted 046-03 multi-world service lifecycle; integrate the V1 definition and computer summary into the future owner administration/presentation surface without modifying Codex A’s live work; add an authenticated owner identity provider and end-to-end browser qualification. Preserve default execution-disabled behavior.
+Recommended 046-06B scope: independent containment audit and actual bounded host-volume failure testing; integrate the V1 definition and computer summary into the future owner administration/presentation surface without modifying Codex A’s live work; add an authenticated owner identity provider and end-to-end browser qualification; define service-owned runtime-asset and admission-ledger lifecycle for any approved laboratory worker deployment. Preserve default execution-disabled behavior.
