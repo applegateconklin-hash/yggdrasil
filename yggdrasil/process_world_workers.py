@@ -126,6 +126,11 @@ def _worker_main(path, world, installation, options, address, authkey, expected_
                         raise ValueError("This world has no computer capability.")
                     result = simulation.computer.dispatch(request["computer_operation"],
                         request.get("arguments", {}), request["request_id"])
+                elif operation == "owner-computer":
+                    if simulation.computer is None:
+                        raise ValueError("This world has no computer capability.")
+                    result = simulation.computer.owner_action(request["owner_id"],
+                        request["owner_operation"], request.get("arguments", {}), request["request_id"])
                 elif operation == "controlled-decision":
                     if not simulation.controlled:
                         raise ValueError("Accelerated decisions require a controlled disposable worker.")
@@ -253,6 +258,16 @@ class _ProcessProxy:
             raise ValueError("Computer worker request is malformed.")
         return self.call("computer", computer_operation=operation, arguments=arguments,
                          request_id=request_id)
+
+    def owner_computer_action(self, owner_id, operation, arguments, request_id):
+        """Application host passes only its authenticated owner session identity."""
+        if (not isinstance(owner_id, str) or not owner_id or len(owner_id) > 80
+                or not isinstance(operation, str) or not operation or len(operation) > 40
+                or not isinstance(arguments, dict) or not isinstance(request_id, str)
+                or not request_id or len(request_id) > 80):
+            raise ValueError("Owner computer worker request is malformed.")
+        return self.call("owner-computer", owner_id=owner_id, owner_operation=operation,
+                         arguments=arguments, request_id=request_id)
 
 
 class ProcessWorldWorkers:

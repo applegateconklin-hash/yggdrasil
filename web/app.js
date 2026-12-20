@@ -978,6 +978,12 @@ function showAdmin() {
     append(node("p", "Source revision: "), node("code", buildInfo?.source_revision ?? "Unavailable")),
     muted("Build identity source: " + (buildInfo?.identity_source ?? "Checking")));
   children.push(system);
+  const residentComputing = node("a", "Open resident computing");
+  residentComputing.href = "/resident-computing/";
+  residentComputing.className = "button-link";
+  children.push(title("Ginnungagap"),
+    muted("Inspect running worlds and resident-authored computing projects. This opens a separate Administrator workspace."),
+    residentComputing);
   const environment = simulation.ecology;
   if (environment) {
     const wildlifeForm = node("form", undefined, "fields");

@@ -56,9 +56,28 @@ try {
     if (width === 1440) await writeFile(path.join(output, "observer-1440x900.png"), Buffer.from((await cdp("Page.captureScreenshot", {format: "png"})).data, "base64"));
     if (width === 390) await writeFile(path.join(output, "observer-390x844.png"), Buffer.from((await cdp("Page.captureScreenshot", {format: "png"})).data, "base64"));
   }
+  await cdp("Emulation.setDeviceMetricsOverride", {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
+  await evaluate("document.querySelector('[data-mode=admin]').click()");
+  for (let i = 0; i < 80; i++) {
+    if (await evaluate("!!document.querySelector('a[href=\\\"/resident-computing/\\\"]')")) break;
+    await delay(100);
+  }
+  const adminLink = await evaluate("({mode:document.querySelector('#world-layout')?.dataset.mode, label:document.querySelector('a[href=\\\"/resident-computing/\\\"]')?.textContent.trim()})");
+  if (adminLink.mode !== "admin" || adminLink.label !== "Open resident computing")
+    throw new Error(`Administrator navigation did not render: ${JSON.stringify(adminLink)}`);
+  await evaluate("document.querySelector('a[href=\\\"/resident-computing/\\\"]').click()");
+  for (let i = 0; i < 100; i++) {
+    if (await evaluate("document.querySelector('h1')?.textContent.includes('Resident computing') && document.body.innerText.includes('No running Ginnungagap computer')")) break;
+    await delay(100);
+  }
+  const computing = await evaluate("({title:document.title,heading:document.querySelector('h1')?.textContent,notice:document.querySelector('#notice')?.textContent,worlds:document.querySelector('#world')?.options.length})");
+  if (!computing.heading?.includes("Resident computing") || computing.worlds !== 0)
+    throw new Error(`Administrator computing workspace did not load an empty running-world inventory: ${JSON.stringify(computing)}`);
+  await writeFile(path.join(output, "resident-computing-admin.png"), Buffer.from((await cdp("Page.captureScreenshot", {format: "png"})).data, "base64"));
   await writeFile(path.join(output, "browser-report.json"), JSON.stringify({browser: "Google Chrome headless, GPU disabled",
-    origin, initial, responsive: sizes, checks: ["paused disposable mock world connected", "Events/Journal/Decisions feed rendered",
-    "Resident/Place/Sky inspector rendered", "map and resident panels rendered", "no page-level horizontal overflow at all four viewports"]}, null, 2) + "\n");
+    origin, initial, responsive: sizes, adminLink, computing, checks: ["paused disposable mock world connected", "Events/Journal/Decisions feed rendered",
+    "Resident/Place/Sky inspector rendered", "map and resident panels rendered", "no page-level horizontal overflow at all four viewports",
+    "Administrator navigation exposes the resident-computing workspace", "authenticated resident-computing page loads with an honest empty running-world state"]}, null, 2) + "\n");
 } finally {
   try { ws?.close(); } catch {}
   browser.kill();

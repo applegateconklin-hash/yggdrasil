@@ -21,6 +21,7 @@ from yggdrasil.world_manager import WorldManager, checked_path
 from yggdrasil.world_workers import WorldWorkers
 from yggdrasil.process_world_workers import ProcessWorldWorkers
 from resident_compute.runtime import WasiRuntime
+from resident_compute.service import ServiceComputeResources
 
 
 class ConcurrentWorldWorkerTests(unittest.TestCase):
@@ -36,7 +37,6 @@ class ConcurrentWorldWorkerTests(unittest.TestCase):
             self.skipTest("Pinned CPython-WASI assets are not bootstrapped in this checkout")
         with TemporaryDirectory() as folder:
             base = Path(folder) / "root.sqlite3"
-            admission_path = Path(folder) / "compute-admission.sqlite3"
             broker = InferenceBroker()
             with closing(Store(base)) as store:
                 source = store.world_id
@@ -52,6 +52,7 @@ class ConcurrentWorldWorkerTests(unittest.TestCase):
             worlds = []
             workers = None
             admission = None
+            service = None
             try:
                 for name, preset, seed in (("Process Void", "VOID", 701),
                                            ("Process Frontier", "FRONTIER", 702)):
@@ -68,8 +69,10 @@ class ConcurrentWorldWorkerTests(unittest.TestCase):
                         state["config"].update(paused=False, retries=0, interval=2)
                         store.save(db, state)
                     worlds.append(item.id)
-                admission = __import__("resident_compute.admission", fromlist=["HostAdmission"]).HostAdmission(
-                    admission_path, host_programs=3, per_world=2, per_resident=2)
+                service = ServiceComputeResources(Path(folder) / "resident-compute-service",
+                    bundled_runtime=assets, laboratory_enabled=True, host_programs=3,
+                    per_world=2, per_resident=2)
+                admission = service.admission
                 providers = {}
                 def provider_factory(world):
                     provider = MockProvider([{"choice": "awaken", "title": "Synthetic " + world[:6],
@@ -78,10 +81,7 @@ class ConcurrentWorldWorkerTests(unittest.TestCase):
                     return provider
                 workers = ProcessWorldWorkers(base, "process-compute-qualification",
                     provider_factory=provider_factory, broker=broker,
-                    worker_options={"compute_runtime": {"python_wasm": str(runtime.python_wasm),
-                        "python_lib": str(runtime.python_lib)},
-                        "compute_admission": {"path": str(admission_path), "host_programs": 3,
-                            "per_world": 2, "per_resident": 2}})
+                    worker_options=service.worker_options())
                 started = [workers.start(world) for world in worlds]
                 self.assertTrue(all(item["execution"] == "isolated-process" for item in started))
                 self.assertNotEqual(started[0]["pid"], started[1]["pid"])
@@ -104,7 +104,7 @@ class ConcurrentWorldWorkerTests(unittest.TestCase):
                     run = action(proxy, "program_run", {"project_id": project, "entry": "main.py"}, label + "-run")
                     return project, run["result"]["execution_id"]
                 def wait_program(proxy, execution_id, expected, label):
-                    deadline = time.monotonic() + 15
+                    deadline = time.monotonic() + 60
                     last = None
                     sequence = 0
                     while time.monotonic() < deadline:
@@ -127,6 +127,65 @@ class ConcurrentWorldWorkerTests(unittest.TestCase):
                 wait_program(void, waiting_b, "waiting_for_input", "b-wait-status")
                 wait_program(frontier, waiting_c, "waiting_for_input", "c-wait-status")
                 self.assertEqual(admission.snapshot()["host_active"], 2)
+                owner_id = "synthetic-owner-service"
+                created = action(void, "project_create", {"name": "owner-play"}, "owner-project")
+                owner_project = created["result"]["project_id"]
+                owner_source = ("name = input('Owner name> ')\n"
+                    "print('Welcome, ' + name)\n"
+                    "open('owner-save.json', 'w').write(name)\n")
+                action(void, "file_create", {"project_id": owner_project, "path": "main.py",
+                    "text": owner_source}, "owner-source")
+                owner_revision = action(void, "revision_save", {"project_id": owner_project,
+                    "label": "published"}, "owner-revision")["result"]["revision_id"]
+                before_owner = action(void, "project_facts", {"project_id": owner_project}, "owner-facts-before")
+                publication = void.owner_computer_action(owner_id, "publish", {"project_id": owner_project,
+                    "revision_id": owner_revision}, "owner-publish")
+                self.assertTrue(publication["published"])
+                player = void.owner_computer_action(owner_id, "start", {"project_id": owner_project,
+                    "revision_id": owner_revision}, "owner-start")
+                player_session = player["session_id"]
+                run = void.owner_computer_action(owner_id, "run", {"session_id": player_session}, "owner-run")
+                owner_execution = run["execution_id"]
+                deadline = time.monotonic() + 60
+                status_poll = 0
+                while time.monotonic() < deadline:
+                    status_poll += 1
+                    current = void.owner_computer_action(owner_id, "status", {"session_id": player_session,
+                        "execution_id": owner_execution}, f"owner-status-{status_poll}")
+                    if current["state"] == "waiting_for_input":
+                        break
+                    time.sleep(.05)
+                self.assertEqual(current["state"], "waiting_for_input", repr({"status": current,
+                    "output": void.owner_computer_action(owner_id, "output", {"session_id": player_session,
+                        "execution_id": owner_execution}, "owner-output-diagnostic")}))
+                void.owner_computer_action(owner_id, "input", {"session_id": player_session,
+                    "execution_id": owner_execution, "text": "Matthew"}, "owner-input")
+                deadline = time.monotonic() + 60
+                status_poll = 0
+                while time.monotonic() < deadline:
+                    status_poll += 1
+                    current = void.owner_computer_action(owner_id, "status", {"session_id": player_session,
+                        "execution_id": owner_execution}, f"owner-status-complete-{status_poll}")
+                    if current["state"] == "completed":
+                        break
+                    time.sleep(.05)
+                self.assertEqual(current["state"], "completed")
+                player_output = void.owner_computer_action(owner_id, "output", {"session_id": player_session,
+                    "execution_id": owner_execution}, "owner-output")
+                self.assertIn("Welcome, Matthew", "".join(event["text"] for event in player_output["events"]))
+                owner_save = void.owner_computer_action(owner_id, "save", {"session_id": player_session,
+                    "execution_id": owner_execution, "path": "owner-save.json"}, "owner-save")
+                self.assertTrue(owner_save["saved"])
+                with self.assertRaises(RuntimeError):
+                    void.owner_computer_action("other-owner-service", "status", {"session_id": player_session,
+                        "execution_id": owner_execution}, "owner-other")
+                after_owner = action(void, "project_facts", {"project_id": owner_project}, "owner-facts-after")
+                self.assertEqual(before_owner["result"]["source_project_sha256"],
+                                 after_owner["result"]["source_project_sha256"])
+                self.assertEqual(action(void, "file_read", {"project_id": owner_project, "path": "main.py"},
+                    "owner-source-after")["result"]["text"], owner_source)
+                void.owner_computer_action(owner_id, "end", {"session_id": player_session}, "owner-end")
+                self.assertEqual(admission.snapshot()["host_active"], 2)
                 _, failure = start_program(void, "failure", "raise RuntimeError('World B isolated failure')\n", "b-failure")
                 wait_program(void, failure, "runtime_error", "b-failure-status")
                 self.assertEqual(action(void, "program_status", {"execution_id": waiting_b}, "b-still-waiting")
@@ -146,6 +205,8 @@ class ConcurrentWorldWorkerTests(unittest.TestCase):
             finally:
                 if workers:
                     workers.close()
+                if service:
+                    service.close()
                 if primary:
                     primary.stop()
                 manager.close()

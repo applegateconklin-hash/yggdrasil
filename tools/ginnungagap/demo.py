@@ -82,12 +82,12 @@ def output(adapter, runtime_id, execution, request_id):
     return "".join(event["text"] for event in page["events"]), page
 
 
-def poll_owner(gateway, session, execution, request_id, states, timeout=30):
+def poll_owner(gateway, session, owner_id, execution, request_id, states, timeout=30):
     deadline = time.monotonic() + timeout
     sequence = 0
     latest = None
     while time.monotonic() < deadline:
-        latest = gateway.status(session, execution, f"{request_id}-{sequence}")
+        latest = gateway.status(session, owner_id, execution, f"{request_id}-{sequence}")
         sequence += 1
         if latest["state"] in states:
             return latest
@@ -208,8 +208,8 @@ def main(destination: Path):
             owner_root = Path(temporary) / "owner-game"
             owner_gateway = GinnungagapOwnerGameGatewayV1(
                 simulation.computer.adapter, runtime, owner_root, simulation.runtime_id,
-                authorization=MockPlayerAuthorization(allowed=True))
-            owner_gateway.publish("publish-first", project, first_revision)
+                authorization=MockPlayerAuthorization(allowed=True), execution_enabled=True)
+            owner_gateway.publish("publish-first", project, first_revision, "synthetic-owner")
             owner_gateway.close()
             owner_gateway = None
             before_restart = time.perf_counter()
@@ -246,25 +246,26 @@ def main(destination: Path):
 
             owner_gateway = GinnungagapOwnerGameGatewayV1(
                 simulation.computer.adapter, runtime, owner_root, simulation.runtime_id,
-                authorization=MockPlayerAuthorization(allowed=True))
-            games = owner_gateway.shared_games("owner-list")
+                authorization=MockPlayerAuthorization(allowed=True), execution_enabled=True)
+            games = owner_gateway.shared_games("owner-list", "synthetic-owner")
             require(any(item["revision_id"] == first_revision for item in games["games"]),
                     "Published mock owner game did not survive service restart.")
-            owner_gateway.publish("publish-revision-2", project, second_revision)
+            owner_gateway.publish("publish-revision-2", project, second_revision, "synthetic-owner")
             project_hash_before_owner = simulation.computer.adapter.project_hash(project)
             session = owner_gateway.start("owner-start", project, second_revision, "synthetic-owner")
-            started = owner_gateway.run(session["session_id"])
+            owner_id = "synthetic-owner"
+            started = owner_gateway.run(session["session_id"], owner_id)
             owner_execution = started["execution_id"]
-            poll_owner(owner_gateway, session["session_id"], owner_execution, "owner-start-poll", {"waiting_for_input"})
-            owner_gateway.input(session["session_id"], owner_execution, "owner")
-            poll_owner(owner_gateway, session["session_id"], owner_execution, "owner-slot-poll", {"waiting_for_input"})
-            owner_gateway.input(session["session_id"], owner_execution, "invalid")
-            poll_owner(owner_gateway, session["session_id"], owner_execution, "owner-invalid-poll", {"waiting_for_input"})
-            owner_gateway.input(session["session_id"], owner_execution, "finish")
-            owner_final = poll_owner(owner_gateway, session["session_id"], owner_execution,
+            poll_owner(owner_gateway, session["session_id"], owner_id, owner_execution, "owner-start-poll", {"waiting_for_input"})
+            owner_gateway.input(session["session_id"], owner_id, owner_execution, "owner")
+            poll_owner(owner_gateway, session["session_id"], owner_id, owner_execution, "owner-slot-poll", {"waiting_for_input"})
+            owner_gateway.input(session["session_id"], owner_id, owner_execution, "invalid")
+            poll_owner(owner_gateway, session["session_id"], owner_id, owner_execution, "owner-invalid-poll", {"waiting_for_input"})
+            owner_gateway.input(session["session_id"], owner_id, owner_execution, "finish")
+            owner_final = poll_owner(owner_gateway, session["session_id"], owner_id, owner_execution,
                                      "owner-finish-poll", {"completed"})
-            owner_save = owner_gateway.save(session["session_id"], owner_execution, "save-owner.json")
-            owner_events = owner_gateway.output(session["session_id"], owner_execution)["events"]
+            owner_save = owner_gateway.save(session["session_id"], owner_id, owner_execution, "save-owner.json")
+            owner_events = owner_gateway.output(session["session_id"], owner_id, owner_execution)["events"]
             author_hash_after = simulation.computer.adapter.project_hash(project)
             personal_after_owner = simulation.computer.adapter.read_file(
                 simulation.computer.adapter.context("verify-personal-after-owner", simulation.runtime_id), project,
@@ -276,7 +277,7 @@ def main(destination: Path):
                     "Owner received no genuine game completion output.")
             require(owner_save["saved"] and owner_save["path"] == "save-owner.json",
                     "Owner save was not written to the isolated player project.")
-            owner_gateway.end(session["session_id"])
+            owner_gateway.end(session["session_id"], owner_id)
             owner_gateway.close()
             owner_gateway = None
             report["steps"].append("published and played the selected revision through mock owner contract with a separate owner save")
