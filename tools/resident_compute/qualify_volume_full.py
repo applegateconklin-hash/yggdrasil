@@ -113,6 +113,17 @@ def main():
             report["sqlite_integrity_check"] = recovered.db.execute("PRAGMA integrity_check").fetchone()[0]
             report["execution_state_after_restart"] = recovered.inspect_execution(
                 recovered.context(), execution)["state"]
+            post_recovery = recovered.write_file(
+                recovered.context(), project, "after-recovery.txt", "storage is writable again\n")
+            report["write_after_recovery"] = {"success": True, "path": post_recovery["path"],
+                                              "sha256": post_recovery["sha256"]}
+            revision_after = recovered.save_revision(
+                recovered.context(), project, "write after volume recovery")["revision_id"]
+            report["revision_after_recovery"] = revision_after
+            final_read = recovered.read_file(recovered.context(), project, "after-recovery.txt")
+            report["read_after_recovery"] = final_read["text"] == "storage is writable again\n"
+            report["sqlite_integrity_after_write"] = recovered.db.execute(
+                "PRAGMA integrity_check").fetchone()[0]
         finally:
             recovered.close_environment()
         report["restart_recovered"] = True
@@ -120,7 +131,10 @@ def main():
                 or report["publication_result"].get("code") != "storage_unavailable"
                 or not report["last_valid_file_preserved"]
                 or not report["last_valid_revision_readable"]
-                or report["sqlite_integrity_check"] != "ok"):
+                or report["sqlite_integrity_check"] != "ok"
+                or not report["write_after_recovery"]["success"]
+                or not report["read_after_recovery"]
+                or report["sqlite_integrity_after_write"] != "ok"):
             raise RuntimeError("Volume-full publication qualification failed")
     finally:
         if filler.exists():
