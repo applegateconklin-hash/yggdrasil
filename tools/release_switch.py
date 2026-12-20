@@ -49,7 +49,11 @@ def parse_arguments(command):
 
 def runtime_digest(root):
     digest = hashlib.sha256()
-    files = [root / "Launch-Yggdrasil.pyw", *sorted((root / "yggdrasil").rglob("*.py")),
+    launcher = next((root / name for name in ("Launch-Yggdrasil.pyw", "Launch-World-Lab.pyw")
+                     if (root / name).is_file()), None)
+    if launcher is None:
+        raise RuntimeError("The release has no recognized YGGDRASIL launcher.")
+    files = [launcher, *sorted((root / "yggdrasil").rglob("*.py")),
              *sorted(path for path in (root / "web").rglob("*") if path.is_file())]
     if not (root / "yggdrasil" / "__main__.py").is_file() or not (root / "web" / "index.html").is_file():
         raise RuntimeError("The shortcut does not point to a complete YGGDRASIL runtime.")
@@ -63,8 +67,11 @@ def inspect_pair(link):
     target = Path(properties["target"])
     root = Path(properties["root"]).resolve(strict=True)
     args = parse_arguments(properties["arguments"])
-    if (not target.is_file() or target.name.lower() != "pythonw.exe" or len(args) not in {1, 3}
-            or Path(args[0]) != root / "Launch-Yggdrasil.pyw" or (len(args) == 3 and args[1] != "--config")):
+    launcher = next((root / name for name in ("Launch-Yggdrasil.pyw", "Launch-World-Lab.pyw")
+                     if (root / name).is_file() and args and Path(args[0]) == root / name), None)
+    if (not target.is_file() or target.name.lower() != "pythonw.exe" or launcher is None
+            or len(args) not in {1, 3} or (len(args) == 3 and
+            (launcher.name != "Launch-Yggdrasil.pyw" or args[1] != "--config"))):
         raise RuntimeError("Expected a native shortcut to the YGGDRASIL desktop launcher.")
     config = Path(args[2]).resolve(strict=True) if len(args) == 3 else root / "data" / "desktop.json"
     settings = load_settings(config, optional=len(args) == 1)
