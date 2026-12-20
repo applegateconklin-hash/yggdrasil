@@ -41,7 +41,7 @@ The 046-05B embedded-runtime benchmark provides ten-run distributions for this s
 - HTTP authorization and the private worker pipe enforce application identity. Projects and player sessions are separately stored and attributed.
 - Qualification uses synthetic worlds, mock model providers, disposable directories and genuine CPython-WASI execution. The installed model's tokenizer was measured from its verified GGUF vocabulary without inference; live model behavior and complete chat-request token use remain unqualified. It does not prove production-grade containment against runtime or kernel vulnerabilities.
 - Real world mutation, unrestricted host integrations, production activation, owner data, GPU and Vesper are outside this assignment. `yggworld` remains a future broker contract with no live mutation capability.
-- The independent owner page is directly available at `/resident-computing/`; it is not linked from the shared application shell. Adding a link requires Codex A's owner-navigation integration decision. No shared shell, WATCHTOWER or Midgard UI files were edited.
+- This independent branch serves `/resident-computing/` without changing shared shell files. A read-only source audit verified that Codex A's integration commit `e07e7727764c5bd7b5a89a883f495eb7b2a47a99` contains this branch's implementation merge and adds the Midgard Administrator link. Its tracked 07A browser evidence includes a successful link navigation and truthful empty-computer inventory. No shared shell, WATCHTOWER or Midgard UI files were edited on this 06B branch.
 
 ## Disposition
 
@@ -54,7 +54,7 @@ The 046-05B embedded-runtime benchmark provides ten-run distributions for this s
 | Resource enforcement | Virtual quotas, runtime limits and cancellation qualified; measured results remain laboratory-only; host disk-full snapshot recovery and CPU fairness remain open |
 | Isolation | Synthetic multi-environment and worker isolation passed; independent containment review remains outstanding |
 | Multi-resident separation | Qualified for synthetic world and owner environments |
-| Application integration | Independently reviewable route/page and worker seam; shared navigation integration remains outstanding |
+| Application integration | Included in Codex A's `e07e772` integration branch with a verified Administrator navigation link; final 07A release qualification and publication remain owned by Codex A |
 | Production readiness | Not qualified or activated |
 
 ## Integration and next assignment
