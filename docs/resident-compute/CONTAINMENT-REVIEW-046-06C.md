@@ -44,7 +44,7 @@ Production resident execution remains disabled. The only enabling path is a serv
 ## Review decisions still required
 
 1. Independently exercise host-file, host-network, local-service, credential and cross-world denial on disposable fixtures. Record the runtime and host OS versions and the exact source commit.
-2. Independently reproduce the bounded volume-full fixture on the final release artifact. The 06C branch observed actual `ENOSPC` and `SQLITE_FULL`, preserved the last file and revision, and recovered after restart. Its immediate error is structured; the durable execution state is conservatively `service_interruption` because the full database cannot persist a specific reason.
+2. Rerun the extended 06C volume-full fixture, including a successful post-recovery write and revision, on a newly owner-approved attached disposable VHDX; do not reuse the detached image without owner action. Repeat on the final release artifact selected for integration. Existing evidence observed actual `ENOSPC` and `SQLITE_FULL`, preserved the last file and revision, and recovered after restart. Its immediate error is structured; the durable execution state is conservatively `service_interruption` because the full database cannot persist a specific reason.
 3. Review native quota host, unsafe serialized module loading, Windows Job Object lifecycle and supervisor cancellation for guest escape or orphaned processes.
 4. Review CPU scheduling fairness and resource accounting under longer concurrent CPU workloads; short 06C samples do not establish rare-stall bounds.
 5. Review complete model-request budgeting and required-field retention. No live model inference is authorized in this packet.
