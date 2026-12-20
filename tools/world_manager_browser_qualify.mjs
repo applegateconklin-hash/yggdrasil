@@ -97,7 +97,9 @@ try {
   await setValue("Include Matthew's welcome letter on first awakening", false);
   await setValue("World name", "Browser No Letter Fixture");
   await click("Create separate world");
-  await waitFor("document.querySelector('#panel')?.innerText.includes('Browser No Letter Fixture') && document.querySelector('#panel')?.innerText.includes('Welcome letter off · version 1')", "letter-disabled world creation");
+  await waitFor("document.querySelector('#panel')?.innerText.includes('Browser No Letter Fixture')", "letter-disabled world creation");
+  const disabledCardText = await evaluate("[...document.querySelectorAll('#panel article')].find(x=>x.innerText.includes('Browser No Letter Fixture'))?.innerText || ''");
+  if (!disabledCardText.includes('Welcome letter off')) throw new Error(`The created world does not show its disabled welcome-letter setting: ${disabledCardText}`);
   const disabledId = await evaluate("(() => { const c=[...document.querySelectorAll('#panel article')].find(x=>x.innerText.includes('Browser No Letter Fixture')); return c?.innerText.match(/World ID: ([0-9a-f]{32})/)?.[1] || null; })()");
   if (!disabledId) throw new Error("The disabled-letter disposable world is not listed.");
   await waitFor("document.querySelector('#panel')?.innerText.includes('Browser No Letter Fixture')", "confirmed separate world creation");
@@ -111,6 +113,19 @@ try {
   await waitFor("document.querySelector('#panel')?.innerText.includes('Selected world: Browser No Letter Fixture')", "resume of the new world");
   await click("Resume Original world");
   await waitFor("document.querySelector('#panel')?.innerText.includes('Selected world: Original world')", "return to the original disposable world");
+  const responsive = [];
+  for (const [width, height] of [[1440, 900], [768, 1024], [390, 844], [320, 740]]) {
+    await cdp("Emulation.setDeviceMetricsOverride", {width, height, deviceScaleFactor: 1, mobile: width < 700});
+    await delay(160);
+    const size = await evaluate("({viewport:innerWidth,document:document.documentElement.scrollWidth})");
+    responsive.push(size);
+    if (size.document > size.viewport) throw new Error(`World Manager overflows horizontally: ${JSON.stringify(size)}`);
+    if (width === 390) {
+      const mobileShot = await cdp("Page.captureScreenshot", {format: "png", captureBeyondViewport: false});
+      await writeFile(path.join(outputFolder, "world-launcher-390x844.png"), Buffer.from(mobileShot.data, "base64"));
+    }
+  }
+  await cdp("Emulation.setDeviceMetricsOverride", {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
   const deleted = await evaluate("(() => { const c=[...document.querySelectorAll('#panel article')].find(x=>x.innerText.includes('Browser Test Fixture')); const b=c?.querySelector('button.danger'); if(!b || b.textContent.trim()!=='Delete test world') return false; b.click(); return true; })()");
   if (!deleted) throw new Error("The confirmed test-world deletion control is unavailable.");
   await waitFor("![...document.querySelectorAll('#panel article')].some(x=>x.innerText.includes('Browser Test Fixture'))", "test-world deletion");
@@ -121,10 +136,12 @@ try {
     "journal allowance changes the selected world", "test world and matched pair appear with TEST classification",
     "new-world welcome letter defaults on", "owner can create a world with the welcome letter off",
     "separate world is owner-confirmed", "new world appears in saved world list", "Resume selects the created world",
+    "World Manager has no page-level horizontal overflow at 1440, 768, 390, and 320 CSS pixels",
       "original disposable world is restored", "confirmed disposable test-world deletion"],
     selected_world_after_restore: "Original world", created_world_id: worldRecord.id,
-    welcome_disabled_world_id: disabledId,
-    empty_at_creation: worldRecord.resident, screenshot: "world-launcher-1440x900.png"};
+    welcome_disabled_world_id: disabledId, welcome_disabled_card: disabledCardText,
+    empty_at_creation: worldRecord.resident, responsive, screenshot: "world-launcher-1440x900.png",
+    mobile_screenshot: "world-launcher-390x844.png"};
   await writeFile(path.join(outputFolder, "browser-report.json"), JSON.stringify(report, null, 2) + "\n");
 } finally {
   try { ws?.close(); } catch {}
