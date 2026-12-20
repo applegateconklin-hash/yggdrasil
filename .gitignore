@@ -1,4 +1,7 @@
 /data/
+/resident_compute/.runtime/
+/resident_compute/.toolchain/
+/tools/resident_compute/quota_wasi_host/target/
 /.venv/
 /evidence/runs/
 __pycache__/

@@ -1,0 +1,42 @@
+test_environment_lifecycle_attribution (test_adapter.AdapterFixture.test_environment_lifecycle_attribution) ... ok
+test_hierarchy_import_export_and_recovery (test_adapter.AdapterFixture.test_hierarchy_import_export_and_recovery) ... ok
+test_interrupted_write_recovery (test_adapter.AdapterFixture.test_interrupted_write_recovery) ... ok
+test_isolation_identity_and_corrupt_revision (test_adapter.AdapterFixture.test_isolation_identity_and_corrupt_revision) ... ok
+test_project_file_revision_and_receipts (test_adapter.AdapterFixture.test_project_file_revision_and_receipts) ... ok
+test_reference (test_adapter.AdapterFixture.test_reference) ... ok
+test_storage_quota_and_sandbox_unavailable (test_adapter.AdapterFixture.test_storage_quota_and_sandbox_unavailable) ... ok
+test_virtual_path_validation (test_adapter.AdapterFixture.test_virtual_path_validation) ... ok
+test_arithmetic_stdout_stderr_and_genuine_errors (test_adapter.GenuineWasiTests.test_arithmetic_stdout_stderr_and_genuine_errors) ... ok
+test_debug_lifecycle_and_revision_restore (test_adapter.GenuineWasiTests.test_debug_lifecycle_and_revision_restore) ... ok
+test_environment_lifecycle_attribution (test_adapter.GenuineWasiTests.test_environment_lifecycle_attribution) ... ok
+test_hierarchy_import_export_and_recovery (test_adapter.GenuineWasiTests.test_hierarchy_import_export_and_recovery) ... ok
+test_interactive_game_save_reload_replay_cancel (test_adapter.GenuineWasiTests.test_interactive_game_save_reload_replay_cancel) ... ok
+test_interrupted_write_recovery (test_adapter.GenuineWasiTests.test_interrupted_write_recovery) ... ok
+test_isolation_identity_and_corrupt_revision (test_adapter.GenuineWasiTests.test_isolation_identity_and_corrupt_revision) ... ok
+test_output_pagination_smallest_budget (test_adapter.GenuineWasiTests.test_output_pagination_smallest_budget) ... ok
+test_project_file_revision_and_receipts (test_adapter.GenuineWasiTests.test_project_file_revision_and_receipts) ... ok
+test_reference (test_adapter.GenuineWasiTests.test_reference) ... ok
+test_resource_receipt_and_idle_watchdog (test_adapter.GenuineWasiTests.test_resource_receipt_and_idle_watchdog) ... ok
+test_separate_active_residents (test_adapter.GenuineWasiTests.test_separate_active_residents) ... ok
+test_storage_overshoot_measurement_under_rapid_writes (test_adapter.GenuineWasiTests.test_storage_overshoot_measurement_under_rapid_writes) ... ok
+test_storage_quota_and_sandbox_unavailable (test_adapter.GenuineWasiTests.test_storage_quota_and_sandbox_unavailable) ... ok
+test_timeout_memory_output_storage_and_host_isolation (test_adapter.GenuineWasiTests.test_timeout_memory_output_storage_and_host_isolation) ... ok
+test_virtual_path_validation (test_adapter.GenuineWasiTests.test_virtual_path_validation) ... ok
+test_cross_instance_quotas_incarnation_and_recovery (test_admission.AdmissionTests.test_cross_instance_quotas_incarnation_and_recovery) ... ok
+test_running_wasi_reservation_is_renewed_until_cancel (test_admission.AdmissionTests.test_running_wasi_reservation_is_renewed_until_cancel) ... ok
+test_bounded_targeted_edit_in_source_larger_than_context (test_bridge.BridgeTests.test_bounded_targeted_edit_in_source_larger_than_context) ... ok
+test_identity_scopes_saved_selection (test_bridge.BridgeTests.test_identity_scopes_saved_selection) ... ok
+test_resident_authored_purpose_is_factual_and_project_scoped (test_bridge.BridgeTests.test_resident_authored_purpose_is_factual_and_project_scoped) ... ok
+test_structured_actions_and_recovery (test_bridge.BridgeTests.test_structured_actions_and_recovery) ... ok
+test_unknown_action_is_truthful (test_bridge.BridgeTests.test_unknown_action_is_truthful) ... ok
+test_denied_owner (test_player.PlayerTests.test_denied_owner) ... ok
+test_player_revision_is_separate_and_output_filtered (test_player.PlayerTests.test_player_revision_is_separate_and_output_filtered) ... ok
+test_cpu_limit_applies_after_wait_and_wait_cannot_reset_it (test_session_clock.SessionClockTests.test_cpu_limit_applies_after_wait_and_wait_cannot_reset_it) ... ok
+test_human_waits_do_not_spend_active_allowance (test_session_clock.SessionClockTests.test_human_waits_do_not_spend_active_allowance) ... ok
+test_idle_and_session_limits (test_session_clock.SessionClockTests.test_idle_and_session_limits) ... ok
+test_reduced_process_memory_limit_terminates_allocation_child (test_win_job.WindowsJobTests.test_reduced_process_memory_limit_terminates_allocation_child) ... ok
+
+----------------------------------------------------------------------
+Ran 37 tests in 36.205s
+
+OK

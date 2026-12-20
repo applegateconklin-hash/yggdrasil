@@ -1,0 +1,146 @@
+{
+  "schema": 1,
+  "synthetic": true,
+  "model_used": false,
+  "gpu_used": false,
+  "runtime": "CPython WASI / Wasmtime",
+  "events": [
+    {
+      "step": "discover",
+      "receipt": {
+        "contract_version": 1,
+        "operation_id": "bridge-discover",
+        "request_id": "discover",
+        "action": "computer_open",
+        "ok": true,
+        "result": {
+          "contract_version": 1,
+          "operation": "capabilities",
+          "operation_id": "97b8eaf084964e3aa2af196e2e0a16e6",
+          "request_id": "discover",
+          "installation_id": "synthetic-install",
+          "world_id": "synthetic-world",
+          "resident_id": "resident-sol",
+          "environment_id": "2ca337e1a4b25979a9f4d11d928b3a67",
+          "runtime_incarnation": "runtime-incarnation-1",
+          "runtime": "cpython-wasi/3.13.15",
+          "sandbox_available": true,
+          "limits": {
+            "wasm_memory_bytes": 134217728,
+            "host_process_bytes": 536870912,
+            "fuel": 10000000000,
+            "wall_seconds": 120.0,
+            "idle_seconds": 3600.0,
+            "session_seconds": 3600.0,
+            "file_bytes": 262144,
+            "storage_bytes": 2097152,
+            "history_bytes": 8388608,
+            "file_count": 64,
+            "directory_count": 128,
+            "output_bytes": 16384,
+            "console_bytes": 65536,
+            "concurrent_programs": 2,
+            "pending_inputs": 1
+          },
+          "world_api": false,
+          "interpreter_snapshots": false,
+          "input_protocol": "Python input()",
+          "reference_version": "YGG-PY-WASI-REF-1 / CPython 3.13.15"
+        }
+      }
+    },
+    {
+      "step": "create_project",
+      "receipt": {
+        "contract_version": 1,
+        "operation_id": "bridge-project",
+        "request_id": "project",
+        "action": "project_create",
+        "ok": true,
+        "result": {
+          "contract_version": 1,
+          "operation": "create_project",
+          "operation_id": "bc625dd8be574731af62daa781d23ed5",
+          "request_id": "project",
+          "installation_id": "synthetic-install",
+          "world_id": "synthetic-world",
+          "resident_id": "resident-sol",
+          "environment_id": "2ca337e1a4b25979a9f4d11d928b3a67",
+          "runtime_incarnation": "runtime-incarnation-1",
+          "project_id": "f720954dc2244d838df76eed0d10e8e4",
+          "name": "Lantern Quest"
+        }
+      }
+    },
+    {
+      "step": "genuine_syntax_error",
+      "traceback": "Traceback (most recent call last):\n  File \"<string>\", line 19, in <module>\n    runpy.run_path(sys.argv[0], run_name='__main__')\n    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<frozen runpy>\", line 293, in run_path\n  File \"<frozen runpy>\", line 266, in _get_code_from_file\n  File \"/sandbox/work/main.py\", line 3\n    if command == 'cross' print('Victory')\n                          ^^^^^\nSyntaxError: invalid syntax\n"
+    },
+    {
+      "step": "resident_decision_pause",
+      "seconds": 5,
+      "state": "waiting_for_input"
+    },
+    {
+      "step": "unrelated_synthetic_activity",
+      "resident_id": "resident-cedar",
+      "project_name": "unrelated calculation"
+    },
+    {
+      "step": "subsystem_process_restart",
+      "result": {
+        "new_process": true,
+        "project_id": "f720954dc2244d838df76eed0d10e8e4",
+        "project_purpose": "A short puzzle game authored for this demonstration",
+        "execution_state": "waiting_for_input",
+        "recovered_game_output": "LANTERN QUEST\nProgress restored. Type reset to replay.\n> "
+      }
+    },
+    {
+      "step": "publish_playable_revision",
+      "receipt": {
+        "published": true,
+        "world_id": "synthetic-world",
+        "project_id": "f720954dc2244d838df76eed0d10e8e4",
+        "revision_id": "c480803e4e4048ad90ca82942f7f5a36"
+      },
+      "available_games": [
+        {
+          "project_id": "f720954dc2244d838df76eed0d10e8e4",
+          "name": "Lantern Quest",
+          "revision_id": "c480803e4e4048ad90ca82942f7f5a36",
+          "created_utc": "2026-12-20T02:20:32.216+00:00"
+        }
+      ]
+    },
+    {
+      "step": "resident_revisions",
+      "revision_ids": [
+        "a12bc6c326764d7ba8877539eb5ac5b9",
+        "3c8f201e495043daaff6d9c941347959",
+        "c480803e4e4048ad90ca82942f7f5a36"
+      ]
+    },
+    {
+      "step": "owner_player",
+      "output": "Progress restored. Type reset to replay.\n> Victory!\n"
+    },
+    {
+      "step": "owner_game_save_resume",
+      "save": {
+        "saved": true,
+        "path": "save.json",
+        "session_id": "5cee744cafb94fa2bf60b9d5c94ff06f",
+        "state": "completed",
+        "kind": "game_authored_file",
+        "revision_id": "392aa7703d9846168f7f25a3d08c61ac",
+        "project_hash": "c0515169f18dcc0ac1ad157a72bcadc5d9a5bfd917e58e0ebf3aa90f98b2ff94"
+      },
+      "output": "Progress restored. Type reset to replay.\n> "
+    },
+    {
+      "step": "author_source_preserved",
+      "sha256": "35d08f653fd3ffcdbb19259a02ddfa2072ec64d292e6285b3aa0cca3be4d3b35"
+    }
+  ]
+}

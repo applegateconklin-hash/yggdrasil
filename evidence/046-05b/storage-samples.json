@@ -1,0 +1,8 @@
+{
+  "schema": 1,
+  "synthetic": true,
+  "quota_bytes": 4096,
+  "scan_interval_ms": 10,
+  "observed_storage_overshoot_bytes": [199762, 1393746, 304210, 1142866],
+  "note": "Three preserved supervisor scan observations from disposable continuous-write runs. The 1,393,746 byte sample exceeded the initial 1 MiB test guard and motivated explicit limitation reporting. These observations are not a finite maximum guarantee."
+}

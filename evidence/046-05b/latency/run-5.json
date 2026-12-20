@@ -1,0 +1,42 @@
+{
+  "gpu_used": false,
+  "limits": {
+    "concurrent_programs": 2,
+    "console_bytes": 65536,
+    "file_bytes": 262144,
+    "file_count": 64,
+    "fuel": 10000000000,
+    "history_bytes": 8388608,
+    "host_process_bytes": 536870912,
+    "idle_seconds": 3600.0,
+    "output_bytes": 16384,
+    "pending_inputs": 1,
+    "session_seconds": 3600.0,
+    "storage_bytes": 2097152,
+    "wall_seconds": 120.0,
+    "wasm_memory_bytes": 134217728
+  },
+  "measurement": {
+    "basic_execution_median_ms": 816.92,
+    "cancellation_ms": 110.69,
+    "first_fresh_interpreter_ms": 816.92,
+    "idle_cpu_seconds_over_0_5s": 0.0,
+    "interactive_response_to_exit_ms": 84.68,
+    "observed_single_runtime_peak_or_sample_rss_bytes": 87310336,
+    "project_database_bytes_with_one_revision": 1820449,
+    "prompt_ready_ms": 765.22,
+    "recovery_ms": 2.79,
+    "single_file_payload_bytes": 9,
+    "subsequent_fresh_interpreter_ms": [
+      805.89,
+      1500.41
+    ],
+    "two_waiting_runtime_rss_bytes": 96206848
+  },
+  "model_used": false,
+  "psutil_version": "7.2.2",
+  "revision_id": "890cf08845b74782b4b2e5bdab49f96f",
+  "runtime": "CPython 3.13.15 WASI + Wasmtime 51.0.2",
+  "schema": 1,
+  "synthetic": true
+}
