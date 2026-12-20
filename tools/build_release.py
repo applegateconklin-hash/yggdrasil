@@ -33,6 +33,7 @@ RELEASE_PATHS = (
     "tools",
     "docs/desktop.md",
     "docs/world-manager.md",
+    "docs/resident-history-export.md",
     "docs/watchtower.md",
     "docs/resident-compute/README.md",
     "docs/operations",
