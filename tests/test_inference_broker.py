@@ -21,31 +21,39 @@ from yggdrasil.world_manager import WorldManager, checked_path
 class BrokerTests(unittest.TestCase):
     def test_queue_saturation_is_bounded_and_aged_priority_is_fair(self):
         now = [100.0]
-        broker = InferenceBroker(clock=lambda: now[0], aging_seconds=10, max_pending=1)
+        broker = InferenceBroker(clock=lambda: now[0], aging_seconds=10, max_pending=2)
         broker.register_runtime("i", "a", "r1", "x1")
         broker.register_runtime("i", "b", "r2", "x2")
         broker.register_runtime("i", "c", "r3", "x3")
+        broker.register_runtime("i", "d", "r4", "x4")
         high = Request("i", "a", "r1", "x1", 5, 1000, lambda _: "high", enqueued=100)
         aged = Request("i", "b", "r2", "x2", 0, 1000, lambda _: "aged", enqueued=40)
-        self.assertGreater(broker._rank(aged, now[0]), broker._rank(high, now[0]))
-
         entered, release = threading.Event(), threading.Event()
+        order = []
         def blocking(_):
             entered.set()
             release.wait(2)
+            order.append("active")
             return "first"
-        second = Request("i", "b", "r2", "x2", 0, 1000, lambda _: "second")
+        second = Request("i", "b", "r2", "x2", 0, 1000,
+                         lambda _: (order.append("aged"), "second")[1], enqueued=0)
+        third = Request("i", "c", "r3", "x3", 5, 1000,
+                        lambda _: (order.append("high-priority"), "third")[1], enqueued=100)
         with ThreadPoolExecutor(max_workers=2) as pool:
             future = pool.submit(broker.complete, "i", "a", "r1", "x1", 0, 1000, blocking)
             self.assertTrue(entered.wait(2))
             broker.submit(second)
+            broker.submit(third)
             with self.assertRaisesRegex(RuntimeError, "queue is full"):
-                broker.submit(Request("i", "c", "r3", "x3", 0, 1000, lambda _: "third"))
+                broker.submit(Request("i", "d", "r4", "x4", 0, 1000, lambda _: "overflow"))
             release.set()
             self.assertEqual(future.result(2), "first")
         self.assertTrue(second.finished.wait(2))
+        self.assertTrue(third.finished.wait(2))
         self.assertEqual(second.result, "second")
-        self.assertEqual(broker.status()["queue_limit"], 1)
+        self.assertEqual(third.result, "third")
+        self.assertEqual(order, ["active", "aged", "high-priority"])
+        self.assertEqual(broker.status()["queue_limit"], 2)
         broker.close()
 
     def test_three_isolated_worlds_complete_200_mock_decisions_with_serial_inference(self):

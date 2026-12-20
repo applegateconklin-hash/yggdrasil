@@ -1,6 +1,7 @@
 from contextlib import closing
 import os
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 from threading import Thread
 import time
@@ -11,10 +12,11 @@ from tests.support import MockProvider, until
 from yggdrasil.knowledge import LocalArchive
 from yggdrasil.inference_broker import InferenceBroker
 from yggdrasil.desktop import Settings
+from yggdrasil import mail, making
 from yggdrasil.management import Management, RuntimeBridge
 from yggdrasil.server import LocalServer
 from yggdrasil.simulation import Simulation
-from yggdrasil.store import Store
+from yggdrasil.store import Store, utc
 from yggdrasil.world_manager import WorldManager, checked_path
 from yggdrasil.world_workers import WorldWorkers
 from yggdrasil.process_world_workers import ProcessWorldWorkers
@@ -85,6 +87,90 @@ class ConcurrentWorldWorkerTests(unittest.TestCase):
                     self.assertEqual(store.state(store.db)['identity'],identity)
             finally:
                 workers.close();primary.stop();manager.close();broker.close()
+
+    def test_process_world_records_mail_inventory_and_memory_stay_world_scoped(self):
+        with TemporaryDirectory() as folder:
+            base = Path(folder) / "root.sqlite3"
+            broker = InferenceBroker()
+            with closing(Store(base)) as store:
+                source = store.world_id
+                with store.transaction() as db:
+                    state = store.state(db)
+                    state["config"].update(paused=True, retries=0)
+                    store.save(db, state)
+            manager = WorldManager(base, source)
+            primary = manager.start(lambda store: Simulation(store, MockProvider(), LocalArchive(),
+                held=True, inference_broker=broker, installation_id="record-isolation"))
+            worlds, providers = [], {}
+            workers = None
+            try:
+                for index, quantity in enumerate((11, 22, 33), start=1):
+                    item = manager.spawn({"confirm": True, "name": f"Record fixture {index}",
+                        "terrain": "custom", "seed": 9300, "welcome_letter": False}, manager.selection())
+                    with manager.update() as db:
+                        manager.insert(db, item)
+                    worlds.append(item.id)
+                    path = checked_path(base, item)
+                    with closing(Store(path, create=False, expected_world=item.id)) as store, store.transaction() as db:
+                        state = store.state(db)
+                        state["config"].update(paused=True, retries=0, interval=1,
+                                                correspondence="portable", model=f"mock:world-{index}")
+                        state["place"] = "workshop"
+                        state["identity"] = {"id": store.resident_id, "name": f"Record resident {index}",
+                            "description": f"Identity marker {index}.",
+                            **{key: [] for key in ("interest", "preference", "goal", "project", "relationship")}}
+                        event = store.event(db, state, "inhabitant", "fixture_observation",
+                                            f"World-specific event marker {index}.")
+                        store.remember(db, event, "observation", f"Private memory marker {index}.")
+                        db.execute("INSERT INTO messages(event_id,speaker,body,pending) VALUES(?,?,?,0)",
+                                   (event, "inhabitant", f"Conversation marker {index}."))
+                        making.increment(db, store.resident_id, "wood", quantity)
+                        mail_event = store.event(db, state, "owner", "mail_send", "Fixture owner reply.")
+                        record = mail.insert(db, event=mail_event, sender="rigr", recipient=store.resident_id,
+                            body=f"Private correspondence marker {index}.", kind="note",
+                            key=f"fixture-key-{index}", sent=utc())
+                        state["activity"] = {"kind": "reading", "label": "Reading a letter",
+                                              "resource": f"mail:{record}", "until": 0}
+                        store.save(db, state)
+                def make_provider(world):
+                    provider = MockProvider()
+                    providers[world] = provider
+                    return provider
+                workers = ProcessWorldWorkers(base, "record-isolation", provider_factory=make_provider,
+                    broker=broker, worker_options={"controlled": True})
+                for world in worlds:
+                    workers.start(world)
+                    proxy = workers.simulation(world)
+                    proxy.admin("resume", {})
+                    proxy.call("controlled-decision")
+                observations = {world: providers[world].calls[0] for world in worlds}
+                for index, world in enumerate(worlds, start=1):
+                    observation = observations[world]
+                    self.assertEqual(observation["current_reading_or_document"]["body"],
+                                     f"Private correspondence marker {index}.")
+                    self.assertEqual(observation["messages"][0]["body"], f"Conversation marker {index}.")
+                    self.assertEqual(observation["inventory"]["wood"], (11, 22, 33)[index - 1])
+                    self.assertEqual(observation["identity"]["authored_self_description"],
+                                     f"Identity marker {index}.")
+                    self.assertIn(f"World-specific event marker {index}.",
+                                  [event["summary"] for event in observation["recent_events"]])
+                    self.assertEqual(workers.simulation(world).snapshot()["config"]["model"],
+                                     f"mock:world-{index}")
+                    for other_index in range(1, 4):
+                        if other_index == index:
+                            continue
+                        self.assertNotIn(f"marker {other_index}.", str(observation))
+                    path = checked_path(base, manager.find(world))
+                    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+                        # Read the exact worker-owned DB without competing for its OS lease.
+                        rows = db.execute("SELECT content FROM memories").fetchall()
+                        self.assertEqual([row[0] for row in rows], [f"Private memory marker {index}."])
+                for world in worlds:
+                    workers.operate(world, "stop")
+            finally:
+                if workers:
+                    workers.close()
+                primary.stop(); manager.close(); broker.close()
 
     def test_process_worker_closes_cleanly_after_host_gateway_disappears(self):
         with TemporaryDirectory() as folder:

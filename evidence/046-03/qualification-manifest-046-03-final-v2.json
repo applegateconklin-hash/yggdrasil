@@ -1,0 +1,169 @@
+{
+  "assignment": "YGG-046-03",
+  "parent": "639383b59543a0e009dcd7c1fe227d9757cb7358",
+  "branch": "codex/ygg-046-03-concurrent-worlds",
+  "files": [
+    {
+      "group": "source",
+      "path": "docs/design/ginnungagap/046-03-CONCURRENT-WORLDS.md",
+      "bytes": 6219,
+      "sha256": "2801b532126e9224afcb1b56e89ea44659d8f8f83274197f02486c3898e306fb"
+    },
+    {
+      "group": "source",
+      "path": "docs/qualification/YGG-046-03.md",
+      "bytes": 7596,
+      "sha256": "28ea01ba80e2caef33df8dd985338cea19998addcd161b36fa48008443b21574"
+    },
+    {
+      "group": "evidence",
+      "path": "evidence/046-03/browser-process-011/operation-diagnostics.json",
+      "bytes": 2628,
+      "sha256": "0cb3de074c7948a32b13f0adca85c88692d67200cb90b1da581a8207b70e7366"
+    },
+    {
+      "group": "evidence",
+      "path": "evidence/046-03/browser-process-013/browser-report.json",
+      "bytes": 1928,
+      "sha256": "0a2aa5163ec9dfc8da443e548239c23c36cccb080f925d7cd30f989881fce37b"
+    },
+    {
+      "group": "evidence",
+      "path": "evidence/046-03/browser-process-013/operation-diagnostics.json",
+      "bytes": 793,
+      "sha256": "4cbf1989b49e8fc51efca6dbf788d15d85ad135e358721aef75a1731cb9326d1"
+    },
+    {
+      "group": "evidence",
+      "path": "evidence/046-03/browser-process-013/watchtower-concurrent-worlds.png",
+      "bytes": 53194,
+      "sha256": "e725af424ab5078e61f3d8810e77e376c8c2adf9d6aa3418ad8a49848669d9ca"
+    },
+    {
+      "group": "evidence",
+      "path": "evidence/046-03/full-cpu-regression-final.txt",
+      "bytes": 52819,
+      "sha256": "e821d399ed5dc3e1a7c7c89525922763b369160c431bb4939290d68075ee66b2"
+    },
+    {
+      "group": "evidence",
+      "path": "evidence/046-03/full-cpu-regression-followup.txt",
+      "bytes": 53017,
+      "sha256": "56fe1478acc0e6744491b54f6450fa1e24f51b4df7d19eedc2f80a73057091c0"
+    },
+    {
+      "group": "evidence",
+      "path": "evidence/046-03/process-qualification-007/manifest.json",
+      "bytes": 506,
+      "sha256": "89eb3d3b5880db4b9565956d902698b55b996698e3340fc5e21a8dfc31f1fba9"
+    },
+    {
+      "group": "evidence",
+      "path": "evidence/046-03/process-qualification-007/process-actions.csv",
+      "bytes": 66992,
+      "sha256": "39a26ac2922a0f712c4ffabc1afaa01f79079c1963c5e7a7fd8bec990173f4b4"
+    },
+    {
+      "group": "evidence",
+      "path": "evidence/046-03/process-qualification-007/process-actions.jsonl",
+      "bytes": 234675,
+      "sha256": "1ab3295b797e4895b6c7041ed76bc81328c7e8a3d623b496c2c72de4fde7b877"
+    },
+    {
+      "group": "evidence",
+      "path": "evidence/046-03/process-qualification-007/process-report.json",
+      "bytes": 3176,
+      "sha256": "a1e68a7a4d75271e07f3efbb757945213c4b4d101e077ff7b5d312e0c98ae5f7"
+    },
+    {
+      "group": "source",
+      "path": "tests/test_inference_broker.py",
+      "bytes": 9764,
+      "sha256": "027f18dcc6bebd7f6cf2c5cd1ff89bf53ad553e7711e4b8570e22bd5e21b0294"
+    },
+    {
+      "group": "source",
+      "path": "tests/test_world_manager.py",
+      "bytes": 29531,
+      "sha256": "c7daf14272949bde31ad0f77dffa6dcce9e659b6372344233f6f22d7d1779e5c"
+    },
+    {
+      "group": "source",
+      "path": "tests/test_world_workers.py",
+      "bytes": 25663,
+      "sha256": "4feb889aa561473cd94363e49924d08beed736e902ae533b0b932ee1a47e1187"
+    },
+    {
+      "group": "source",
+      "path": "tools/multi_world_watchtower_browser.mjs",
+      "bytes": 11768,
+      "sha256": "dd9798299449a533ce8feb3b6ff97b445740a9d136cc2fdedfa8c158b1d07245"
+    },
+    {
+      "group": "source",
+      "path": "tools/multi_world_watchtower_qualify.py",
+      "bytes": 8916,
+      "sha256": "61173a68970020954acc5f2c684df8d89f3de5cd6ce91bb215a8cd1a82f5927e"
+    },
+    {
+      "group": "source",
+      "path": "tools/process_world_qualify.py",
+      "bytes": 12699,
+      "sha256": "b7493f7a019414246add8db3e66eda252e446bacb09a5c2e6e04dcabac3a4356"
+    },
+    {
+      "group": "source",
+      "path": "web/management.js",
+      "bytes": 23435,
+      "sha256": "c5195885d3a27eb106bfd4e0c0e4cd67ae002e64380988eae2d4f52c09cb4627"
+    },
+    {
+      "group": "source",
+      "path": "web/world-manager.js",
+      "bytes": 26001,
+      "sha256": "fb110a4a58113be8c5fd5f044eb8366e9850d8ac393497f4dbffb764e80dd34a"
+    },
+    {
+      "group": "source",
+      "path": "yggdrasil/inference_broker.py",
+      "bytes": 8884,
+      "sha256": "064ee7b601478f48727600ab5d6d7ceca7e6bb792865bcb396afc6cb4445b3d1"
+    },
+    {
+      "group": "source",
+      "path": "yggdrasil/management.py",
+      "bytes": 25985,
+      "sha256": "e1a30cb9ad8d7931ab3994de8f5d3a3b709e503c91047e4011eedb00af495c5b"
+    },
+    {
+      "group": "source",
+      "path": "yggdrasil/process_world_workers.py",
+      "bytes": 26290,
+      "sha256": "7a1643c7c969b01226e24be9f83383dcf08af83a05c2d3e96276f62fb182f48d"
+    },
+    {
+      "group": "source",
+      "path": "yggdrasil/server.py",
+      "bytes": 56961,
+      "sha256": "ff44f5bf599b4456be66db92e55b2bf4b112cf77e880d4b52ea834ec41bc35da"
+    },
+    {
+      "group": "source",
+      "path": "yggdrasil/simulation.py",
+      "bytes": 73128,
+      "sha256": "d41cf30a8fc89810cf507f8c64cddd216e491c0da56bdd9e1b578d5ef8f04845"
+    },
+    {
+      "group": "source",
+      "path": "yggdrasil/store.py",
+      "bytes": 12011,
+      "sha256": "303a1e218680a71f7c2d456b3152c4c66727304b3ee609169a3f6726273fcdab"
+    },
+    {
+      "group": "source",
+      "path": "yggdrasil/world_manager.py",
+      "bytes": 52322,
+      "sha256": "e15c7ed4464c800482076436ff651bbdd8cebf418da496c9c6a99f0ffdb5c832"
+    }
+  ]
+}
