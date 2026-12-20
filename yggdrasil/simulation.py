@@ -620,6 +620,21 @@ class Simulation:
                 self.diagnostics.enqueue(record)
 
     def choose_action(self, config, choices, observation, epoch, conversation_revision, decision, record):
+        visible = json.loads(observation)
+        cognitive = visible.get("cognitive") or {}
+        sources = []
+        for section in (visible.get("recalled_memory", ()), cognitive.get("episodic_memory", ()),
+                        cognitive.get("semantic_memory", ())):
+            for item in section:
+                source = item.get("event_id", item.get("source_event"))
+                if type(source) is int and source > 0 and source not in sources:
+                    sources.append(source)
+
+        def record_retrievals(db, event):
+            if sources:
+                db.execute("UPDATE events SET details=json_set(details,'$.recalled_source_events',json(?)) "
+                           "WHERE id=?", (json.dumps(sources), event))
+
         retries = 0 if config.get("quiet") else config["retries"]
         for attempt in range(retries + 1):
             failure = None
@@ -684,6 +699,7 @@ class Simulation:
                             if self.pet:
                                 companion.save(db, self.pet)
                             outcome = self.actions.execute(db, state, proposal, decision, metrics)
+                            record_retrievals(db, outcome.event)
                             if self.decision_guard is not None:
                                 self.decision_guard.check()
                             updated_pet = companion.read(db, self.store.resident_id)
@@ -713,6 +729,7 @@ class Simulation:
                     event_id = self.store.event(db, state, "system", kind, detail, decision=decision,
                                                 model=config["model"], attempt=attempt + 1,
                                                 selected_action=proposal.get("choice") if isinstance(proposal, dict) else None)
+                    record_retrievals(db, event_id)
                     self.store.save(db, state)
                 self.phase = "unavailable" if kind == "inference_error" else "error"
                 self.error = detail

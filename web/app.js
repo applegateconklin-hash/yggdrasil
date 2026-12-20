@@ -942,6 +942,7 @@ function showAdmin() {
   const controls = group(
     button(status.paused ? "Resume" : "Pause", () => post("admin/" + (status.paused ? "resume" : "pause")), "primary"),
     button("Single step", () => post("admin/step"), "", !status.paused || status.busy || status.step_pending),
+    button("Export complete resident history (XLSX)", () => downloadFile("history/export", "yggdrasil-resident-history.xlsx")),
     button(simulation.decision_diagnostics.enabled ? "Turn off decision diagnostics" : "Record decision diagnostics",
       () => post("admin/decision-diagnostics", {enabled: !simulation.decision_diagnostics.enabled})));
   if (!simulation.world_manager) {

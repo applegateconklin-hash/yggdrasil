@@ -17,13 +17,14 @@ import webbrowser
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from tempfile import SpooledTemporaryFile
+from tempfile import SpooledTemporaryFile, TemporaryDirectory
 from urllib.parse import parse_qs, urlsplit
 
 from .access import LocalSessions, MODES
 from .archive import browse as browse_personal_archive, detail as archive_detail
 from .actions import Rejected
 from .diagnostics import LIMIT as DIAGNOSTIC_LIMIT
+from .history_export import write_workbook
 from .inference import Ollama
 from .inference_broker import InferenceBroker
 from .knowledge import LocalArchive
@@ -385,6 +386,49 @@ class LocalHandler(BaseHTTPRequestHandler):
                 self.start_response(200, "text/csv; charset=utf-8", length, filename="yggdrasil-actions.csv")
             shutil.copyfileobj(download, self.wfile)
 
+    def send_history_workbook(self, sim, session):
+        with TemporaryDirectory(prefix="yggdrasil-history-") as directory:
+            root = Path(directory)
+            snapshot = root / "world.sqlite3"
+            source = sqlite3.connect(sim.store.path.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
+            try:
+                with sqlite3.connect(snapshot) as target:
+                    source.backup(target)
+            finally:
+                source.close()
+            with sim.diagnostics.queue.mutex:
+                pending = list(sim.diagnostics.queue.queue)
+            diagnostics = []
+            if sim.diagnostics.path.is_file():
+                with sim.diagnostics.connect(readonly=True) as records:
+                    diagnostics = [{"id": key, "collected": collected, "payload": payload}
+                                   for key, collected, payload in records.execute(
+                                       "SELECT id,collected,payload FROM records ORDER BY id")]
+            persisted_decisions = set()
+            for item in diagnostics:
+                try:
+                    persisted_decisions.add(json.loads(item["payload"]).get("decision"))
+                except (TypeError, ValueError):
+                    pass
+            for collected, record in pending:
+                if record.get("decision") not in persisted_decisions:
+                    diagnostics.append({"id": None, "collected": collected,
+                                        "payload": json.dumps(record, ensure_ascii=False)})
+            workbook = root / "resident-history.xlsx"
+            with sqlite3.connect(snapshot) as db:
+                write_workbook(db, workbook, diagnostics=diagnostics,
+                               diagnostics_dropped=sim.diagnostics.dropped)
+            with self.server.flow:
+                if (self.server.sim is not sim or self.session() != session
+                        or session[0] != "admin" or self.private_transport):
+                    self.response(403, {"error": "The Administrator session changed. Reopen it and try again."})
+                    return
+                self.start_response(200,
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                    workbook.stat().st_size, filename="yggdrasil-resident-history.xlsx")
+            with workbook.open("rb") as content:
+                shutil.copyfileobj(content, self.wfile)
+
     def send_decision_diagnostics(self, sim, session, before, download):
         rows = sim.diagnostics.records(before, DIAGNOSTIC_LIMIT if download else 50)
         queued = {row["event_id"]: row for row in rows if row.get("outcome") == "queued" and row.get("event_id")}
@@ -597,6 +641,10 @@ class LocalHandler(BaseHTTPRequestHandler):
                 return
             provider = sim.provider
             return lambda: self.response(200, provider.status())
+        elif path == "/api/history/export":
+            if mode != "admin" or self.private_transport:
+                raise RequestDenied(403, "Complete history export requires local Administrator mode.")
+            return lambda: self.send_history_workbook(sim, session)
         elif path == "/api/events/export":
             if not self.can_view_archive(mode):
                 self.response(403, {"error": "Export requires an owner observation session."})
