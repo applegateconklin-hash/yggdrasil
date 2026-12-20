@@ -5,8 +5,9 @@
   "cpu_programs": 2,
   "interactive_programs": 1,
   "host_slots": 3,
-  "interactive_prompt_seconds_before_competition": 2.625,
-  "interactive_turn_seconds_with_competition": 0.078,
+  "interactive_prompt_seconds_before_competition": 2.6872,
+  "interactive_baseline_turn_seconds": 0.004259,
+  "interactive_turn_seconds_with_competition": 0.003931,
   "cpu_states_at_input": [
     "running",
     "running"
@@ -15,14 +16,14 @@
     {
       "resident": 0,
       "state": "user_cancelled",
-      "process_cpu_seconds": 0.4688,
-      "elapsed_seconds": 2.625
+      "process_cpu_seconds": 0.375,
+      "elapsed_seconds": 2.984
     },
     {
       "resident": 1,
       "state": "user_cancelled",
-      "process_cpu_seconds": 0.375,
-      "elapsed_seconds": 2.406
+      "process_cpu_seconds": 0.4844,
+      "elapsed_seconds": 2.719
     }
   ],
   "host_active_after_shutdown": 0,

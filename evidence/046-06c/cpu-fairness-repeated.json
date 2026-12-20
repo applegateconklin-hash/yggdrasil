@@ -1,0 +1,162 @@
+[
+  {
+    "contract": "YGG-046-06C-CPU-FAIRNESS-1",
+    "synthetic": true,
+    "runtime": "pinned CPython-WASI",
+    "cpu_programs": 2,
+    "interactive_programs": 1,
+    "host_slots": 3,
+    "interactive_prompt_seconds_before_competition": 2.6458,
+    "interactive_baseline_turn_seconds": 0.004084,
+    "interactive_turn_seconds_with_competition": 0.003883,
+    "cpu_states_at_input": [
+      "running",
+      "running"
+    ],
+    "cpu_programs_usage": [
+      {
+        "resident": 0,
+        "state": "user_cancelled",
+        "process_cpu_seconds": 0.3906,
+        "elapsed_seconds": 2.875
+      },
+      {
+        "resident": 1,
+        "state": "user_cancelled",
+        "process_cpu_seconds": 0.4844,
+        "elapsed_seconds": 2.64
+      }
+    ],
+    "host_active_after_shutdown": 0,
+    "model_inference": false,
+    "gpu": false
+  },
+  {
+    "contract": "YGG-046-06C-CPU-FAIRNESS-1",
+    "synthetic": true,
+    "runtime": "pinned CPython-WASI",
+    "cpu_programs": 2,
+    "interactive_programs": 1,
+    "host_slots": 3,
+    "interactive_prompt_seconds_before_competition": 2.8898,
+    "interactive_baseline_turn_seconds": 0.07006,
+    "interactive_turn_seconds_with_competition": 0.003977,
+    "cpu_states_at_input": [
+      "running",
+      "running"
+    ],
+    "cpu_programs_usage": [
+      {
+        "resident": 0,
+        "state": "user_cancelled",
+        "process_cpu_seconds": 0.3594,
+        "elapsed_seconds": 2.938
+      },
+      {
+        "resident": 1,
+        "state": "user_cancelled",
+        "process_cpu_seconds": 0.4688,
+        "elapsed_seconds": 2.859
+      }
+    ],
+    "host_active_after_shutdown": 0,
+    "model_inference": false,
+    "gpu": false
+  },
+  {
+    "contract": "YGG-046-06C-CPU-FAIRNESS-1",
+    "synthetic": true,
+    "runtime": "pinned CPython-WASI",
+    "cpu_programs": 2,
+    "interactive_programs": 1,
+    "host_slots": 3,
+    "interactive_prompt_seconds_before_competition": 2.5022,
+    "interactive_baseline_turn_seconds": 0.004058,
+    "interactive_turn_seconds_with_competition": 0.003832,
+    "cpu_states_at_input": [
+      "running",
+      "running"
+    ],
+    "cpu_programs_usage": [
+      {
+        "resident": 0,
+        "state": "user_cancelled",
+        "process_cpu_seconds": 0.375,
+        "elapsed_seconds": 4.375
+      },
+      {
+        "resident": 1,
+        "state": "user_cancelled",
+        "process_cpu_seconds": 0.4062,
+        "elapsed_seconds": 4.141
+      }
+    ],
+    "host_active_after_shutdown": 0,
+    "model_inference": false,
+    "gpu": false
+  },
+  {
+    "contract": "YGG-046-06C-CPU-FAIRNESS-1",
+    "synthetic": true,
+    "runtime": "pinned CPython-WASI",
+    "cpu_programs": 2,
+    "interactive_programs": 1,
+    "host_slots": 3,
+    "interactive_prompt_seconds_before_competition": 2.6072,
+    "interactive_baseline_turn_seconds": 0.003863,
+    "interactive_turn_seconds_with_competition": 0.004142,
+    "cpu_states_at_input": [
+      "running",
+      "running"
+    ],
+    "cpu_programs_usage": [
+      {
+        "resident": 0,
+        "state": "user_cancelled",
+        "process_cpu_seconds": 0.375,
+        "elapsed_seconds": 2.937
+      },
+      {
+        "resident": 1,
+        "state": "user_cancelled",
+        "process_cpu_seconds": 0.4844,
+        "elapsed_seconds": 2.703
+      }
+    ],
+    "host_active_after_shutdown": 0,
+    "model_inference": false,
+    "gpu": false
+  },
+  {
+    "contract": "YGG-046-06C-CPU-FAIRNESS-1",
+    "synthetic": true,
+    "runtime": "pinned CPython-WASI",
+    "cpu_programs": 2,
+    "interactive_programs": 1,
+    "host_slots": 3,
+    "interactive_prompt_seconds_before_competition": 2.6872,
+    "interactive_baseline_turn_seconds": 0.004259,
+    "interactive_turn_seconds_with_competition": 0.003931,
+    "cpu_states_at_input": [
+      "running",
+      "running"
+    ],
+    "cpu_programs_usage": [
+      {
+        "resident": 0,
+        "state": "user_cancelled",
+        "process_cpu_seconds": 0.375,
+        "elapsed_seconds": 2.984
+      },
+      {
+        "resident": 1,
+        "state": "user_cancelled",
+        "process_cpu_seconds": 0.4844,
+        "elapsed_seconds": 2.719
+      }
+    ],
+    "host_active_after_shutdown": 0,
+    "model_inference": false,
+    "gpu": false
+  }
+]

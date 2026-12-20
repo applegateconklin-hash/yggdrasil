@@ -15,8 +15,11 @@ from resident_compute.admission import HostAdmission
 from resident_compute.runtime import Limits, WasiRuntime
 
 ASSETS = ROOT / "resident_compute" / ".runtime" / "python-wasi"
-CPU_SOURCE = "print('cpu-ready', flush=True)\nx = 0\nwhile True:\n    x = (x * 1664525 + 1013904223) & 0xffffffff\n"
-INTERACTIVE_SOURCE = "print('ready', flush=True)\nvalue = input('turn> ')\nprint('echo:' + value, flush=True)\n"
+CPU_SOURCE = ("print('cpu-ready', flush=True)\ninput('start> ')\n"
+              "x = 0\nwhile True:\n    x = (x * 1664525 + 1013904223) & 0xffffffff\n")
+INTERACTIVE_SOURCE = ("print('ready', flush=True)\n"
+                      "value = input('baseline> ')\nprint('echo:' + value, flush=True)\n"
+                      "value = input('turn> ')\nprint('echo:' + value, flush=True)\n")
 
 
 def wait_state(adapter, execution_id, expected, timeout=12):
@@ -63,25 +66,38 @@ def main():
                 adapter.write_file(adapter.context(), project, "main.py", body)
                 environments.append((adapter, project))
             interactive, _ = environments[2]
-            started = time.monotonic()
+            started = time.perf_counter()
             interactive_execution = interactive.execute(interactive.context(), environments[2][1],
                                                         "main.py")["execution_id"]
             wait_state(interactive, interactive_execution, {"waiting_for_input"})
-            ready_seconds = time.monotonic() - started
+            ready_seconds = time.perf_counter() - started
+            baseline_started = time.perf_counter()
+            interactive.supply_input(interactive.context(), interactive_execution, "baseline")
+            wait_output(interactive, interactive_execution, "echo:baseline")
+            baseline_seconds = time.perf_counter() - baseline_started
+            wait_state(interactive, interactive_execution, {"waiting_for_input"})
             executions = [adapter.execute(adapter.context(), project, "main.py")["execution_id"]
                           for adapter, project in environments[:2]] + [interactive_execution]
             for index in range(2):
                 wait_output(environments[index][0], executions[index], "cpu-ready")
+                wait_state(environments[index][0], executions[index], {"waiting_for_input"})
             assert ledger.snapshot()["host_active"] == 3
+            for index in range(2):
+                adapter, _ = environments[index]
+                adapter.supply_input(adapter.context(), executions[index], "start")
+            for index in range(2):
+                wait_state(environments[index][0], executions[index], {"running"})
+            time.sleep(.1)
             competing_states = [environments[index][0].inspect_execution(
                 environments[index][0].context(), executions[index])["state"] for index in range(2)]
             if any(state in {"completed", "execution_timeout", "runtime_error", "failed"}
                    for state in competing_states):
                 raise AssertionError("A CPU workload ended before the interactive input")
-            before = time.monotonic()
+            before = time.perf_counter()
             interactive.supply_input(interactive.context(), executions[2], "hello")
+            wait_output(interactive, executions[2], "echo:hello")
+            interaction_seconds = time.perf_counter() - before
             finished = wait_state(interactive, executions[2], {"completed", "runtime_error", "failed"})
-            interaction_seconds = time.monotonic() - before
             output = interactive.read_output(interactive.context(), executions[2])
             output_text = "".join(item["text"] for item in output["events"])
             if finished["state"] != "completed" or "echo:hello" not in output_text:
@@ -100,7 +116,8 @@ def main():
                       "runtime": "pinned CPython-WASI", "cpu_programs": 2,
                       "interactive_programs": 1, "host_slots": 3,
                       "interactive_prompt_seconds_before_competition": round(ready_seconds, 4),
-                      "interactive_turn_seconds_with_competition": round(interaction_seconds, 4),
+                      "interactive_baseline_turn_seconds": round(baseline_seconds, 6),
+                      "interactive_turn_seconds_with_competition": round(interaction_seconds, 6),
                       "cpu_states_at_input": competing_states,
                       "cpu_programs_usage": cpu_samples,
                       "host_active_after_shutdown": ledger.snapshot()["host_active"],
