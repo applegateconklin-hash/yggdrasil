@@ -108,7 +108,7 @@ def play_input(simulation, runtime, execution, text, request, *, terminal=False)
     return state, time.perf_counter() - before
 
 
-def main(destination: Path):
+def main(destination: Path, *, observation_sink: list | None = None):
     assets = Path("resident_compute/.runtime")
     runtime = WasiRuntime(None, assets / "python-wasi/python.wasm", assets / "python-wasi/lib")
     require(runtime.available(), "Pinned CPython-WASI runtime is unavailable; run the documented local bootstrap first.")
@@ -140,6 +140,8 @@ def main(destination: Path):
                 serialized_observation = simulation.observation(store.db, observation_state, choices)
             report["measurements"]["computer_observation_bytes"] = len(serialized_observation.encode("utf-8"))
             report["measurements"]["tokenizer_measurement"] = "not performed; value is UTF-8 serialized bytes"
+            if observation_sink is not None:
+                observation_sink.append({"name": "initial_computer_capabilities", "text": serialized_observation})
             report["steps"].append("created synthetic VOID world; awakened resident; read letter; discovered computer capabilities")
 
             computer(simulation, "project_create", "create-project", {"name": "first_game", "purpose": "An original interactive exploration game."})
@@ -203,6 +205,9 @@ def main(destination: Path):
             require(continuity["saved_progress"], "Bounded project observation omitted resident game saves.")
             report["measurements"]["project_continuity_observation_bytes"] = len(
                 continuity_observation.encode("utf-8"))
+            if observation_sink is not None:
+                observation_sink.append({"name": "project_continuity_after_unrelated_activity",
+                                         "text": continuity_observation})
             report["steps"].append("left the computer, explored, completed 100 unrelated simulation decisions, returned and recovered project")
 
             owner_root = Path(temporary) / "owner-game"
