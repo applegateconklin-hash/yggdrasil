@@ -6,7 +6,7 @@
     "model_layer_sha256": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
     "model_layer_size_bytes": 16810714464,
     "model_file_sha256_verified": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
-    "model_blob_sha256_seconds": 10.621,
+    "model_blob_sha256_seconds": 10.565,
     "gguf_tokenizer_model": "gpt2",
     "gguf_pretokenizer": "qwen35",
     "vocabulary_size": 248320,
@@ -17,8 +17,8 @@
   "samples": [
     {
       "name": "initial_computer_capabilities",
-      "wire_bytes": 11632,
-      "wire_sha256": "56ec832d51bdd4da049738883412337f43856d14b8ce54c1bdffa4e198e3c7eb",
+      "wire_bytes": 11635,
+      "wire_sha256": "44cacdf257e336ba4c2703382e1c970e6ac284cce5bd6d5a95b8e922a7f9bb11",
       "schema_choice_count": 29,
       "configured_context_tokens": 4096,
       "configured_output_tokens": 640,
@@ -39,25 +39,25 @@
     {
       "name": "project_continuity_after_unrelated_activity",
       "wire_bytes": 11766,
-      "wire_sha256": "4ff565657ed99a0731c43f986c5da7a19dae4f27a9dbb44a0fe667979702e015",
+      "wire_sha256": "87fc9b4d3d3e1f3d7237f2ee25282e00a0ada28993a3f9b370a848432fb2b858",
       "schema_choice_count": 29,
       "configured_context_tokens": 4096,
       "configured_output_tokens": 640,
       "token_counts": {
         "system": 457,
-        "observation": 1793,
+        "observation": 1799,
         "format_schema": 780,
-        "wire_json": 3241
+        "wire_json": 3247
       },
-      "wire_plus_output_tokens": 3881,
+      "wire_plus_output_tokens": 3887,
       "wire_plus_output_fits_context": true,
       "deterministic_budget": {
-        "wire_tokens": 3241,
+        "wire_tokens": 3247,
         "limit": 3328,
         "removed": []
       },
       "oversized_optional_history_stress": {
-        "wire_tokens": 3133,
+        "wire_tokens": 3139,
         "limit": 3328,
         "removed": [
           "opportunities",

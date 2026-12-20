@@ -24,6 +24,8 @@ def main():
     parser.add_argument("--model-blob", type=Path, required=True)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--fixture-dir", type=Path,
+                        help="Write synthetic full-request fixtures for later approved inference")
     args = parser.parse_args()
     vocab, model_identity = installed_vocab(args.model_blob.resolve(), args.manifest.resolve())
     captured = []
@@ -32,6 +34,7 @@ def main():
     settings = default_model_settings()
     texts = []
     samples = []
+    requests = {}
     for item in captured:
         observation = json.loads(item["text"])
         if item["name"] == "project_continuity_after_unrelated_activity":
@@ -49,6 +52,7 @@ def main():
                    "keep_alive": "2m", "options": {"num_ctx": settings["context"],
                                                    "num_predict": settings["tokens"],
                                                    "temperature": settings["temperature"]}}
+        requests[item["name"]] = request
         wire = json.dumps(request, ensure_ascii=False).encode("utf-8")
         parts = {"system": SYSTEM, "observation": item["text"],
                  "format_schema": json.dumps(actions, ensure_ascii=False),
@@ -108,6 +112,22 @@ def main():
                          "No model weights were loaded for inference and no GPU was used."]}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    if args.fixture_dir is not None:
+        args.fixture_dir.mkdir(parents=True, exist_ok=True)
+        for name, request in requests.items():
+            observation = json.loads(request["messages"][1]["content"])
+            continuity = observation.get("computer", {}).get("project_continuity", {})
+            fixture = {"contract": "YGG-046-06C-REAL-MODEL-FIXTURE-1", "synthetic": True,
+                       "model_layer_sha256": model_identity["model_layer_sha256"],
+                       "request": request,
+                       "assertions": {"allowed_choice_keys": sorted(observation["choices"]),
+                                      "active_project": continuity.get("active_project"),
+                                      "current_revision_id": continuity.get("current_revision_id"),
+                                      "last_edited_file": continuity.get("last_edited_file"),
+                                      "saved_progress": continuity.get("saved_progress")},
+                       "qualification_status": "prepared_only_no_inference"}
+            (args.fixture_dir / f"{name}.json").write_text(
+                json.dumps(fixture, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(json.dumps({"samples": samples}))
 
 
