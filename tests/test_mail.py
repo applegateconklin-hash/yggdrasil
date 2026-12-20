@@ -1,5 +1,8 @@
+from contextlib import closing
 from datetime import datetime, timezone
+import json
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -45,6 +48,10 @@ class MailTests(unittest.TestCase):
         self.step({"choice": f"mail_reply:{first['id']}", "mail_kind": "note", "body": "Birches, mostly."})
         self.assertEqual(self.provider.calls[-1]["current_reading_or_document"]["body"], owner["body"])
         self.step({"choice": "mail_send", "mail_kind": "invitation", "body": "Would you visit the library?"})
+        with closing(sqlite3.connect(self.path)) as db:
+            details = json.loads(db.execute(
+                "SELECT details FROM events WHERE kind='mail_send' ORDER BY id DESC LIMIT 1").fetchone()[0])
+        self.assertEqual(details["mail_kind"], "invitation")
         box = self.sim.correspondence()
         self.assertEqual(box["unread"], 2)
         first, answer, invitation = box["items"]

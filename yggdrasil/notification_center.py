@@ -167,9 +167,10 @@ class NotificationCenter:
                         category = "world_stopped"
                         pref = self._preference(db, world, None, category)
                         if pref["enabled"]:
-                            db.execute("INSERT OR IGNORE INTO notifications(source_key,world,category,title,summary,created_utc,priority) "
-                                       "VALUES(?,?,?,?,?,?,?)", (f"runtime:{world}:{state}:{self.clock()[:16]}", world, category,
-                                           "World stopped unexpectedly", "A registered world runtime is no longer running.", self.clock(), pref["priority"]))
+                            cur = db.execute("INSERT OR IGNORE INTO notifications(source_key,world,category,title,summary,created_utc,priority) "
+                                             "VALUES(?,?,?,?,?,?,?)", (f"runtime:{world}:{state}:{self.clock()[:16]}", world, category,
+                                                 "World stopped unexpectedly", "A registered world runtime is no longer running.", self.clock(), pref["priority"]))
+                            created += cur.rowcount
                     if state in {"running", "paused", "waiting", "stopped", "failure"}:
                         db.execute("INSERT INTO runtime_state VALUES(?,?,?) ON CONFLICT(world) DO UPDATE SET state=excluded.state,updated_utc=excluded.updated_utc",
                                    (world, state, self.clock()))

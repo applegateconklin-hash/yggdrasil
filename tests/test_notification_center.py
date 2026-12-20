@@ -1,11 +1,12 @@
 from contextlib import closing
 from datetime import datetime, timezone
+import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
 from yggdrasil.management_projection import Catalog
-from yggdrasil.notification_center import NotificationCenter
+from yggdrasil.notification_center import NotificationCenter, event_category
 from yggdrasil.store import Store
 from yggdrasil.world_manager import WorldManager
 
@@ -22,7 +23,9 @@ class NotificationTests(unittest.TestCase):
             state["identity"] = {"id": self.resident, "name": "Mock Rowan"}
             store.save(db, state)
             store.event(db, state, "inhabitant", "mail_send", "I found a note.",
-                        recipient="matthew", body="private text")
+                        recipient="matthew", body="private text", mail_kind="note")
+            store.event(db, state, "inhabitant", "mail_send", "Could you bring a book?",
+                        recipient="matthew", body="private request text", mail_kind="request")
             store.event(db, state, "inhabitant", "write", "A document title")
         with closing(WorldManager(self.base)):
             pass
@@ -31,12 +34,15 @@ class NotificationTests(unittest.TestCase):
             clock=lambda: datetime(2026, 12, 20, 12, tzinfo=timezone.utc).isoformat())
 
     def test_ingestion_is_deduplicated_and_private_content_is_opt_in(self):
-        self.assertEqual(self.center.ingest(self.catalog, [self.world], lambda _: {"state": "running"}), 2)
+        self.assertEqual(self.center.ingest(self.catalog, [self.world], lambda _: {"state": "running"}), 3)
         self.assertEqual(self.center.ingest(self.catalog, [self.world], lambda _: {"state": "running"}), 0)
         rows = self.center.list()
-        self.assertEqual(len(rows), 2)
-        self.assertTrue(all("private text" not in row["summary"] for row in rows))
+        self.assertEqual(len(rows), 3)
+        self.assertTrue(all("private text" not in row["summary"] and
+                            "private request text" not in row["summary"] for row in rows))
         mail = next(row for row in rows if row["category"] == "resident_message")
+        request = next(row for row in rows if row["category"] == "assistance_request")
+        self.assertEqual(request["source_event"], 2)
         pref = {"world": self.world, "resident": self.resident, "category": "resident_message",
                 "enabled": True, "quiet_start": "22:00", "quiet_end": "07:00",
                 "priority": "high", "private_content": True}
@@ -52,8 +58,8 @@ class NotificationTests(unittest.TestCase):
         self.center.ingest(self.catalog, [self.world])
         rows = self.center.list()
         self.assertFalse(any(row["category"] == "new_creation" for row in rows))
-        result = self.center.acknowledge([rows[0]["id"]])
-        self.assertEqual(result["marked_read"], 1)
+        result = self.center.acknowledge([row["id"] for row in rows])
+        self.assertEqual(result["marked_read"], 2)
         self.assertFalse(any(row["unread"] for row in self.center.list(unread_only=True)))
 
     def test_quiet_time_and_priority_validation(self):
@@ -74,6 +80,28 @@ class NotificationTests(unittest.TestCase):
         self.assertEqual({item["resident"] for item in values}, {None, self.resident})
         self.assertTrue(next(item for item in values if item["resident"] is None)["enabled"])
         self.assertFalse(next(item for item in values if item["resident"] == self.resident)["enabled"])
+
+    def test_event_classification_uses_saved_completion_and_project_fields(self):
+        def event(kind, details, origin="inhabitant"):
+            return {"kind": kind, "details": json.dumps(details), "origin": origin}
+        self.assertEqual(event_category(event("intent_update", {"intent_status": "complete"})),
+                         "project_milestone")
+        self.assertEqual(event_category(event("read", {"completed_book": True})), "book_completion")
+        self.assertEqual(event_category(event("write", {})), "new_creation")
+        self.assertEqual(event_category(event("mail_send", {"mail_kind": "request"})), "assistance_request")
+        self.assertEqual(event_category(event("mail_send", {"mail_kind": "question"})), "resident_message")
+        self.assertIsNone(event_category(event("mail_send", {"mail_kind": "request"}, origin="owner")))
+
+    def test_unexpected_world_stop_transition_is_deduplicated(self):
+        center = NotificationCenter(self.center.path.with_name("runtime-notifications.sqlite3"),
+            clock=lambda: datetime(2026, 12, 20, 12, tzinfo=timezone.utc).isoformat())
+        center.ingest(self.catalog, [self.world], lambda _: {"state": "running"})
+        created = center.ingest(self.catalog, [self.world], lambda _: {"state": "stopped"})
+        self.assertEqual(created, 1)
+        stops = [item for item in center.list() if item["category"] == "world_stopped"]
+        self.assertEqual(len(stops), 1)
+        self.assertIn("unexpectedly", stops[0]["title"])
+        self.assertEqual(center.ingest(self.catalog, [self.world], lambda _: {"state": "stopped"}), 0)
 
     def test_runtime_stall_requires_busy_timeout_window_and_persists_deduplication(self):
         with closing(Store(self.base, expected_world=self.world)) as store, store.transaction() as db:
