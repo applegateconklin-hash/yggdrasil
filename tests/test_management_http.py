@@ -119,7 +119,13 @@ class ManagementHTTPTests(unittest.TestCase):
             status,cpu_ready,_=self.request('/api/test-lab/readiness',{'config':cpu},lab_grant)
         self.assertEqual(status,200,cpu_ready)
         self.assertEqual(cpu_ready['state'],'READY')
-        self.assertFalse(self.service.lab.worker_busy(), 'saving a CPU profile must not start inference')
+        request_id='b'*32
+        with patch.object(self.service.lab,'start',return_value={'id':'c'*32,'started':True}) as start:
+            status,started,_=self.request('/api/test-lab/run/start',
+                {'config_id':cpu_saved['id'],'request_id':request_id},lab_grant)
+        self.assertEqual(status,200,started)
+        start.assert_called_once_with({'config_id':cpu_saved['id'],'request_id':request_id})
+        self.assertFalse(self.service.lab.worker_busy(), 'mocked remote CPU-start gate must not spawn a worker')
         gpu=config();gpu['device']='gpu';gpu['model']='qwen3.8:27b'
         self.assertEqual(self.request('/api/test-lab/config/save',{'config':gpu},lab_grant)[0],403)
         status,saved,_=self.request('/api/test-lab/config/save',body,lab_grant)
