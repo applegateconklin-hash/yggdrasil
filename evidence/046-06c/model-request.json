@@ -6,7 +6,7 @@
     "model_layer_sha256": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
     "model_layer_size_bytes": 16810714464,
     "model_file_sha256_verified": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
-    "model_blob_sha256_seconds": 10.743,
+    "model_blob_sha256_seconds": 10.621,
     "gguf_tokenizer_model": "gpt2",
     "gguf_pretokenizer": "qwen35",
     "vocabulary_size": 248320,
@@ -17,8 +17,8 @@
   "samples": [
     {
       "name": "initial_computer_capabilities",
-      "wire_bytes": 11631,
-      "wire_sha256": "2803c8dd7bf9d167a7e11725dab52d3ab3322663fe928a81a0c4ff6aa7d05c78",
+      "wire_bytes": 11632,
+      "wire_sha256": "56ec832d51bdd4da049738883412337f43856d14b8ce54c1bdffa4e198e3c7eb",
       "schema_choice_count": 29,
       "configured_context_tokens": 4096,
       "configured_output_tokens": 640,
@@ -29,26 +29,45 @@
         "wire_json": 3012
       },
       "wire_plus_output_tokens": 3652,
-      "wire_plus_output_fits_context": true
+      "wire_plus_output_fits_context": true,
+      "deterministic_budget": {
+        "wire_tokens": 3012,
+        "limit": 3328,
+        "removed": []
+      }
     },
     {
       "name": "project_continuity_after_unrelated_activity",
       "wire_bytes": 11766,
-      "wire_sha256": "dd309b4f6bfd96952436ab73fe5065571d9f0ab29661859900cb37cb2de7a360",
+      "wire_sha256": "4ff565657ed99a0731c43f986c5da7a19dae4f27a9dbb44a0fe667979702e015",
       "schema_choice_count": 29,
       "configured_context_tokens": 4096,
       "configured_output_tokens": 640,
       "token_counts": {
         "system": 457,
-        "observation": 1771,
+        "observation": 1793,
         "format_schema": 780,
-        "wire_json": 3219
+        "wire_json": 3241
       },
-      "wire_plus_output_tokens": 3859,
-      "wire_plus_output_fits_context": true
+      "wire_plus_output_tokens": 3881,
+      "wire_plus_output_fits_context": true,
+      "deterministic_budget": {
+        "wire_tokens": 3241,
+        "limit": 3328,
+        "removed": []
+      },
+      "oversized_optional_history_stress": {
+        "wire_tokens": 3133,
+        "limit": 3328,
+        "removed": [
+          "opportunities",
+          "activity_summary"
+        ]
+      }
     }
   ],
   "serialization": "Python json.dumps(..., ensure_ascii=False) of Ollama /api/chat payload",
+  "deterministic_budget": "Exact GGUF tokenizer over fitted wire JSON, 128-token provisional chat-template reserve",
   "limits": [
     "Wire JSON token counts include system text, observation/history/computer state, action schema, options and configured output allowance.",
     "Ollama converts the wire payload into a model chat template; template token count is not measured.",

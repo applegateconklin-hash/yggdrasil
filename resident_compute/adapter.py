@@ -252,22 +252,27 @@ class ExecutionAdapterV1:
             self._check(ctx)
         fingerprint = _hash(_json([operation, args, ctx.runtime_incarnation]).encode())
         with self.lock:
-            row = self.db.execute("SELECT fingerprint,response FROM operations WHERE request_id=?",
-                                  (ctx.request_id,)).fetchone()
-            if row:
-                if row["fingerprint"] != fingerprint:
-                    raise AdapterError("request_conflict", "Request ID was used with different arguments")
-                return json.loads(row["response"]) | {"replayed": True}
-            with self.db:
-                payload = callback()
-                result = {"contract_version": 1, "operation": operation, "operation_id": uuid.uuid4().hex,
-                          "request_id": ctx.request_id, "installation_id": ctx.installation_id,
-                          "world_id": ctx.world_id, "resident_id": ctx.resident_id,
-                          "environment_id": ctx.environment_id, "runtime_incarnation": ctx.runtime_incarnation,
-                          **payload}
-                self.db.execute("INSERT INTO operations VALUES (?,?,?)",
-                                (ctx.request_id, fingerprint, _json(result)))
-            return result
+            try:
+                row = self.db.execute("SELECT fingerprint,response FROM operations WHERE request_id=?",
+                                      (ctx.request_id,)).fetchone()
+                if row:
+                    if row["fingerprint"] != fingerprint:
+                        raise AdapterError("request_conflict", "Request ID was used with different arguments")
+                    return json.loads(row["response"]) | {"replayed": True}
+                with self.db:
+                    payload = callback()
+                    result = {"contract_version": 1, "operation": operation, "operation_id": uuid.uuid4().hex,
+                              "request_id": ctx.request_id, "installation_id": ctx.installation_id,
+                              "world_id": ctx.world_id, "resident_id": ctx.resident_id,
+                              "environment_id": ctx.environment_id, "runtime_incarnation": ctx.runtime_incarnation,
+                              **payload}
+                    self.db.execute("INSERT INTO operations VALUES (?,?,?)",
+                                    (ctx.request_id, fingerprint, _json(result)))
+                return result
+            except sqlite3.Error as exc:
+                if getattr(exc, "sqlite_errorcode", None) == sqlite3.SQLITE_FULL:
+                    raise AdapterError("storage_unavailable", "Resident storage volume is full") from exc
+                raise
 
     def _project(self, project_id: str):
         row = self.db.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone()

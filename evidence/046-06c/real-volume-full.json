@@ -1,0 +1,26 @@
+{
+  "contract": "YGG-046-06C-REAL-VOLUME-FULL-1",
+  "synthetic": true,
+  "volume_total_bytes": 66973696,
+  "volume_free_initial_bytes": 53993472,
+  "filler_error": {
+    "type": "OSError",
+    "winerror": null,
+    "errno": 28,
+    "message": "[Errno 28] No space left on device"
+  },
+  "filler_bytes_written": 53866496,
+  "volume_free_at_attempt_bytes": 0,
+  "publication_result": {
+    "kind": "error",
+    "type": "AdapterError",
+    "code": "storage_unavailable",
+    "message": "Resident storage volume is full"
+  },
+  "volume_free_after_release_bytes": 53866496,
+  "last_valid_file_preserved": true,
+  "last_valid_revision_readable": true,
+  "sqlite_integrity_check": "ok",
+  "execution_state_after_restart": "service_interruption",
+  "restart_recovered": true
+}

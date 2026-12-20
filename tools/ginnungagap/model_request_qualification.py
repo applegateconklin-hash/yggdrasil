@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 from tools.ginnungagap import demo
 from tools.ginnungagap.model_context_qualification import installed_vocab, run_probe
 from yggdrasil.actions import schema
+from yggdrasil.model_context_budget import fit_request
 from yggdrasil.simulation import SYSTEM
 from yggdrasil.world_manager import default_model_settings
 
@@ -68,9 +69,39 @@ def main():
         sample["wire_plus_output_fits_context"] = sample["wire_plus_output_tokens"] <= settings["context"]
         if not sample["wire_plus_output_fits_context"]:
             raise RuntimeError(f"Synthetic model request exceeds configured context: {sample['name']}")
+        original = next(item for item in captured if item["name"] == sample["name"])
+        request = {"model": "qwen3.8:27b",
+                   "messages": [{"role": "system", "content": SYSTEM},
+                                {"role": "user", "content": original["text"]}],
+                   "stream": False, "think": settings["thinking"],
+                   "format": schema(json.loads(original["text"])["choices"]),
+                   "keep_alive": "2m", "options": {"num_ctx": settings["context"],
+                                                "num_predict": settings["tokens"],
+                                                "temperature": settings["temperature"]}}
+        def count_wire(text):
+            result = run_probe(vocab, [{"name": "full_wire_request", "text": text}])
+            return result["observations"][0]["token_count"]
+        _, budget_receipt = fit_request(request, count_wire, template_reserve=128)
+        sample["deterministic_budget"] = budget_receipt
+        if budget_receipt["wire_tokens"] + settings["tokens"] + 128 > settings["context"]:
+            raise RuntimeError("Deterministic request budget exceeded the context")
+        if sample["name"] == "project_continuity_after_unrelated_activity":
+            stressed = json.loads(request["messages"][1]["content"])
+            stressed["activity_summary"] = "Optional observation history. " * 400
+            request["messages"][1]["content"] = json.dumps(
+                stressed, ensure_ascii=False, separators=(",", ":"))
+            fitted, stress_receipt = fit_request(request, count_wire, template_reserve=128)
+            recovered = json.loads(fitted["messages"][1]["content"])
+            if ("activity_summary" not in stress_receipt["removed"]
+                    or recovered["computer"]["project_continuity"] !=
+                    stressed["computer"]["project_continuity"]
+                    or set(recovered["choices"]) != set(stressed["choices"])):
+                raise RuntimeError("Tokenizer-backed stress pruning lost required continuity")
+            sample["oversized_optional_history_stress"] = stress_receipt
     report = {"contract": "YGG-046-06C-MODEL-REQUEST-1", "synthetic": True,
               "model": model_identity, "samples": samples,
               "serialization": "Python json.dumps(..., ensure_ascii=False) of Ollama /api/chat payload",
+              "deterministic_budget": "Exact GGUF tokenizer over fitted wire JSON, 128-token provisional chat-template reserve",
               "limits": ["Wire JSON token counts include system text, observation/history/computer state, "
                          "action schema, options and configured output allowance.",
                          "Ollama converts the wire payload into a model chat template; template token count is not measured.",

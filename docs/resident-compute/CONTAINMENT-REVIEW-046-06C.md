@@ -31,12 +31,12 @@ Production resident execution remains disabled. The only enabling path is a serv
 - [ExecutionAdapterV1 contract](EXECUTION-ADAPTER-V1.md), [resident bridge contract](RESIDENT-COMPUTE-BRIDGE-V1.md), [owner HTTP contract](../design/ginnungagap/OWNER-COMPUTING-HTTP-V1.md), and [service lifecycle contract](../design/ginnungagap/SERVICE-COMPUTE-V1.md).
 - [046-05B qualification](QUALIFICATION-046-05B.md): native limits, escape probes, memory/CPU samples, storage quotas and original known limitations.
 - [046-06B qualification](../design/ginnungagap/QUALIFICATION-06B.md): integrated synthetic lifecycle, separate owner gameplay, 333-test suite, two real app process starts and remote readback.
-- [046-06C qualification](QUALIFICATION-046-06C.md): CPU competition and complete serialized model request measurement. A 4,206-token request was found against a 4,096-token configured context; context budgeting remains open.
+- [046-06C qualification](QUALIFICATION-046-06C.md): CPU competition, actual bounded VHDX volume-full recovery, structured storage error, and tokenizer-backed serialized request measurements. An earlier 4,206-token request exceeded 4,096 context; the current synthetic request fits a provisional budget, but Ollama chat-template counting and live-model qualification remain open.
 
 ## Review decisions still required
 
 1. Independently exercise host-file, host-network, local-service, credential and cross-world denial on disposable fixtures. Record the runtime and host OS versions and the exact source commit.
-2. Exercise bounded volume-full interruption and restart recovery of project snapshot publication. Existing synthetic SQLite abort tests do not demonstrate actual host volume-full behavior.
+2. Independently reproduce the bounded volume-full fixture on the final release artifact. The 06C branch observed actual `ENOSPC` and `SQLITE_FULL`, preserved the last file and revision, and recovered after restart. Its immediate error is structured; the durable execution state is conservatively `service_interruption` because the full database cannot persist a specific reason.
 3. Review native quota host, unsafe serialized module loading, Windows Job Object lifecycle and supervisor cancellation for guest escape or orphaned processes.
 4. Review CPU scheduling fairness and resource accounting under longer concurrent CPU workloads; short 06C samples do not establish rare-stall bounds.
 5. Review complete model-request budgeting and required-field retention. No live model inference is authorized in this packet.

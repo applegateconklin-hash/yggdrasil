@@ -64,11 +64,14 @@ class Provider(Protocol):
 
 
 class Ollama:
-    def __init__(self, port=11434, *, cpu_threads=None):
+    def __init__(self, port=11434, *, cpu_threads=None, context_counter=None,
+                 template_reserve_tokens=128):
         if cpu_threads is not None and (type(cpu_threads) is not int or not 1 <= cpu_threads <= 64):
             raise ValueError("Choose between 1 and 64 CPU inference threads.")
         self.port = port
         self.cpu_threads = cpu_threads
+        self.context_counter = context_counter
+        self.template_reserve_tokens = template_reserve_tokens
         self.lock = threading.Lock()
         self.generating = False
         self.generation_socket = None
@@ -153,12 +156,20 @@ class Ollama:
                               "temperature": config.get("temperature", 0.65)}
         if self.cpu_threads is not None:
             generation_options.update(num_gpu=0, num_thread=self.cpu_threads)
-        result = self.request("/api/chat", {
+        payload = {
             "model": model, "messages": [{"role": "system", "content": system},
                                           {"role": "user", "content": observation}],
             "stream": False, "think": think, "format": schema, "keep_alive": "15s" if config.get("quiet") else "2m",
             "options": generation_options,
-        }, timeout=config["timeout"], inference=True)
+        }
+        if self.context_counter is not None:
+            from .model_context_budget import ContextBudgetExceeded, fit_request
+            try:
+                payload, _ = fit_request(payload, self.context_counter,
+                                         template_reserve=self.template_reserve_tokens)
+            except (ContextBudgetExceeded, ValueError) as exc:
+                raise InferenceError(f"Model request cannot fit its context: {exc}") from exc
+        result = self.request("/api/chat", payload, timeout=config["timeout"], inference=True)
         if not isinstance(result, dict) or not result.get("done"):
             raise MalformedOutput("Ollama returned an incomplete chat response.")
         message = result.get("message", {})

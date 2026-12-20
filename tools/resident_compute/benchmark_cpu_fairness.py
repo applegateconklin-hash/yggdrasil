@@ -1,6 +1,7 @@
 """Bounded CPU fairness probe with three disposable CPython-WASI residents."""
 from __future__ import annotations
 
+import argparse
 import json
 from pathlib import Path
 import sys
@@ -15,8 +16,8 @@ from resident_compute.admission import HostAdmission
 from resident_compute.runtime import Limits, WasiRuntime
 
 ASSETS = ROOT / "resident_compute" / ".runtime" / "python-wasi"
-CPU_SOURCE = ("print('cpu-ready', flush=True)\ninput('start> ')\n"
-              "x = 0\nwhile True:\n    x = (x * 1664525 + 1013904223) & 0xffffffff\n")
+CPU_SOURCE = ("import hashlib\nprint('cpu-ready', flush=True)\ninput('start> ')\n"
+              "data = b'x' * 1048576\nwhile True:\n    hashlib.sha256(data).digest()\n")
 INTERACTIVE_SOURCE = ("print('ready', flush=True)\n"
                       "value = input('baseline> ')\nprint('echo:' + value, flush=True)\n"
                       "value = input('turn> ')\nprint('echo:' + value, flush=True)\n")
@@ -44,10 +45,16 @@ def wait_output(adapter, execution_id, marker, timeout=12):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--competition-wait-seconds", type=float, default=.1)
+    parser.add_argument("--output", type=Path, default=ROOT / "evidence" / "046-06c" / "cpu-fairness.json")
+    args = parser.parse_args()
+    if not .1 <= args.competition_wait_seconds <= 4:
+        raise ValueError("Competition wait must be between 0.1 and 4 seconds")
     source = WasiRuntime(None, ASSETS / "python.wasm", ASSETS / "lib")
     if not source.available():
         raise RuntimeError("Pinned CPython-WASI runtime is unavailable")
-    limits = Limits(wall_seconds=8, session_seconds=20, idle_seconds=12,
+    limits = Limits(wall_seconds=15, session_seconds=25, idle_seconds=12,
                     fuel=20_000_000_000, concurrent_programs=1)
     with tempfile.TemporaryDirectory(prefix="ygg-046-06c-fairness-") as temporary:
         root = Path(temporary)
@@ -87,12 +94,12 @@ def main():
                 adapter.supply_input(adapter.context(), executions[index], "start")
             for index in range(2):
                 wait_state(environments[index][0], executions[index], {"running"})
-            time.sleep(.1)
+            time.sleep(args.competition_wait_seconds)
             competing_states = [environments[index][0].inspect_execution(
                 environments[index][0].context(), executions[index])["state"] for index in range(2)]
             if any(state in {"completed", "execution_timeout", "runtime_error", "failed"}
                    for state in competing_states):
-                raise AssertionError("A CPU workload ended before the interactive input")
+                raise AssertionError(f"A CPU workload ended before the interactive input: {competing_states}")
             before = time.perf_counter()
             interactive.supply_input(interactive.context(), executions[2], "hello")
             wait_output(interactive, executions[2], "echo:hello")
@@ -119,10 +126,11 @@ def main():
                       "interactive_baseline_turn_seconds": round(baseline_seconds, 6),
                       "interactive_turn_seconds_with_competition": round(interaction_seconds, 6),
                       "cpu_states_at_input": competing_states,
+                      "competition_wait_seconds": args.competition_wait_seconds,
                       "cpu_programs_usage": cpu_samples,
                       "host_active_after_shutdown": ledger.snapshot()["host_active"],
                       "model_inference": False, "gpu": False}
-            destination = ROOT / "evidence" / "046-06c" / "cpu-fairness.json"
+            destination = args.output
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
             print(json.dumps(report))

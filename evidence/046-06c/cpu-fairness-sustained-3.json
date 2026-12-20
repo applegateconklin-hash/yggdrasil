@@ -1,0 +1,33 @@
+{
+  "contract": "YGG-046-06C-CPU-FAIRNESS-1",
+  "synthetic": true,
+  "runtime": "pinned CPython-WASI",
+  "cpu_programs": 2,
+  "interactive_programs": 1,
+  "host_slots": 3,
+  "interactive_prompt_seconds_before_competition": 2.8331,
+  "interactive_baseline_turn_seconds": 0.003969,
+  "interactive_turn_seconds_with_competition": 0.00396,
+  "cpu_states_at_input": [
+    "running",
+    "running"
+  ],
+  "competition_wait_seconds": 0.5,
+  "cpu_programs_usage": [
+    {
+      "resident": 0,
+      "state": "execution_timeout",
+      "process_cpu_seconds": 0.7188,
+      "elapsed_seconds": 3.281
+    },
+    {
+      "resident": 1,
+      "state": "execution_timeout",
+      "process_cpu_seconds": 0.7344,
+      "elapsed_seconds": 3.047
+    }
+  ],
+  "host_active_after_shutdown": 0,
+  "model_inference": false,
+  "gpu": false
+}
