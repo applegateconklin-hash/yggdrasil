@@ -33,9 +33,10 @@ from .sky import SkySettings
 from .store import FileLease, Store
 from .test_lab import TEST_LAB_API_VERSION, TestLab
 from .terrain import CHUNK, SIZE
-from .world_manager import WorldManager, registry_path, default_model_settings
+from .world_manager import WorldManager, registry_path, default_model_settings, directory as world_data_directory
 from .world_workers import WorldWorkers
 from .process_world_workers import ProcessWorldWorkers
+from .resource_governance import ResourceGovernance
 from .watchtower import COOKIE, TOKEN, DeviceAccess, safe_origin
 
 PROJECT = Path(__file__).resolve().parent.parent
@@ -626,12 +627,16 @@ class LocalHandler(BaseHTTPRequestHandler):
                 # the stable GPU sample must not block run controls.
                 return lambda: self.response(200, lab.readiness(data))
             elif section == "gpu/clearance":
-                raise RequestDenied(410, "Owner clearance is retired; choose GPU and start the run from the local owner session.")
+                if mode != "admin" or self.private_transport:
+                    raise RequestDenied(403, "Single-use GPU owner receipts are issued only by the local Windows Administrator session.")
+                result = lab.authorize_gpu(data)
             elif section == "run/start":
                 if (isinstance(data, dict) and (mode != "admin" or self.private_transport)
                         and lab.config_device(data.get("config_id", "")) == "gpu"):
                     raise RequestDenied(403, "GPU experiments can be started from the local owner session only.")
-                result = lab.start(data)
+                result = (lab.start_owner(data) if isinstance(data, dict) and mode == "admin"
+                          and not self.private_transport and lab.config_device(data.get("config_id", "")) == "gpu"
+                          else lab.start(data))
             elif section == "runs/cleanup":
                 if mode != "admin" or self.private_transport or data:
                     raise RequestDenied(403, "Bulk cleanup requires local Administrator confirmation.")
@@ -901,8 +906,10 @@ def main():
         research_file = args.archive_config or PROJECT / "data" / "internet-archive.json"
         research_settings = ResearchSettings.from_file(research_file) if args.archive_config or research_file.is_file() else None
         with ExitStack() as runtime:
+            resource_governance = ResourceGovernance(world_data_directory(args.data) / "resource-governance.sqlite3")
             lab = TestLab(args.data.resolve().parent / ".test-lab",
-                          mock_enabled=os.environ.get("YGG_TEST_LAB_MOCK") == "1", project=PROJECT)
+                          mock_enabled=os.environ.get("YGG_TEST_LAB_MOCK") == "1", project=PROJECT,
+                          resources=resource_governance)
             server = runtime.enter_context(LocalServer(args.port, None, args.ollama_port, test_lab=lab))
             lock_dir = endpoint_lease_dir(PROJECT)
             account_dir = Path(os.environ["LOCALAPPDATA"]) / "YGGDRASIL" / "leases" if (
@@ -978,11 +985,13 @@ def main():
             server.world_workers = ProcessWorldWorkers(args.data, installation_id,
                 provider_factory=lambda world: Ollama(args.ollama_port, cpu_threads=args.ollama_cpu_threads),
                 broker=broker, worker_options={"sky_settings": sky_settings,
-                                                "research_settings": research_settings})
+                                                "research_settings": research_settings},
+                resources=resource_governance)
             sim = manager.start(make_world) if manager.selection() else None
             if sim:
                 manager.validate_startup_profile()
                 sim = manager.active
+                server.world_workers.attach_primary(sim.store.world_id, sim.runtime_id)
                 access = prepare_world(manager.selection())
                 attach_world(sim, access)
             else:

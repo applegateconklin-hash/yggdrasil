@@ -41,6 +41,10 @@ def key_at(root, *, create=False):
             with os.fdopen(descriptor, "wb") as target:
                 target.write(secrets.token_bytes(32))
     try:
+        info = path.lstat()
+        if (path.is_symlink() or bool(getattr(info, "st_file_attributes", 0) & 0x400) or
+                path.resolve(strict=True).parent != Path(root).resolve(strict=True)):
+            raise ValueError("The private Test Lab clearance key is redirected outside its configured root.")
         key = path.read_bytes()
     except OSError as exc:
         raise ValueError(f"The private Test Lab clearance key is missing or unreadable at {path}; "
@@ -101,7 +105,7 @@ def make_receipt(root, *, config, config_id, request_id, run_id, end_utc, acknow
             "expires_utc": min(now + timedelta(minutes=5), end - RESTORE_MARGIN).isoformat(),
             "attestations": {**{key: True for key in ACKS}, DAYTIME_OVERRIDE: override},
             "calendar_source": "owner_attested"}
-    body["signature"] = hmac.new(key_at(root, create=True), canonical(body), hashlib.sha256).hexdigest()
+    body["signature"] = hmac.new(key_at(root), canonical(body), hashlib.sha256).hexdigest()
     return body
 
 
@@ -132,6 +136,39 @@ def verify_receipt(root, receipt, *, config, run_id, request_id=None, now=None):
     if (now < utc_value(body.get("start_utc")) or now > utc_value(body.get("expires_utc"))
             or now >= utc_value(body.get("end_utc")) - RESTORE_MARGIN):
         raise ValueError("GPU clearance has expired or the restoration margin is unavailable.")
+    return body
+
+
+def make_local_start_receipt(root, *, config, config_id, request_id, run_id, now=None):
+    """Sign one local-admin Start; does not create or replace the private key."""
+    now = now or datetime.now(timezone.utc)
+    body = {"id": secrets.token_hex(16), "run_id": run_id, "config_id": config_id,
+            "request_id": request_id, "config_sha256": config_hash(config),
+            "device": "gpu", "issued_utc": now.isoformat(),
+            "expires_utc": (now + timedelta(minutes=5)).isoformat(),
+            "authorization": "local_authenticated_admin_start"}
+    body["signature"] = hmac.new(key_at(root), canonical(body), hashlib.sha256).hexdigest()
+    return body
+
+
+def verify_local_start_receipt(root, receipt, *, config, config_id, run_id, request_id, now=None):
+    """Validate a single-use receipt independently in the GPU worker."""
+    now = now or datetime.now(timezone.utc)
+    if not isinstance(receipt, dict):
+        raise ValueError("Single-use local GPU owner receipt is missing.")
+    body = {key: value for key, value in receipt.items() if key != "signature"}
+    expected = hmac.new(key_at(root), canonical(body), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(str(receipt.get("signature", "")), expected):
+        raise ValueError("Single-use local GPU owner receipt signature is invalid.")
+    if (body.get("authorization") != "local_authenticated_admin_start" or
+            body.get("device") != "gpu" or body.get("config_id") != config_id or
+            body.get("run_id") != run_id or body.get("request_id") != request_id or
+            body.get("config_sha256") != config_hash(config)):
+        raise ValueError("Single-use local GPU owner receipt does not match this exact run and configuration.")
+    issued = datetime.fromisoformat(str(body.get("issued_utc", "")).replace("Z", "+00:00"))
+    expires = datetime.fromisoformat(str(body.get("expires_utc", "")).replace("Z", "+00:00"))
+    if issued.tzinfo is None or expires.tzinfo is None or not issued <= now <= expires:
+        raise ValueError("Single-use local GPU owner receipt is expired or invalid.")
     return body
 
 

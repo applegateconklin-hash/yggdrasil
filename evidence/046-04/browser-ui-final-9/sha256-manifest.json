@@ -1,0 +1,45 @@
+{
+  "qualification": "YGG-046-04 browser UI current-branch qualification",
+  "browser": "Google Chrome headless",
+  "source_commit": "b503fe506ca564c69c4d6827e9f5f4aebd3cf163",
+  "mockInferenceOnly": true,
+  "result": "PASS",
+  "files": [
+    {
+      "path": "browser-report.json",
+      "sha256": "D049F81DB73C2F1CB9B463DBE1526A25B6923F2FA6FEC667013F8CCEDDAF6F43"
+    },
+    {
+      "path": "operation-diagnostics.json",
+      "sha256": "2A1D985B0B4B061F35871F2F34F59BE44894404AB481DA054C5492E35B8C38D2"
+    },
+    {
+      "path": "watchtower-concurrent-worlds.png",
+      "sha256": "D65105D0E81B1499DD9B68B123FAF976C8B79D216612C1D829919BC69F8BA286"
+    },
+    {
+      "path": "watchtower-notifications-desktop.png",
+      "sha256": "86AE6B814F82A57AA0830CCCE6A8C183969AD2B10BC4B58637C747472A0B8715"
+    },
+    {
+      "path": "watchtower-resources-desktop.png",
+      "sha256": "75979F60A16B8EB89673C7415835D842AD2EB0D76A6D9D342B9B5D373CEC09D6"
+    },
+    {
+      "path": "watchtower-resources-mobile-320.png",
+      "sha256": "E1F276869692BA44E79BEAE74E1546EFDD015D5E13FAFF2B505F4275F47112A5"
+    },
+    {
+      "path": "watchtower-resources-mobile-390.png",
+      "sha256": "55F64D3432EF9ED6E72DA7899E17D26D2C7232D80E56366DCC60BB30BDA2E2D6"
+    },
+    {
+      "path": "watchtower-testlab-complete-desktop.png",
+      "sha256": "3802D1B1A4926A651E6AD902FB24C38A863923A4C85CB0898FC0ED5284A37684"
+    },
+    {
+      "path": "watchtower-testlab-desktop.png",
+      "sha256": "C48103E1F9B3547311B9FC0423BF9050B4B1C97289B3AFDF278CFC2EDF5D925A"
+    }
+  ]
+}

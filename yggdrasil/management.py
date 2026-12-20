@@ -7,6 +7,7 @@ from hashlib import sha256
 from http.server import ThreadingHTTPServer
 import json
 import re
+import shutil
 import sqlite3
 from pathlib import Path
 from secrets import token_urlsafe
@@ -24,11 +25,15 @@ from .management_projection import Catalog, ReviewCursors, activity_progress
 from .server import RequestDenied
 from .store import FileLease
 from .watchtower import DeviceAccess, TOKEN
+from .resource_governance import ResourceGovernance
+from .notification_center import NotificationCenter
+from .test_lab import ResourceAdmissionError
+from .test_lab import TestLab
 
 
 PREFIX = "/watchtower"
 COOKIE = "__Host-yggdrasil-management"
-ROLES = {"observe", "mail", "control"}
+ROLES = {"observe", "mail", "control", "lab"}
 ASSETS = {"/": ("management.html", "text/html; charset=utf-8"),
           "/management.js": ("management.js", "text/javascript; charset=utf-8"),
           "/management.css": ("management.css", "text/css; charset=utf-8")}
@@ -146,6 +151,13 @@ class Management:
         self.catalog.registered()  # fail before creating authority if registry is unavailable
         self.receipts = ReceiptBook(self.root / "operations.sqlite3")
         self.cursors = ReviewCursors(self.root / "reviews.sqlite3")
+        self.base = Path(base).resolve()
+        self.resources = ResourceGovernance(world_manager.directory(self.base) / "resource-governance.sqlite3")
+        self.notifications = NotificationCenter(
+            self.root / "notifications.sqlite3",
+            clock=lambda: datetime.fromtimestamp(self.clock(), timezone.utc).isoformat())
+        self.lab = TestLab(self.base.parent / ".test-lab", mock_enabled=True,
+                           project=desktop.PROJECT, resources=self.resources)
         self.operation = threading.Lock()
 
     def health(self):
@@ -189,7 +201,52 @@ class Management:
                 except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
                     view["error"] = str(exc)
             worlds.append(view)
+        self.notifications.ingest(self.catalog, [item.id for item in items], self.runtime_for)
+        try:
+            for run in self.lab.runs():
+                status = run.get("status", {})
+                if status.get("state") == "COMPLETE":
+                    self.notifications.emit("run:" + run["id"] + ":complete", "test-lab", None,
+                        "experiment_complete", "Experiment complete", "A disposable experiment completed.")
+                elif status.get("state") in {"FAILED", "BLOCKED", "INTERRUPTED"}:
+                    self.notifications.emit("run:" + run["id"] + ":" + status["state"], "test-lab", None,
+                        "experiment_failed", "Experiment did not complete", "A disposable experiment stopped before successful completion.")
+        except (OSError, RuntimeError, ValueError, sqlite3.Error):
+            pass
         return {"worlds": worlds, "health": health, "selected": selected, "observed_at": self.clock()}
+
+    def configure_resources(self, device, request_id, operation, data):
+        if not isinstance(request_id, str) or not REQUEST_ID.fullmatch(request_id):
+            raise Rejected("Invalid resource-management request identifier.")
+        if operation not in {"policy", "priority"}:
+            raise Rejected("Unknown resource-management operation.")
+        fingerprint = sha256(json.dumps([operation, data], sort_keys=True, allow_nan=False).encode()).hexdigest()
+        if not self.operation.acquire(blocking=False):
+            raise RequestDenied(409, "Another management operation is in progress.")
+        try:
+            prior = self.receipts.lookup(device, request_id)
+            if prior:
+                if prior[0] != fingerprint:
+                    raise RequestDenied(409, "Request identifier belongs to another resource change.")
+                if prior[1] is None:
+                    raise RequestDenied(409, "Prior resource change is unconfirmed; refresh effective policy before retrying.")
+                return json.loads(prior[1]) | {"replayed": True}
+            if operation == "policy":
+                if not isinstance(data, dict) or set(data) != set(self.resources.policy()):
+                    raise Rejected("Supply the complete versioned resource policy.")
+                result = self.resources.configure(data)
+            else:
+                if not isinstance(data, dict) or set(data) != {"world", "priority"}:
+                    raise Rejected("Supply a registered world and a priority value or null for automatic.")
+                worlds, _ = self.catalog.registered()
+                if data["world"] not in {item.id for item in worlds}:
+                    raise Rejected("World is not registered with this installation.")
+                result = self.resources.set_priority(data["world"], data["priority"])
+            self.receipts.begin(device, request_id, fingerprint)
+            self.receipts.complete(device, request_id, result)
+            return result
+        finally:
+            self.operation.release()
 
     def request_status(self, device, key):
         if not isinstance(key, str) or not REQUEST_ID.fullmatch(key):
@@ -299,12 +356,17 @@ class ManagementHandler(HostControlHandler):
         if post and not access.check_csrf(token, self.headers.get("X-Yggdrasil-CSRF", "")):
             raise RequestDenied(403, "Device session validation is missing.")
         roles, query = set(identity[2]), parse_qs(parsed.query)
-        required = "mail" if path == "/api/inbox" or path.startswith("/api/command/mail-") else (
-            "control" if path.startswith("/api/command/") or path == "/api/resources" else "observe")
+        required = ("mail" if path == "/api/inbox" or path.startswith("/api/command/mail-") else
+                    "lab" if path.startswith("/api/test-lab/") else
+                    "control" if (path.startswith("/api/command/") or
+                                  (post and (path.startswith("/api/resources/") or
+                                             path == "/api/notifications/preferences"))) else "observe")
         if path.startswith("/api/requests/") and not post:
             self.response(200, service.request_status(identity[1], path.rsplit("/",1)[-1]))
             return
-        if required not in roles and path != "/api/overview":
+        privileged_read = (("control" in roles and path == "/api/resources") or
+                           ("lab" in roles and path.startswith("/api/test-lab/")))
+        if required not in roles and path != "/api/overview" and not privileged_read:
             raise RequestDenied(403, "This device does not have "+required+" permission.")
         if not post and path == "/api/overview":
             self.response(200, service.overview(observe="observe" in roles))
@@ -319,14 +381,45 @@ class ManagementHandler(HostControlHandler):
             self.response(200, record)
         elif not post and path == "/api/digest":
             world = query.get("world", [""])[0]
-            self.response(200, service.catalog.digest(world, query.get("period", ["since_visit"])[0],
-                                                     service.cursors.get("Matthew", world)))
+            period = query.get("period", ["since_visit"])[0]
+            start, end = query.get("from", [None])[0], query.get("to", [None])[0]
+            worlds = [item.id for item in service.catalog.registered()[0]] if world == "all" else [world]
+            records = []
+            for current in worlds:
+                cursor = service.cursors.get("Matthew", current) if period == "since_visit" else 0
+                records.append(service.catalog.digest(current, period, cursor, from_utc=start, to_utc=end))
+            if len(records) == 1:
+                self.response(200, records[0])
+            else:
+                names = sorted({name for record in records for name in record["groups"]})
+                groups = {name: {"count": sum(record["groups"][name]["count"] for record in records),
+                                 "event_ids": [{"world": record["world"], "id": event}
+                                               for record in records for event in record["groups"][name]["event_ids"]],
+                                 "more": any(record["groups"][name]["more"] for record in records)}
+                          for name in names}
+                self.response(200, {"world": "all", "period": period, "worlds": records,
+                                    "through_events": {record["world"]: record["through_event"] for record in records},
+                                    "from_utc": records[0]["from_utc"] if records else None,
+                                    "through_utc": records[0]["through_utc"] if records else None,
+                                    "groups": groups,
+                                    "note": "Counts are recorded events; each source link retains its world identity."})
         elif post and path == "/api/review":
             data = self.read_json()
-            if set(data) != {"world", "through_event"}:
+            if set(data) == {"world", "through_event"}:
+                maximum = service.catalog.observe(data["world"])["latest_event"]
+                cursor = service.cursors.acknowledge("Matthew", data["world"], data["through_event"], maximum)
+                self.response(200, {"world": data["world"], "cursor": cursor})
+            elif set(data) == {"worlds"} and isinstance(data["worlds"], dict):
+                registered = {item.id for item in service.catalog.registered()[0]}
+                if set(data["worlds"]) - registered:
+                    raise Rejected("Review cursor includes an unregistered world.")
+                result = {}
+                for world, event_id in data["worlds"].items():
+                    maximum = service.catalog.observe(world)["latest_event"]
+                    result[world] = service.cursors.acknowledge("Matthew", world, event_id, maximum)
+                self.response(200, {"cursors": result})
+            else:
                 raise Rejected("Choose the reviewed world and event boundary.")
-            maximum = service.catalog.observe(data["world"])["latest_event"]
-            self.response(200, {"cursor": service.cursors.acknowledge("Matthew", data["world"], data["through_event"], maximum)})
         elif not post and path == "/api/inbox":
             world = query.get("world", [None])[0]
             before = query.get("before", [None])[0]
@@ -334,11 +427,123 @@ class ManagementHandler(HostControlHandler):
             self.response(200, {"runtime": service.health(),
                                 "worlds": [service.catalog.inbox(item, int(before) if before else None) for item in worlds]})
         elif not post and path == "/api/resources":
-            memory = psutil.virtual_memory()
-            self.response(200, {"sampled_at": service.clock(), "cpu_percent": psutil.cpu_percent(interval=.1),
-                                "memory_available_bytes": memory.available, "memory_total_bytes": memory.total,
-                                "gpu": "Unavailable: management does not load or probe model inference.",
-                                "runtime": service.health()})
+            snapshot = service.resources.status()
+            snapshot.update({"cpu_percent": psutil.cpu_percent(interval=None),
+                             "runtime": service.health(),
+                             "inference": (service.health().get("inference_queue") or
+                                           {"state": "not exposed by the current primary runtime"})})
+            self.response(200, snapshot)
+        elif not post and path == "/api/notifications":
+            items, _ = service.catalog.registered()
+            service.notifications.ingest(service.catalog, [item.id for item in items], service.runtime_for)
+            self.response(200, {"items": service.notifications.list(
+                unread_only=query.get("unread", ["false"])[0] == "true"),
+                "preferences": service.notifications.preferences([item.id for item in items]),
+                "delivery": "Internal notification center. No Android push delivery is configured."})
+        elif post and path == "/api/notifications/preferences":
+            data = self.read_json()
+            items, _ = service.catalog.registered()
+            if data.get("world") not in {item.id for item in items}:
+                raise Rejected("World is not registered with this installation.")
+            self.response(200, service.notifications.configure(data))
+        elif post and path == "/api/notifications/read":
+            data = self.read_json()
+            if not isinstance(data, dict) or set(data) != {"ids"}:
+                raise Rejected("Choose notification IDs to mark as read.")
+            self.response(200, service.notifications.acknowledge(data["ids"]))
+        elif post and path == "/api/resources/policy":
+            data = self.read_json()
+            if not isinstance(data, dict) or set(data) != {"request_id", "policy"}:
+                raise Rejected("Use an idempotent resource-policy request.")
+            self.response(200, service.configure_resources(identity[1], data["request_id"], "policy", data["policy"]))
+        elif post and path == "/api/resources/priority":
+            data = self.read_json()
+            if not isinstance(data, dict) or set(data) != {"request_id", "world", "priority"}:
+                raise Rejected("Use an idempotent per-world priority request.")
+            self.response(200, service.configure_resources(identity[1], data["request_id"], "priority",
+                                                           {"world": data["world"], "priority": data["priority"]}))
+        elif not post and path.startswith("/api/test-lab/"):
+            section = path.removeprefix("/api/test-lab/")
+            if section == "capabilities":
+                self.response(200, service.lab.capabilities(owner_gpu=False) | {
+                    "remote_devices": ["mock", "cpu"], "gpu_available_remotely": False,
+                    "decision_limit_per_arm": 1000, "total_decision_limit": 2000,
+                    "worlds": "Disposable fixture worlds only; no permanent world is read or mutated."})
+            elif section == "configs":
+                configs = [item for item in service.lab.configs() if item.get("device") in {"mock", "cpu"}]
+                self.response(200, {"configs": configs})
+            elif section == "runs":
+                self.response(200, {"runs": service.lab.runs()})
+            elif section.startswith("status/"):
+                self.response(200, service.lab.status(section.removeprefix("status/")))
+            elif section == "actions":
+                identifier = query.get("run", [""])[0]
+                arm_text = query.get("arm", ["1"])[0]
+                after_text = query.get("after", ["0"])[0]
+                if not arm_text.isdecimal() or not after_text.isdecimal():
+                    raise Rejected("Invalid Test Lab action cursor.")
+                self.response(200, service.lab.actions(identifier, int(arm_text), int(after_text)))
+            elif section == "export":
+                identifier, artifact = query.get("run", [""])[0], query.get("artifact", [""])[0]
+                artifact_path = service.lab.export(identifier, artifact)
+                mime = ("text/csv; charset=utf-8" if artifact_path.suffix == ".csv" else
+                        "text/markdown; charset=utf-8" if artifact_path.suffix == ".md" else
+                        "application/x-ndjson; charset=utf-8" if artifact_path.suffix == ".jsonl" else
+                        "application/json")
+                self.start_response(200, mime, artifact_path.stat().st_size,
+                                    filename=f"test-lab-{identifier[:8]}-{artifact_path.name}")
+                with artifact_path.open("rb") as stream:
+                    shutil.copyfileobj(stream, self.wfile)
+            else:
+                raise RequestDenied(404, "Unknown Test Lab resource.")
+        elif post and path.startswith("/api/test-lab/"):
+            section = path.removeprefix("/api/test-lab/")
+            data = self.read_json()
+            lab = service.lab
+            if section == "config/save":
+                config = data.get("config") if isinstance(data, dict) else None
+                if not isinstance(config, dict) or config.get("device") not in {"mock", "cpu"}:
+                    raise RequestDenied(403, "Remote configurations support mock or CPU execution. GPU remains local-only.")
+                result = lab.save(data)
+            elif section == "config/duplicate":
+                config_id = data.get("id") if isinstance(data, dict) else None
+                if lab.config_device(config_id) not in {"mock", "cpu"}:
+                    raise RequestDenied(403, "GPU configurations cannot be duplicated remotely.")
+                result = lab.duplicate(data)
+            elif section == "config/delete":
+                config_id = data.get("id") if isinstance(data, dict) else None
+                if lab.config_device(config_id) not in {"mock", "cpu"}:
+                    raise RequestDenied(403, "GPU configurations cannot be deleted remotely.")
+                result = lab.delete_config(config_id)
+            elif section == "readiness":
+                config = data.get("config") if isinstance(data, dict) else None
+                if not isinstance(config, dict) or config.get("device") not in {"mock", "cpu"}:
+                    raise RequestDenied(403, "Remote readiness supports mock or CPU execution. GPU remains local-only.")
+                self.response(200, lab.readiness(data))
+                return
+            elif section == "run/start":
+                config_id = data.get("config_id") if isinstance(data, dict) else None
+                if lab.config_device(config_id) not in {"mock", "cpu"}:
+                    raise RequestDenied(403, "Remote runs support saved mock or CPU configurations. GPU remains local-only.")
+                try:
+                    result = lab.start(data)
+                except ResourceAdmissionError as exc:
+                    service.notifications.emit("resource-refused:" + str(data.get("request_id", "unknown")),
+                        "test-lab", None, "resource_refused", "Test Lab resource admission refused",
+                        str(exc))
+                    raise
+            elif section.startswith("run/") and section.endswith("/control"):
+                run_id = section.removeprefix("run/").removesuffix("/control").strip("/")
+                if not isinstance(data, dict) or set(data) != {"command"}:
+                    raise Rejected("Choose pause, resume, or cancel.")
+                result = lab.remote_control(run_id, data["command"])
+            elif section == "run/delete":
+                if not isinstance(data, dict) or set(data) != {"id"}:
+                    raise Rejected("Choose one completed disposable run.")
+                result = lab.delete_run(data["id"])
+            else:
+                raise RequestDenied(404, "Unknown Test Lab operation.")
+            self.response(200, result)
         elif post and path.startswith("/api/command/"):
             self.response(200, service.perform(identity[1], path.rsplit("/",1)[-1], self.read_json()))
         else:

@@ -84,6 +84,14 @@ class ProjectionTests(unittest.TestCase):
         with self.assertRaises(Rejected):
             cursors.acknowledge('Matthew', self.world, 7, 6)
 
+    def test_custom_digest_requires_timezone_and_respects_both_bounds(self):
+        result = self.catalog.digest(self.world, 'custom', from_utc='2026-12-20T11:00:00+00:00',
+                                     to_utc='2026-12-20T12:00:00+00:00', now=self.now)
+        self.assertEqual(result['groups']['waiting']['count'], 2)
+        with self.assertRaises(Rejected):
+            self.catalog.digest(self.world, 'custom', from_utc='2026-12-20T11:00:00',
+                                to_utc='2026-12-20T12:00:00+00:00', now=self.now)
+
     def test_unknown_timestamp_not_assumed_and_history_not_rewritten(self):
         self.assertIsNone(instant('2026-12-20T11:30:00'))
         with closing(__import__('sqlite3').connect(self.base)) as db, db:

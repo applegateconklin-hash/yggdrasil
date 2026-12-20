@@ -30,13 +30,21 @@ class InferenceBroker:
     identity and result are brokered; conversation and memory are never shared.
     """
     def __init__(self, *, clock=time.monotonic, aging_seconds=30, max_wait_seconds=300,
-                 max_pending=64):
+                 max_pending=64, max_priority_burst=3, priority_resolver=None,
+                 policy_resolver=None):
         if (not callable(clock) or type(aging_seconds) not in (int, float) or aging_seconds <= 0
                 or type(max_wait_seconds) not in (int, float) or max_wait_seconds <= 0
-                or type(max_pending) is not int or max_pending < 1):
+                or type(max_pending) is not int or max_pending < 1
+                or type(max_priority_burst) is not int or max_priority_burst < 1
+                or (priority_resolver is not None and not callable(priority_resolver))
+                or (policy_resolver is not None and not callable(policy_resolver))):
             raise ValueError("Inference broker limits must be positive and finite.")
         self.clock, self.aging, self.max_wait = clock, aging_seconds, max_wait_seconds
         self.max_pending = max_pending
+        self.max_priority_burst = max_priority_burst
+        self.priority_resolver = priority_resolver
+        self.policy_resolver = policy_resolver
+        self.priority_burst = 0
         self.condition = threading.Condition()
         self.pending = deque()
         self.active = None
@@ -84,13 +92,15 @@ class InferenceBroker:
             raise ValueError("Inference priority must be an integer from -1000 through 1000.")
         with self.condition:
             if self.closed: raise RuntimeError("Inference broker is closed.")
+            limits = self.policy_resolver() if self.policy_resolver else {}
+            queue_limit = limits.get("inference_queue_limit", self.max_pending)
             key = (request.installation, request.world, request.resident)
             if self.runtimes.get(key) != request.incarnation:
                 raise RuntimeError("Inference request belongs to a stale or unregistered runtime.")
             if any((r.installation, r.world, r.resident) == key for r in self.pending) or (
                     self.active and (self.active.installation, self.active.world, self.active.resident) == key):
                 raise RuntimeError("This resident already has an outstanding inference request.")
-            if len(self.pending) >= self.max_pending:
+            if len(self.pending) >= queue_limit:
                 raise RuntimeError("Shared inference queue is full; retry after an admitted request completes.")
             self.pending.append(request)
             self.condition.notify_all()
@@ -122,7 +132,12 @@ class InferenceBroker:
     def _rank(self, request, now):
         age = max(0, now-request.enqueued)
         # Permanent priority is honored initially; aging eventually prevents starvation.
-        return (request.priority + int(age // self.aging), -request.enqueued)
+        priority = request.priority
+        if self.priority_resolver is not None:
+            priority = self.priority_resolver(request.world, priority)
+        limits = self.policy_resolver() if self.policy_resolver else {}
+        aging = limits.get("aging_seconds", self.aging)
+        return (priority + int(age // aging), -request.enqueued)
 
     def _run(self):
         while True:
@@ -136,7 +151,15 @@ class InferenceBroker:
                     item.error=TimeoutError("Inference request expired while waiting for admission.")
                     item.finished.set()
                 if not self.pending: continue
-                request = max(self.pending, key=lambda r:self._rank(r, now))
+                # Priority affects the first few admissions, then the oldest request
+                # gets a turn. This is a decision-count fairness bound even when
+                # class priorities differ by more than the timeout can age away.
+                if self.priority_burst >= self.max_priority_burst:
+                    request = min(self.pending, key=lambda r: r.enqueued)
+                    self.priority_burst = 0
+                else:
+                    request = max(self.pending, key=lambda r:self._rank(r, now))
+                    self.priority_burst += 1
                 self.pending.remove(request); self.active=request
             try:
                 if request.cancelled.is_set(): continue
@@ -159,7 +182,10 @@ class InferenceBroker:
             return {"queued":len(self.pending),"in_flight":self.active.id if self.active else None,
                     "oldest_wait_seconds":max((now-r.enqueued for r in self.pending),default=0),
                     "completed":self.completed,"cancelled":self.cancelled,"serialized":True,
-                    "registered_runtimes":len(self.runtimes), "queue_limit":self.max_pending}
+                    "max_priority_burst": self.max_priority_burst,
+                    "registered_runtimes":len(self.runtimes),
+                    "queue_limit":((self.policy_resolver() or {}).get("inference_queue_limit",self.max_pending)
+                                   if self.policy_resolver else self.max_pending)}
 
     def close(self, timeout=5):
         with self.condition:

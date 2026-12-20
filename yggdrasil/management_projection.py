@@ -155,13 +155,21 @@ class Catalog:
             return {"world": world, "world_name": item.label, "resident_id": resident,
                     "correspondence": mail.mode(state), **mail.inbox(db, state["visitor"]["id"], before)}
 
-    def digest(self, world, period, cursor=0, *, now=None):
+    def digest(self, world, period, cursor=0, *, now=None, from_utc=None, to_utc=None):
         now = now or datetime.now(timezone.utc)
-        if period not in {*PERIODS, "since_visit"}:
+        if period not in {*PERIODS, "since_visit", "custom"}:
             raise Rejected("Choose a supported review period.")
         if type(cursor) is not int or cursor < 0:
             raise Rejected("Invalid review cursor.")
-        cutoff = now - timedelta(hours=PERIODS[period]) if period != "since_visit" else None
+        if period == "custom":
+            cutoff, upper = instant(from_utc), instant(to_utc) if to_utc else now
+            if cutoff is None or upper is None or cutoff >= upper or upper > now:
+                raise Rejected("Custom activity ranges require an explicit timezone, a start before the end, and an end no later than now.")
+        else:
+            if from_utc is not None or to_utc is not None:
+                raise Rejected("Custom range fields are only valid with the custom period.")
+            cutoff = now - timedelta(hours=PERIODS[period]) if period != "since_visit" else None
+            upper = now
         groups = {key: [] for key in ("books_completed", "books_started", "reading_progress", "new_locations",
                                       *DIGEST_KINDS)}
         unknown_time = 0
@@ -173,7 +181,7 @@ class Catalog:
                 if cutoff and stamp is None:
                     unknown_time += 1
                     continue
-                if cutoff and not cutoff <= stamp <= now:
+                if cutoff and not cutoff <= stamp <= upper:
                     continue
                 details = json.loads(row["details"])
                 if row["origin"] == "inhabitant":
@@ -192,18 +200,18 @@ class Catalog:
             for row in db.execute("SELECT h.first_event,e.utc FROM (SELECT min(event) AS first_event "
                                   "FROM ia_history GROUP BY book) h JOIN events e ON e.id=h.first_event"):
                 stamp = instant(row["utc"])
-                if (not cutoff and row["first_event"] > cursor) or (cutoff and stamp and cutoff <= stamp <= now):
+                if (not cutoff and row["first_event"] > cursor) or (cutoff and stamp and cutoff <= stamp <= upper):
                     if row["first_event"] not in groups["books_started"]:
                         groups["books_started"].append(row["first_event"])
             # First discovered places use committed discovery records, not movement counts.
             for row in db.execute("SELECT d.event_id,e.utc FROM discovered_places d JOIN events e "
                                   "ON e.id=d.event_id WHERE d.actor=?", (resident,)):
                 stamp = instant(row["utc"])
-                if (not cutoff and row["event_id"] > cursor) or (cutoff and stamp and cutoff <= stamp <= now):
+                if (not cutoff and row["event_id"] > cursor) or (cutoff and stamp and cutoff <= stamp <= upper):
                     groups["new_locations"].append(row["event_id"])
             high = db.execute("SELECT COALESCE(max(id),0) FROM events").fetchone()[0]
         return {"world": world, "period": period, "from_utc": cutoff.isoformat() if cutoff else None,
-                "through_utc": now.isoformat(), "through_event": high, "unknown_timestamps": unknown_time,
+                "through_utc": upper.isoformat(), "through_event": high, "unknown_timestamps": unknown_time,
                 "overnight_definition": "Trailing 12 wall-clock hours (UTC timestamps)",
                 "longest_consecutive_waiting_actions": longest_waiting,
                 "groups": {key: {"count": len(ids), "event_ids": ids[:100], "more": len(ids)>100}

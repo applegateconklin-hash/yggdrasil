@@ -1,0 +1,89 @@
+{
+  "browser": "Google Chrome headless via DevTools",
+  "viewport": "1280x900",
+  "mock_inference_only": true,
+  "worlds": [
+    "432b2f3b1f31475c9afaac71e83b3561",
+    "07a36e004fe64ff087e07e6458a970b8",
+    "27f1ad297dd547f4a22fad0d6e04fab4"
+  ],
+  "card_states_before_controls": [
+    {
+      "id": "432b2f3b1f31475c9afaac71e83b3561",
+      "state": "running"
+    },
+    {
+      "id": "07a36e004fe64ff087e07e6458a970b8",
+      "state": "running"
+    },
+    {
+      "id": "27f1ad297dd547f4a22fad0d6e04fab4",
+      "state": "running"
+    }
+  ],
+  "checks": [
+    "paired isolated management browser",
+    "three registered world cards",
+    "two separate world workers active concurrently",
+    "independent world clocks advanced",
+    "pause froze the selected clock while the other advanced",
+    "second world paused independently",
+    "first world resumed independently",
+    "second world restarted with a new process while first continued",
+    "per-world inference queue visible",
+    "effective configuration opened for selected world",
+    "overview reconnect preserved all cards",
+    "resource governance rendered in authenticated browser",
+    "notifications rendered in authenticated browser",
+    "remote mock-only Test Lab rendered",
+    "mock readiness and completion worked through browser UI",
+    "completed run JSON export returned actual result data",
+    "mobile 390px resources view had no document-level horizontal overflow",
+    "secondary workers have independent OS process IDs"
+  ],
+  "resource_workspace_sample": "Host resource governance\n\nAdmission caps are enforced at world start. RSS and CPU are measured, not OS-hard-limited.",
+  "mobile_viewport": "390x844",
+  "mobile_document_metrics": {
+    "width": 390,
+    "scroll": 390,
+    "body": 390
+  },
+  "mock_run": {
+    "id": "0bbd518017264b7c85f58614c988031f",
+    "state": "COMPLETE",
+    "accepted": 20,
+    "requested": 20,
+    "exported_bytes": 7383
+  },
+  "screenshots": [
+    "watchtower-concurrent-worlds.png",
+    "watchtower-resources-desktop.png",
+    "watchtower-notifications-desktop.png",
+    "watchtower-testlab-desktop.png",
+    "watchtower-testlab-complete-desktop.png",
+    "watchtower-resources-mobile-390.png"
+  ],
+  "screenshot": "watchtower-concurrent-worlds.png",
+  "worker_processes": [
+    {
+      "world": "07a36e004fe64ff087e07e6458a970b8",
+      "pid": 19792,
+      "created_at": 1797734764.8726804,
+      "runtime": "0fe21002db6548b9b3f7459009b1d2ae",
+      "source_identity": "0e81f5518f2bd1553233cd8e887f5306f8778ac6ad0a3da1e589c2453eac011a",
+      "execution": "isolated-process"
+    },
+    {
+      "world": "27f1ad297dd547f4a22fad0d6e04fab4",
+      "pid": 30628,
+      "created_at": 1797734781.4649453,
+      "runtime": "9382b8e9ef7b4f839d59875dd73de40b",
+      "source_identity": "0e81f5518f2bd1553233cd8e887f5306f8778ac6ad0a3da1e589c2453eac011a",
+      "execution": "isolated-process"
+    }
+  ],
+  "result": "INCOMPLETE_SUPERSEDED",
+  "limitations": [
+    "This earlier successful run covered UI rendering, readiness, experiment completion and export; browser-driven run deletion was added to the later qualification."
+  ]
+}

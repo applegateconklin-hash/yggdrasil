@@ -21,7 +21,7 @@ from tools.test_lab_worker import (LabOllama, gpu_release_receipt, main, preload
                                    verify_gpu_residency)
 from yggdrasil.inference import Ollama
 from yggdrasil.test_lab import TestLab
-from yggdrasil.test_lab_clearance import gpu_snapshot
+from yggdrasil.test_lab_clearance import (gpu_snapshot, key_at, make_local_start_receipt)
 
 
 DIGEST = "a" * 64
@@ -182,6 +182,7 @@ class GpuFinalTests(unittest.TestCase):
 
     def setup_run(self):
         lab = TestLab(self.root / "lab", mock_enabled=True)
+        key_at(lab.root, create=True)  # disposable test-only key; production never auto-creates one
         sample = gpu_config()
         saved = lab.save({"config": sample})
         request_id = uuid4().hex
@@ -195,17 +196,22 @@ class GpuFinalTests(unittest.TestCase):
         self.launch_token = token
         expected_config = hashlib.sha256(json.dumps(
             sample, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+        receipt = make_local_start_receipt(lab.root, config=sample, config_id=saved["id"],
+                                           request_id=request_id, run_id=run_id)
+        (run / "clearance.json").write_text(json.dumps(receipt), encoding="utf-8")
         (run / "launch.json").write_text(json.dumps({
             "token_sha256": hashlib.sha256(token.encode()).hexdigest(),
-            "run_id": run_id, "config_sha256": expected_config}), encoding="utf-8")
+            "run_id": run_id, "config_id": saved["id"], "request_id": request_id,
+            "config_sha256": expected_config}), encoding="utf-8")
         with closing(sqlite3.connect(lab.root / "lab.sqlite3")) as db, db:
             db.execute("INSERT INTO runs VALUES (?,?,?,?,?)",
                        (run_id, request_id, saved["id"], self.fake_now.isoformat(), "running"))
         return run
 
-    def test_direct_owner_run_claimed_before_failed_probe_and_cannot_retry(self):
+    def test_signed_owner_receipt_run_claimed_before_failed_probe_and_cannot_retry(self):
         run = self.setup_run()
         with patch.dict(os.environ, {"YGG_TEST_LAB_MOCK": "1",
+                                     "YGG_TEST_LAB_ROOT": str((self.root / "lab").resolve()),
                                      "YGG_TEST_LAB_LAUNCH_TOKEN": self.launch_token}), patch.object(
                 sys, "argv", ["test_lab_worker", str(run)]), patch(
                 "tools.test_lab_worker.stable_gpu_baseline", side_effect=RuntimeError("busy GPU")):
@@ -213,11 +219,24 @@ class GpuFinalTests(unittest.TestCase):
             self.assertEqual(json.loads((run / "status.json").read_text())["state"], "BLOCKED")
             self.assertTrue((run / "gpu-started").is_file())
             self.assertTrue((run / "release.json").is_file())
-            with self.assertRaises(FileExistsError):
-                main()
+            self.assertEqual(main(), 1)
+            self.assertIn("FileExistsError", json.loads((run / "status.json").read_text())["error"])
+
+    def test_worker_refuses_missing_receipt_before_gpu_preflight(self):
+        run = self.setup_run()
+        (run / "clearance.json").unlink()
+        with patch.dict(os.environ, {"YGG_TEST_LAB_MOCK": "1",
+                                     "YGG_TEST_LAB_ROOT": str((self.root / "lab").resolve()),
+                                     "YGG_TEST_LAB_LAUNCH_TOKEN": self.launch_token}), patch.object(
+                sys, "argv", ["test_lab_worker", str(run)]), patch(
+                "tools.test_lab_worker.stable_gpu_baseline") as probe:
+            self.assertEqual(main(), 1)
+            probe.assert_not_called()
+        self.assertEqual(json.loads((run / "status.json").read_text())["state"], "BLOCKED")
+        self.assertIn("receipt is missing", json.loads((run / "status.json").read_text())["error"])
 
     def test_no_socket_owned_gpu_path_completes_both_arms_and_releases(self):
-        """Run the direct-start/preflight/arm path with only transport and OS mocked."""
+        """Run the signed-receipt/preflight/arm path with transport and OS mocked."""
         run = self.setup_run()
         service = FakeService()
         service.stopped = False
@@ -256,6 +275,7 @@ class GpuFinalTests(unittest.TestCase):
                   "gpu_memory_total_mib": 24564, "compute_pids": [],
                   "compute_names": {}, "compute_created": {}}
         with patch.dict(os.environ, {"YGG_TEST_LAB_MOCK": "1",
+                                     "YGG_TEST_LAB_ROOT": str((self.root / "lab").resolve()),
                                      "YGG_TEST_LAB_LAUNCH_TOKEN": self.launch_token}), patch.object(
                 sys, "argv", ["test_lab_worker", str(run)]), patch(
                 "tools.test_lab_worker.stable_gpu_baseline", return_value=baseline), patch(
@@ -270,7 +290,7 @@ class GpuFinalTests(unittest.TestCase):
         result = json.loads((run / "results.json").read_text())
         self.assertEqual(result["state"], "COMPLETE")
         self.assertEqual([arm["qualified"] for arm in result["arms"]], [2, 2])
-        self.assertEqual(result["gpu_release"]["mode"], "owner_started")
+        self.assertEqual(result["gpu_release"]["mode"], "single_use_owner_receipt")
         self.assertTrue(result["gpu_release"]["owned_process_stopped"])
         self.assertTrue((run / "gpu-started").is_file())
         self.assertEqual(len(load_calls), 1)

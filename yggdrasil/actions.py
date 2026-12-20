@@ -407,6 +407,8 @@ class Actions:
                       else "Updated a self-selected project step."), None
         elif kind in {"mail_send", "mail_reply", "mail_read"}:
             event_details["place"] = state["place"]
+            if kind in {"mail_send", "mail_reply"}:
+                event_details["mail_kind"] = data["mail_kind"]
             if kind == "mail_read":
                 row = db.execute("SELECT body,kind FROM mail WHERE id=? AND recipient=?", (int(target), self.store.resident_id)).fetchone()
                 if row is None:

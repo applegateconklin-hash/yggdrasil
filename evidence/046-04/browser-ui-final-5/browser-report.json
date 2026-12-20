@@ -1,0 +1,109 @@
+{
+  "browser": "Google Chrome headless via DevTools",
+  "viewport": "1280x900",
+  "mock_inference_only": true,
+  "worlds": [
+    "fb7c3d0b79ed47a780eccc9a075be638",
+    "8c180883b4234f5d821ef08bd04eefc4",
+    "6fc6086bf42a4c68b95c7d537a7e0d4c"
+  ],
+  "card_states_before_controls": [
+    {
+      "id": "fb7c3d0b79ed47a780eccc9a075be638",
+      "state": "running"
+    },
+    {
+      "id": "8c180883b4234f5d821ef08bd04eefc4",
+      "state": "running"
+    },
+    {
+      "id": "6fc6086bf42a4c68b95c7d537a7e0d4c",
+      "state": "running"
+    }
+  ],
+  "checks": [
+    "paired isolated management browser",
+    "three registered world cards",
+    "two separate world workers active concurrently",
+    "independent world clocks advanced",
+    "pause froze the selected clock while the other advanced",
+    "second world paused independently",
+    "first world resumed independently",
+    "second world restarted with a new process while first continued",
+    "per-world inference queue visible",
+    "effective configuration opened for selected world",
+    "overview reconnect preserved all cards",
+    "resource governance rendered in authenticated browser",
+    "notifications rendered in authenticated browser",
+    "three same-world notifications aggregated while individual records remained visible",
+    "world-default and resident-specific preferences rendered distinctly",
+    "remote mock-only Test Lab rendered",
+    "mock readiness and completion worked through browser UI",
+    "completed run JSON export returned actual result data",
+    "eligible disposable mock run was permanently deleted through browser UI",
+    "390px and 320px mobile resources views had no document-level horizontal overflow",
+    "secondary workers have independent OS process IDs"
+  ],
+  "resource_workspace_sample": "Host resource governance\n\nAdmission caps are enforced at world start. RSS and CPU are measured, not OS-hard-limited.",
+  "notification_aggregation": {
+    "groups": [
+      {
+        "summary": "new creation \u00b7 3 recorded notifications \u00b7 Browser Birch",
+        "count": 3
+      }
+    ],
+    "scopes": [
+      "Resident resident-6496f10dd5e64533bc750ec584e3b544 \u00b7 new creation",
+      "World default \u00b7 new creation"
+    ]
+  },
+  "mobile_viewports": {
+    "390x844": {
+      "width": 390,
+      "scroll": 390,
+      "body": 390
+    },
+    "320x740": {
+      "width": 320,
+      "scroll": 320,
+      "body": 320
+    }
+  },
+  "mock_run": {
+    "id": "fda3fad1986347778b997c41eb00dfc3",
+    "state": "COMPLETE",
+    "accepted": 20,
+    "requested": 20,
+    "exported_bytes": 7383,
+    "deleted_from_history": true
+  },
+  "screenshots": [
+    "watchtower-concurrent-worlds.png",
+    "watchtower-resources-desktop.png",
+    "watchtower-notifications-desktop.png",
+    "watchtower-testlab-desktop.png",
+    "watchtower-testlab-complete-desktop.png",
+    "watchtower-resources-mobile-390.png",
+    "watchtower-resources-mobile-320.png"
+  ],
+  "screenshot": "watchtower-concurrent-worlds.png",
+  "worker_processes": [
+    {
+      "world": "8c180883b4234f5d821ef08bd04eefc4",
+      "pid": 20896,
+      "created_at": 1797736535.7422042,
+      "runtime": "3d446bb48af84b34bb7df3fc4b3b4feb",
+      "source_identity": "0e81f5518f2bd1553233cd8e887f5306f8778ac6ad0a3da1e589c2453eac011a",
+      "execution": "isolated-process"
+    },
+    {
+      "world": "6fc6086bf42a4c68b95c7d537a7e0d4c",
+      "pid": 18512,
+      "created_at": 1797736551.0763924,
+      "runtime": "7e66c938412e4545aae45c347d7e9ff9",
+      "source_identity": "0e81f5518f2bd1553233cd8e887f5306f8778ac6ad0a3da1e589c2453eac011a",
+      "execution": "isolated-process"
+    }
+  ],
+  "result": "PASS"
+}

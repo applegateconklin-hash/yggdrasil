@@ -6,8 +6,10 @@ param(
     [switch]$CompileOnly,
     [string]$Alias = 'watchtower',
     [string]$Output,
-    [int]$VersionCode = 3,
-    [string]$VersionName = '1.0.2'
+    [int]$VersionCode = 5,
+    [string]$VersionName = '1.0.4',
+    [string]$BuildToolsVersion,
+    [int]$CompileSdk = 0
 )
 $ErrorActionPreference = 'Stop'
 if (-not $CompileOnly -and (-not $Keystore -or -not $env:WATCHTOWER_SIGNING_PASSWORD)) {
@@ -24,8 +26,24 @@ $Output = [IO.Path]::GetFullPath($Output)
 if (-not $CompileOnly) { $Keystore = (Resolve-Path -LiteralPath $Keystore).Path }
 $Sdk = (Resolve-Path -LiteralPath $Sdk).Path
 $Jdk = (Resolve-Path -LiteralPath $Jdk).Path
-$tools = Join-Path $Sdk 'build-tools/35.0.0'
-$androidJar = Join-Path $Sdk 'platforms/android-35/android.jar'
+if (-not $BuildToolsVersion) {
+    $BuildToolsVersion = (Get-ChildItem -LiteralPath (Join-Path $Sdk 'build-tools') -Directory |
+        Sort-Object { [version]($_.Name -replace '-.*$','') } -Descending |
+        Select-Object -First 1 -ExpandProperty Name)
+}
+if ($CompileSdk -le 0) {
+    $CompileSdk = (Get-ChildItem -LiteralPath (Join-Path $Sdk 'platforms') -Directory |
+        Where-Object Name -Match '^android-\d+(?:\.\d+)?$' |
+        Sort-Object {
+            $platformVersion = $_.Name.Substring(8)
+            if ($platformVersion -notmatch '\.') { $platformVersion += '.0' }
+            [version]$platformVersion
+        } -Descending |
+        Select-Object -First 1 -ExpandProperty Name).Substring(8)
+    $CompileSdk = [int][math]::Floor([double]$CompileSdk)
+}
+$tools = Join-Path $Sdk ('build-tools/' + $BuildToolsVersion)
+$androidJar = Join-Path $Sdk ('platforms/android-' + $CompileSdk + '/android.jar')
 $env:JAVA_HOME = $Jdk
 $javac = Join-Path $Jdk 'bin/javac.exe'
 $jar = Join-Path $Jdk 'bin/jar.exe'
