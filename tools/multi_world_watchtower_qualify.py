@@ -45,9 +45,10 @@ def main():
         world_ids = [first]
         for name, seed in (("Browser Ash", 9001), ("Browser Birch", 9002)):
             item = manager.spawn({"confirm": True, "name": name, "terrain": "custom", "seed": seed,
-                                  "welcome_letter": False}, manager.selection())
+                                  "welcome_letter": False, "classification": "test"}, manager.selection())
             with manager.update() as db:
                 manager.insert(db, item)
+                db.execute("INSERT INTO world_lab(world,classification) VALUES(?,?)", (item.id, "test"))
             world_ids.append(item.id)
             from yggdrasil.world_manager import checked_path
             with closing(Store(checked_path(base, item), create=False, expected_world=item.id)) as store, store.transaction() as db:
@@ -66,6 +67,7 @@ def main():
         primary=manager.start(make_primary)
         primary.release_hold()
         workers=ProcessWorldWorkers(base,installation,provider_factory=lambda world:MockProvider(),broker=broker)
+        workers.attach_primary(first, primary.runtime_id)
         app=LocalServer(0,primary)
         app.manager=manager; app.world_workers=workers; app.inference_broker=broker
         app_thread=threading.Thread(target=app.serve_forever,kwargs={'poll_interval':.02},daemon=True)
@@ -126,6 +128,10 @@ def main():
             for world in worlds:
                 until(lambda: service.runtime_for(world).get("state") in {
                     'running','waiting','inference_in_progress'}, timeout=8)
+            # Capture worker identity while both secondary fixtures are live.
+            # The browser later stops one disposable worker to free the
+            # reserved slot for its remote Test Lab mock worker.
+            process_evidence = [workers._record(world) for world in worlds[1:]]
             chrome = os.environ.get("YGGDRASIL_CHROME") or r"C:\Program Files\Google\Chrome\Application\chrome.exe"
             if not Path(chrome).is_file():
                 raise RuntimeError("Installed Google Chrome is unavailable for browser qualification.")
@@ -152,7 +158,6 @@ def main():
                     json.dumps(operation_diagnostics, indent=2) + "\n", encoding="utf-8")
                 raise RuntimeError(f"Chrome browser qualification failed ({browser.returncode}): {out} {err}")
             report = json.loads((args.output / "browser-report.json").read_text(encoding="utf-8"))
-            process_evidence = [workers._record(world) for world in worlds[1:]]
             if (any(item.get("execution") != "isolated-process" for item in process_evidence)
                     or len({item.get("pid") for item in process_evidence}) != len(process_evidence)
                     or any(item.get("pid") == os.getpid() for item in process_evidence)):

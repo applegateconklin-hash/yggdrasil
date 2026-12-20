@@ -529,7 +529,7 @@ class ManagementHandler(HostControlHandler):
                     result = lab.start(data)
                 except ResourceAdmissionError as exc:
                     service.notifications.emit("resource-refused:" + str(data.get("request_id", "unknown")),
-                        service.watchtower.world, None, "resource_refused", "Test Lab resource admission refused",
+                        "test-lab", None, "resource_refused", "Test Lab resource admission refused",
                         str(exc))
                     raise
             elif section.startswith("run/") and section.endswith("/control"):

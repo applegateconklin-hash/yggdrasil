@@ -134,7 +134,17 @@ try {
   await waitFor("document.querySelectorAll('[data-world-card]').length===3", "overview reconnect");
   await click('[data-view=resources]', "Resources");
   await waitFor("document.body.innerText.includes('Host resource governance')", "resource governance workspace");
-  const resourceStatus = await evaluate("document.querySelector('#content')?.innerText.slice(0,500)");
+  await waitFor("document.querySelector('#content form') && document.querySelector('#content details')", "resource metrics and policy controls rendered");
+  const resourceStatus = await evaluate("fetch('api/resources').then(r=>{if(!r.ok)throw Error('resource endpoint refused');return r.json()}).then(x=>({sampled_utc:x.sampled_utc,cpu_percent:x.cpu_percent,pressure:x.pressure,admission:x.admission,host_memory:x.host_memory,world_workers:{running_or_reserved:x.world_workers?.running_or_reserved,limit:x.world_workers?.limit,reserved_bytes:x.world_workers?.reserved_bytes,measured_rss_bytes:x.world_workers?.measured_rss_bytes,budget_bytes:x.world_workers?.budget_bytes,items:(x.world_workers?.items||[]).map(w=>({classification:w.classification,state:w.state,reserved_bytes:w.reserved_bytes,measured_rss_bytes:w.measured_rss_bytes,process_identity_available:!!w.pid}))},inference:x.inference?{state:x.inference.state,queued:x.inference.queued,in_flight:x.inference.in_flight,completed:x.inference.completed,cancelled:x.inference.cancelled}:null}))");
+  if (!resourceStatus.sampled_utc || !Number.isFinite(resourceStatus.cpu_percent) ||
+      !Number.isInteger(resourceStatus.world_workers?.running_or_reserved) ||
+      !Number.isInteger(resourceStatus.host_memory?.available_bytes))
+    throw new Error(`Resource diagnostics did not return timestamped host and worker measurements: ${JSON.stringify(resourceStatus)}`);
+  const classes = resourceStatus.world_workers.items.map(item => item.classification).sort();
+  if (resourceStatus.world_workers.running_or_reserved !== 3 ||
+      JSON.stringify(classes) !== JSON.stringify(["permanent", "test", "test"]))
+    throw new Error(`Three-world resource accounting or authoritative priorities are wrong: ${JSON.stringify(resourceStatus.world_workers)}`);
+  const resourceWorkspaceText = await evaluate("document.querySelector('#content')?.innerText.slice(0,1000)");
   await cdp("Page.captureScreenshot", {format: "png", captureBeyondViewport: false}).then(result =>
     writeFile(path.join(outputFolder, "watchtower-resources-desktop.png"), Buffer.from(result.data, "base64")));
   await click('[data-view=notifications]', "Notifications");
@@ -149,6 +159,14 @@ try {
   await evaluate("document.querySelector('.notification-group').open=true");
   await cdp("Page.captureScreenshot", {format: "png", captureBeyondViewport: false}).then(result =>
     writeFile(path.join(outputFolder, "watchtower-notifications-desktop.png"), Buffer.from(result.data, "base64")));
+  // The default shared world limit is three. Release one disposable test
+  // worker after capturing the three-worker resource sample so the mock Test
+  // Lab run can reserve the third slot without raising that limit.
+  await click('[data-view=administration]', "Administration before Test Lab resource handoff");
+  await lifecycle(worldA, "stop");
+  await waitFor("fetch('api/resources').then(r=>r.json()).then(x=>x.world_workers?.running_or_reserved===2)",
+    "third world reservation released for Test Lab", 20000);
+  const releasedResourceStatus = await evaluate("fetch('api/resources').then(r=>r.json()).then(x=>({running_or_reserved:x.world_workers?.running_or_reserved,limit:x.world_workers?.limit,classes:(x.world_workers?.items||[]).map(w=>w.classification).sort()}))");
   await click('[data-view=testlab]', "Test Lab");
   await waitFor("document.body.innerText.includes('WATCHTOWER Test Lab')", "remote Test Lab workspace");
   const testLabDisclosure = await evaluate("document.querySelector('#content')?.innerText.includes('mock inference or an installed local CPU model')");
@@ -218,11 +236,14 @@ try {
       "overview reconnect preserved all cards", "resource governance rendered in authenticated browser",
       "notifications rendered in authenticated browser",
       "three same-world notifications aggregated while individual records remained visible",
-      "world-default and resident-specific preferences rendered distinctly", "remote mock/CPU Test Lab rendered",
+      "world-default and resident-specific preferences rendered distinctly", "third disposable world stopped and its reservation released before Test Lab start",
+      "remote mock/CPU Test Lab rendered",
       "CPU inference profile was saved without inference", "mock readiness and completion worked through browser UI", "completed run JSON export returned actual result data",
       "eligible disposable mock run was permanently deleted through browser UI",
       "Overview, Worlds, Activity, Inbox, Notifications, Resources, Test Lab, and Administration each rendered with no page-level horizontal overflow at 390px and 320px"],
-    resource_workspace_sample: resourceStatus, notification_aggregation: notificationAggregation,
+    resource_workspace_sample: resourceWorkspaceText, resource_measurements: resourceStatus,
+    resource_measurements_after_handoff: releasedResourceStatus,
+    notification_aggregation: notificationAggregation,
     mobile_viewports: {"390x844":mobileOverflow,"320x740":narrowOverflow}, mobile_view_tests: mobileViewTests,
     mock_run: {id: completedRun.id, state: completedRun.status?.state, accepted: completedRun.status?.completed,
       requested: completedRun.status?.requested, exported_bytes: exported.body.length, deleted_from_history: true},

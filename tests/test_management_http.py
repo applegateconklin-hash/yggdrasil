@@ -159,6 +159,28 @@ class ManagementHTTPTests(unittest.TestCase):
         status,deleted,_=self.request('/api/test-lab/run/delete',{'id':run['id']},lab_grant)
         self.assertEqual(status,200,deleted)
 
+    def test_remote_testlab_resource_refusal_is_reported_and_notified(self):
+        from tests.test_test_lab import config
+        from yggdrasil.resource_governance import AdmissionRefused
+        lab_grant,_=self.pair(['lab'])
+        saved=config()
+        saved['device']='mock'
+        status,record,_=self.request('/api/test-lab/config/save',{'config':saved},lab_grant)
+        self.assertEqual(status,200,record)
+        request_id='d'*32
+        refusal=AdmissionRefused('world_limit','Configured maximum running worlds has been reached')
+        with patch.object(self.service.resources,'reserve',side_effect=refusal):
+            status,body,_=self.request('/api/test-lab/run/start',
+                {'config_id':record['id'],'request_id':request_id},lab_grant)
+        self.assertEqual(status,400)
+        self.assertIn('Configured maximum running worlds has been reached',body.get('error',''))
+        notice=next(item for item in self.service.notifications.list()
+                    if item['source_key']=='resource-refused:'+request_id)
+        self.assertEqual(notice['world'],'test-lab')
+        self.assertEqual(notice['category'],'resource_refused')
+        self.assertEqual(notice['summary'],'A new recorded YGGDRASIL event is available.')
+        self.assertEqual(self.service.lab.runs(),[])
+
     def test_global_resource_policy_and_notifications_are_role_checked_and_persistent(self):
         observer,_=self.pair(['observe'])
         self.assertEqual(self.request('/api/resources',headers=observer)[0],200)
