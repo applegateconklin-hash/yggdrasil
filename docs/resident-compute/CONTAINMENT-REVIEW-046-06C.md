@@ -6,6 +6,13 @@ This packet prepares an **independent** containment review. It is not an approva
 
 Production resident execution remains disabled. The only enabling path is a service launch with `--enable-resident-computing-lab` and a disposable TEST Ginnungagap world whose `laboratory_mode` and `computing_enabled` values are both true. The installed application and resident Vesper are outside this review fixture.
 
+## Configuration under review
+
+- `yggdrasil/server.py` defines `--enable-resident-computing-lab` as false by default. `ServiceComputeResources` is inert when the flag is absent and exposes `execution_default=disabled` in status. `world_manager.py` rejects `laboratory_mode` for any world whose classification is not `test`.
+- A laboratory service uses one `HostAdmission` ledger with defaults of four host program slots, two per world and one per resident. Those are admission counts, not CPU shares.
+- `resident_compute.runtime.Limits` defaults are 128 MiB WASM memory, 512 MiB host worker process memory, 10 billion fuel, 120 seconds cumulative active time, 3600 seconds idle and session time, 256 KiB per file, 2 MiB project storage, 8 MiB history, 64 files, 16 KiB output per operation, 64 KiB accumulated console output, two concurrent programs and one pending input per environment. The stricter per-resident service admission default of one slot applies when launched through the service.
+- The exact-token context budget is available through an injected counter in `Ollama`, bound to the local model-layer SHA-256. No application service constructor injects that counter yet. Therefore the current release candidate must not claim general model-request fit or real-model qualification.
+
 ## Trust boundaries
 
 | Boundary | Trusted component | Enforcement or review question |
