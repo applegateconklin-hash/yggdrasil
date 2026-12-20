@@ -72,6 +72,14 @@ def main():
         app_thread.start()
         bridge=RuntimeBridge(Settings(port=app.server_port,world=base,world_id=first))
         service = Management(base, root / "management", bridge, first)
+        notification_world = worlds[2]
+        notification_resident = service.catalog.observe(notification_world, summary=True)["resident_id"]
+        for index in range(3):
+            service.notifications.emit(f"browser-fixture:new-creation:{index}", notification_world, notification_resident,
+                "new_creation", "New creation", "A synthetic disposable browser-fixture notification.")
+        service.notifications.configure({"world": notification_world, "resident": notification_resident,
+            "category": "new_creation", "enabled": False, "quiet_start": None, "quiet_end": None,
+            "priority": "high", "private_content": False})
         operation_diagnostics = []
         original_perform = service.perform
         def traced_perform(device, action, data):

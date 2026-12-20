@@ -24,6 +24,26 @@
       "folder": "browser-ui-final",
       "disposition": "PASS",
       "reason": "Final end-to-end Chrome qualification; 390px and 320px viewports; mock readiness, 20 decisions per arm, export and deletion."
+    },
+    {
+      "folder": "browser-ui-final-2",
+      "disposition": "FAILED_FIXTURE_SCOPE",
+      "reason": "Synthetic preferences were created for the base world while browser controls were left on Browser Birch; no production data involved."
+    },
+    {
+      "folder": "browser-ui-final-3",
+      "disposition": "FAILED_FIXTURE_SCOPE",
+      "reason": "Same test-fixture world mismatch; no production data involved."
+    },
+    {
+      "folder": "browser-ui-final-4",
+      "disposition": "PASS_SUPERSEDED_BY_FINAL",
+      "reason": "Aggregation and separate preference scopes passed at desktop and both mobile widths; final run adds readable world names."
+    },
+    {
+      "folder": "browser-ui-final-5",
+      "disposition": "PASS",
+      "reason": "Final Chrome run verifies notification grouping and scope labels, remote mock experiment lifecycle/export/deletion, three world controls, and 390px/320px layouts."
     }
   ]
 }

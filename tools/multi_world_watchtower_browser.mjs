@@ -139,6 +139,14 @@ try {
     writeFile(path.join(outputFolder, "watchtower-resources-desktop.png"), Buffer.from(result.data, "base64")));
   await click('[data-view=notifications]', "Notifications");
   await waitFor("document.body.innerText.includes('Persistent internal notifications')", "notification center");
+  await waitFor("document.querySelectorAll('.notification-group').length===1", "aggregated notifications rendered");
+  const notificationAggregation = await evaluate("({groups:[...document.querySelectorAll('.notification-group')].map(x=>({summary:x.querySelector('summary')?.textContent,count:x.querySelectorAll('.record').length})),scopes:[...document.querySelectorAll('.notification-preference legend')].map(x=>x.textContent).filter(x=>x.toLowerCase().includes('new creation'))})");
+  if (notificationAggregation.groups.length !== 1 || notificationAggregation.groups[0].count !== 3 ||
+      !notificationAggregation.groups[0].summary.includes('Browser Birch') ||
+      !notificationAggregation.scopes.some(x=>x.startsWith('World default')) ||
+      !notificationAggregation.scopes.some(x=>x.startsWith('Resident ')))
+    throw new Error(`Notification aggregation or resident preference scopes are missing: ${JSON.stringify(notificationAggregation)}`);
+  await evaluate("document.querySelector('.notification-group').open=true");
   await cdp("Page.captureScreenshot", {format: "png", captureBeyondViewport: false}).then(result =>
     writeFile(path.join(outputFolder, "watchtower-notifications-desktop.png"), Buffer.from(result.data, "base64")));
   await click('[data-view=testlab]', "Test Lab");
@@ -185,11 +193,14 @@ try {
       "first world resumed independently", "second world restarted with a new process while first continued",
       "per-world inference queue visible", "effective configuration opened for selected world",
       "overview reconnect preserved all cards", "resource governance rendered in authenticated browser",
-      "notifications rendered in authenticated browser", "remote mock-only Test Lab rendered",
+      "notifications rendered in authenticated browser",
+      "three same-world notifications aggregated while individual records remained visible",
+      "world-default and resident-specific preferences rendered distinctly", "remote mock-only Test Lab rendered",
       "mock readiness and completion worked through browser UI", "completed run JSON export returned actual result data",
       "eligible disposable mock run was permanently deleted through browser UI",
       "390px and 320px mobile resources views had no document-level horizontal overflow"],
-    resource_workspace_sample: resourceStatus, mobile_viewports: {"390x844":mobileOverflow,"320x740":narrowOverflow},
+    resource_workspace_sample: resourceStatus, notification_aggregation: notificationAggregation,
+    mobile_viewports: {"390x844":mobileOverflow,"320x740":narrowOverflow},
     mock_run: {id: completedRun.id, state: completedRun.status?.state, accepted: completedRun.status?.completed,
       requested: completedRun.status?.requested, exported_bytes: exported.body.length, deleted_from_history: true},
     screenshots: ["watchtower-concurrent-worlds.png", "watchtower-resources-desktop.png",

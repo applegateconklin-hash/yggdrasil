@@ -74,7 +74,7 @@ class NotificationCenter:
         with closing(self.connect()) as db:
             rows = [dict(row) for row in db.execute("SELECT * FROM prefs ORDER BY world,resident,category")]
         for world in worlds:
-            present = {row["category"] for row in rows if row["world"] == world}
+            present = {row["category"] for row in rows if row["world"] == world and not row["resident"]}
             result.extend({"world": world, "resident": None, "category": category, "enabled": True,
                            "quiet_start": None, "quiet_end": None, "priority": "normal",
                            "private_content": False} for category in CATEGORIES if category not in present)

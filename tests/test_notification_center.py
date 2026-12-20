@@ -64,6 +64,17 @@ class NotificationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.center.configure({**value, "quiet_start": "26:00"})
 
+    def test_preferences_keep_world_default_alongside_resident_override(self):
+        override = {"world": self.world, "resident": self.resident, "category": "resident_message",
+                    "enabled": False, "quiet_start": None, "quiet_end": None,
+                    "priority": "high", "private_content": False}
+        self.center.configure(override)
+        values = [item for item in self.center.preferences([self.world])
+                  if item["world"] == self.world and item["category"] == "resident_message"]
+        self.assertEqual({item["resident"] for item in values}, {None, self.resident})
+        self.assertTrue(next(item for item in values if item["resident"] is None)["enabled"])
+        self.assertFalse(next(item for item in values if item["resident"] == self.resident)["enabled"])
+
 
 if __name__ == "__main__":
     unittest.main()
