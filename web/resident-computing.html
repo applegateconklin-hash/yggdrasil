@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#111714">
+  <title>Resident Computing · YGGDRASIL</title>
+  <link rel="stylesheet" href="/resident-computing.css">
+  <script type="module" src="/resident-computing.js"></script>
+</head>
+<body>
+  <header><a href="/">YGGDRASIL</a><span>Administrator · Resident Computing</span></header>
+  <main>
+    <h1>Resident computing</h1>
+    <p class="lede">Inspect resident-authored projects and play an explicitly published revision in a separate owner environment.</p>
+    <p id="notice" role="status" aria-live="polite">Opening an authorized Administrator session…</p>
+    <section aria-labelledby="select-world-title">
+      <h2 id="select-world-title">Running Ginnungagap computers</h2>
+      <label for="world">World</label><select id="world"></select>
+      <label for="project">Project</label><select id="project"></select>
+      <button id="refresh" type="button">Refresh</button>
+    </section>
+    <section aria-labelledby="project-title">
+      <h2 id="project-title">Project record</h2>
+      <pre id="facts">Select a running world and project.</pre>
+      <label for="source-file">Source file</label><select id="source-file"></select>
+      <label for="source-lines">Line range</label><input id="source-lines" value="1-40" aria-label="Source line range, for example 1-40">
+      <button id="read-source" type="button">Read excerpt</button>
+      <pre id="source">No source excerpt selected.</pre>
+      <label for="revision">Published revision</label><select id="revision"></select>
+      <button id="publish" type="button">Publish selected revision</button>
+    </section>
+    <section aria-labelledby="game-title">
+      <h2 id="game-title">Owner gameplay</h2>
+      <label for="game">Published game</label><select id="game"></select>
+      <button id="refresh-games" type="button">Refresh games</button>
+      <button id="start-game" type="button">Start in a separate environment</button>
+      <button id="run-game" type="button" disabled>Run</button>
+      <button id="end-game" type="button" disabled>End session</button>
+      <pre id="console" aria-live="polite">Player output appears here. Resident diagnostics and stderr are not exposed.</pre>
+      <form id="game-input">
+        <label for="input-text">Game input</label><input id="input-text" maxlength="4096" autocomplete="off">
+        <button type="submit" disabled>Send input</button>
+      </form>
+      <details><summary>Player save file</summary>
+        <label for="save-path">Save path</label><input id="save-path" value="save-owner.json">
+        <button id="save-game" type="button" disabled>Save completed game state</button>
+        <label for="load-path">Resume state path</label><input id="load-path" value="save-owner.json">
+        <button id="resume-game" type="button" disabled>Resume saved game</button>
+      </details>
+    </section>
+  </main>
+</body>
+</html>

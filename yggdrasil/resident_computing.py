@@ -5,7 +5,7 @@ from pathlib import Path
 import sqlite3
 import uuid
 
-from resident_compute.adapter import ExecutionAdapterV1
+from resident_compute.adapter import AdapterError, ExecutionAdapterV1
 from resident_compute.bridge import Principal, ResidentComputeBridgeV1
 from resident_compute.player import MockPlayerAuthorization, OwnerGameBridgeV1
 from resident_compute.runtime import Limits, WasiRuntime
@@ -48,6 +48,12 @@ class GinnungagapComputerGatewayV1:
             self.adapter, Principal(installation_id, self.world_id, self.resident_id, runtime_incarnation),
             result_bytes=result_bytes)
         self.execution_enabled = bool(execution_allowed and runtime and runtime.available())
+        self.owner_authorization = OwnerSessionAuthorization()
+        owner_root = root / "owner-play"
+        self.owner_games = GinnungagapOwnerGameGatewayV1(self.adapter, runtime, owner_root,
+            runtime_incarnation, authorization=self.owner_authorization,
+            sharing=PersistentMockGameSharing(owner_root / "published-games.sqlite3"),
+            admission=admission, execution_enabled=self.execution_enabled)
 
     def inspect(self):
         state = self.bridge.observe()
@@ -207,9 +213,87 @@ class GinnungagapComputerGatewayV1:
             return {"error": {"code": "unsupported_operation", "message": "That computer operation is not supported."}}
         return self.bridge.dispatch(operation, arguments, request_id)
 
+    def owner_action(self, owner_id, operation, arguments, request_id):
+        """Application-only route; caller must pass its verified session controller ID."""
+        if not isinstance(owner_id, str) or not 8 <= len(owner_id) <= 80:
+            raise AdapterError("forbidden", "An authenticated owner session is required")
+        if not isinstance(arguments, dict) or len(arguments) > 12:
+            raise AdapterError("invalid_arguments", "Owner computing arguments are invalid")
+        if not isinstance(request_id, str) or not 1 <= len(request_id) <= 80:
+            raise AdapterError("invalid_request", "Owner request identity is invalid")
+        self.owner_authorization.grant(owner_id)
+        if operation == "summary":
+            return {"world_id": self.world_id, "resident_id": self.resident_id,
+                "environment_id": self.adapter.meta["environment_id"],
+                "runtime_incarnation": self.runtime_incarnation,
+                "execution_enabled": self.execution_enabled,
+                "active_project_id": self.bridge.active_project}
+        ctx = self.adapter.context(request_id, self.runtime_incarnation)
+        if operation == "inspect-projects":
+            return self.adapter.list_projects(ctx)
+        if operation == "inspect-project":
+            return self.bridge.project_state.read(ctx, arguments.get("project_id"))
+        if operation == "read-source":
+            start = arguments.get("start_line", 1)
+            end = arguments.get("end_line", start + 39 if type(start) is int else 40)
+            if (type(start) is not int or type(end) is not int or start < 1
+                    or end < start or end - start > 99):
+                raise AdapterError("invalid_range", "Source excerpt line range is invalid")
+            return self.adapter.read_file(ctx, arguments.get("project_id"), arguments.get("path"),
+                                          start_line=start, end_line=end, budget=4096)
+        if operation == "publish":
+            return self.owner_games.publish(request_id, arguments.get("project_id"),
+                                            arguments.get("revision_id"), owner_id)
+        if operation == "games":
+            return self.owner_games.shared_games(request_id, owner_id)
+        if operation == "start":
+            if not self.execution_enabled:
+                raise AdapterError("sandbox_unavailable", "Owner gameplay is disabled outside an explicitly enabled disposable laboratory world")
+            return self.owner_games.start(request_id, arguments.get("project_id"),
+                arguments.get("revision_id"), owner_id)
+        session_id = arguments.get("session_id")
+        if operation == "run":
+            return self.owner_games.run(session_id, owner_id, arguments.get("entry", "main.py"))
+        if operation == "input":
+            return self.owner_games.input(session_id, owner_id, arguments.get("execution_id"),
+                                          arguments.get("text"))
+        if operation == "output":
+            return self.owner_games.output(session_id, owner_id, arguments.get("execution_id"),
+                arguments.get("after", 0), arguments.get("budget", 2048))
+        if operation == "status":
+            return self.owner_games.status(session_id, owner_id, arguments.get("execution_id"), request_id)
+        if operation == "save":
+            return self.owner_games.save(session_id, owner_id, arguments.get("execution_id"),
+                                         arguments.get("path"))
+        if operation == "resume":
+            if not self.execution_enabled:
+                raise AdapterError("sandbox_unavailable", "Owner gameplay is disabled outside an explicitly enabled disposable laboratory world")
+            return self.owner_games.resume(session_id, owner_id, arguments.get("entry"),
+                                           arguments.get("state_path"))
+        if operation == "end":
+            return self.owner_games.end(session_id, owner_id)
+        raise AdapterError("unsupported_operation", "Owner computing operation is not supported")
+
     def close(self):
+        self.owner_games.close()
         self.bridge.close()
         self.adapter.close_environment()
+
+
+class OwnerSessionAuthorization:
+    """Allow only controller IDs granted by the authenticated HTTP session gate."""
+    def __init__(self):
+        self._owners = set()
+
+    def grant(self, owner_id):
+        if not isinstance(owner_id, str) or not 8 <= len(owner_id) <= 80:
+            raise AdapterError("forbidden", "An authenticated owner session is required")
+        self._owners.add(owner_id)
+
+    def authorize(self, owner_id, world_id, project_id, revision_id):
+        if owner_id not in self._owners:
+            raise AdapterError("forbidden", "Owner gameplay requires an authenticated application session")
+        return True
 
 
 class PersistentMockGameSharing:
@@ -243,15 +327,16 @@ class PersistentMockGameSharing:
 
 
 class GinnungagapOwnerGameGatewayV1:
-    """Explicit synthetic owner-play gateway; authorization provider is mock-only."""
+    """Owner gameplay over immutable resident revisions with player-scoped saves."""
     contract_version = 1
 
     def __init__(self, adapter, runtime, root, runtime_incarnation, *, authorization=None, sharing=None,
-                 admission=None):
+                 admission=None, execution_enabled=False):
         self.adapter = adapter
         self.runtime = runtime
         self.runtime_incarnation = runtime_incarnation
         self.admission = admission
+        self.execution_enabled = bool(execution_enabled)
         self.authorization = authorization or MockPlayerAuthorization(allowed=False)
         self.sharing = sharing or PersistentMockGameSharing(Path(root) / "published-games.sqlite3")
         self.bridge = OwnerGameBridgeV1(adapter, Path(root) / "owner-sessions", runtime,
@@ -260,43 +345,60 @@ class GinnungagapOwnerGameGatewayV1:
     def _ctx(self, request_id):
         return self.adapter.context(request_id, self.runtime_incarnation)
 
-    def publish(self, request_id, project_id, revision_id):
+    def publish(self, request_id, project_id, revision_id, owner_id):
+        self.authorization.authorize(owner_id, self.adapter.meta["world_id"], project_id, revision_id)
         return self.bridge.publish(self._ctx(request_id), project_id, revision_id)
 
-    def shared_games(self, request_id):
+    def shared_games(self, request_id, owner_id):
+        self.authorization.authorize(owner_id, self.adapter.meta["world_id"], "", "")
         return self.bridge.shared_games(self._ctx(request_id))
 
-    def start(self, request_id, project_id, revision_id, synthetic_owner_id):
-        if self.runtime is None or not self.runtime.available():
+    def start(self, request_id, project_id, revision_id, owner_id):
+        self.authorization.authorize(owner_id, self.adapter.meta["world_id"], project_id, revision_id)
+        if not self.execution_enabled or self.runtime is None or not self.runtime.available():
             raise RuntimeError("Sandbox unavailable; owner gameplay cannot start without genuine CPython-WASI.")
-        return self.bridge.start(self._ctx(request_id), project_id, revision_id, synthetic_owner_id)
+        return self.bridge.start(self._ctx(request_id), project_id, revision_id, owner_id)
 
-    def run(self, session_id, entry="main.py"):
+    def _owned_session(self, session_id, owner_id):
+        self.authorization.authorize(owner_id, self.adapter.meta["world_id"], "", "")
+        session = self.bridge._session(session_id)
+        if session[2] != owner_id:
+            raise AdapterError("forbidden", "Owner gameplay session belongs to another owner")
+        return session
+
+    def run(self, session_id, owner_id, entry="main.py"):
+        self._owned_session(session_id, owner_id)
         if self.admission is not None:
-            environment, _, owner_id, _ = self.bridge._session(session_id)
+            environment, _, _, _ = self.bridge._session(session_id)
             environment.configure_admission(
                 self.admission, installation_id=self.adapter.meta["installation_id"],
                 world_id=self.adapter.meta["world_id"], resident_id="owner-" + owner_id,
                 runtime_incarnation=self.runtime_incarnation)
         return self.bridge.run(session_id, entry)
 
-    def input(self, session_id, execution_id, text):
+    def input(self, session_id, owner_id, execution_id, text):
+        self._owned_session(session_id, owner_id)
         return self.bridge.input(session_id, execution_id, text)
 
-    def status(self, session_id, execution_id, request_id="owner-status"):
+    def status(self, session_id, owner_id, execution_id, request_id="owner-status"):
+        self._owned_session(session_id, owner_id)
         environment, _, _, _ = self.bridge._session(session_id)
         return environment.inspect_execution(environment.context(request_id), execution_id)
 
-    def output(self, session_id, execution_id, after=0, budget=2048):
+    def output(self, session_id, owner_id, execution_id, after=0, budget=2048):
+        self._owned_session(session_id, owner_id)
         return self.bridge.output(session_id, execution_id, after=after, budget=budget)
 
-    def save(self, session_id, execution_id, path):
+    def save(self, session_id, owner_id, execution_id, path):
+        self._owned_session(session_id, owner_id)
         return self.bridge.save(session_id, execution_id, path)
 
-    def resume(self, session_id, entry, state_path):
+    def resume(self, session_id, owner_id, entry, state_path):
+        self._owned_session(session_id, owner_id)
         return self.bridge.resume(session_id, entry, state_path)
 
-    def end(self, session_id):
+    def end(self, session_id, owner_id):
+        self._owned_session(session_id, owner_id)
         return self.bridge.end(session_id)
 
     def close(self):

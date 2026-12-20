@@ -36,6 +36,9 @@ from .terrain import CHUNK, SIZE
 from .world_manager import WorldManager, registry_path, default_model_settings
 from .world_workers import WorldWorkers
 from .process_world_workers import ProcessWorldWorkers
+from resident_compute.service import ServiceComputeResources
+from resident_compute.adapter import AdapterError
+from . import resident_computing_http
 from .watchtower import COOKIE, TOKEN, DeviceAccess, safe_origin
 
 PROJECT = Path(__file__).resolve().parent.parent
@@ -72,6 +75,9 @@ ASSETS = {
     "/favicon.ico": ("yggdrasil.ico", "image/x-icon"),
     "/test-lab-standalone.js": ("test-lab-standalone.js", "text/javascript; charset=utf-8"),
     "/test-lab-standalone.css": ("test-lab-standalone.css", "text/css; charset=utf-8"),
+    "/resident-computing/": ("resident-computing.html", "text/html; charset=utf-8"),
+    "/resident-computing.css": ("resident-computing.css", "text/css; charset=utf-8"),
+    "/resident-computing.js": ("resident-computing.js", "text/javascript; charset=utf-8"),
 }
 CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
@@ -423,6 +429,46 @@ class LocalHandler(BaseHTTPRequestHandler):
             self.response(401, {"error": "Open an application session."})
             return
         mode, controller = session
+        if path == "/api/admin/resident-computing/worlds":
+            if mode != "admin":
+                raise RequestDenied(403, "Resident computing inspection requires an Administrator session.")
+            result = resident_computing_http.active_worlds(self.server, controller)
+            if self.session() != session:
+                raise RequestDenied(401, "The Administrator session changed.")
+            self.response(200, result)
+            return
+        if path == "/api/admin/resident-computing/projects":
+            if mode != "admin":
+                raise RequestDenied(403, "Resident computing inspection requires an Administrator session.")
+            world_id = query.get("world", [""])[0]
+            result = resident_computing_http.inspect_projects(self.server, world_id, controller)
+            if self.session() != session:
+                raise RequestDenied(401, "The Administrator session changed.")
+            self.response(200, result)
+            return
+        if path == "/api/admin/resident-computing/project":
+            if mode != "admin":
+                raise RequestDenied(403, "Resident computing inspection requires an Administrator session.")
+            result = resident_computing_http.inspect_project(self.server,
+                query.get("world", [""])[0], query.get("project", [""])[0], controller)
+            if self.session() != session:
+                raise RequestDenied(401, "The Administrator session changed.")
+            self.response(200, result)
+            return
+        if path == "/api/admin/resident-computing/source":
+            if mode != "admin":
+                raise RequestDenied(403, "Resident computing inspection requires an Administrator session.")
+            start = query.get("start", ["1"])[0]
+            end = query.get("end", ["40"])[0]
+            if not start.isascii() or not start.isdecimal() or not end.isascii() or not end.isdecimal():
+                raise Rejected("Source line numbers must be positive integers.")
+            result = resident_computing_http.read_source(self.server,
+                query.get("world", [""])[0], query.get("project", [""])[0],
+                query.get("path", [""])[0], controller, int(start), int(end))
+            if self.session() != session:
+                raise RequestDenied(401, "The Administrator session changed.")
+            self.response(200, result)
+            return
         if path.startswith("/api/test-lab/"):
             if not self.lab_allowed(mode) or self.server.test_lab is None:
                 raise RequestDenied(403, "Open the authorized Test Lab controls.")
@@ -604,6 +650,22 @@ class LocalHandler(BaseHTTPRequestHandler):
             self.response(401, {"error": "Open an application session."})
             return
         mode, controller = session
+        if path.startswith("/api/admin/resident-computing/"):
+            if mode != "admin":
+                raise RequestDenied(403, "Resident computing requires an Administrator session.")
+            if path != "/api/admin/resident-computing/action" or set(data) != {"world", "operation", "arguments"}:
+                raise Rejected("Choose one supported resident-computing request.")
+            try:
+                result = resident_computing_http.owner_action(self.server, data["world"], controller,
+                    data["operation"], data["arguments"])
+            except AdapterError as exc:
+                if exc.code == "forbidden":
+                    raise RequestDenied(403, str(exc)) from exc
+                raise RequestDenied(400, str(exc)) from exc
+            if self.session() != session:
+                raise RequestDenied(401, "The Administrator session changed.")
+            self.response(200, result)
+            return
         if path.startswith("/api/test-lab/"):
             if not self.lab_allowed(mode) or self.server.test_lab is None:
                 raise RequestDenied(403, "Open the authorized Test Lab controls.")
@@ -876,6 +938,8 @@ def main():
     parser.add_argument("--empty-world-lab", action="store_true",
                         help="Open a new isolated World Laboratory with no resident world selected.")
     parser.add_argument("--watchtower-world-controls", action="store_true", help="Show the separately hosted controls link.")
+    parser.add_argument("--enable-resident-computing-lab", action="store_true",
+                        help="Attach pinned CPython-WASI assets to disposable laboratory worlds; disabled by default.")
     parser.add_argument("--open", action=argparse.BooleanOptionalAction, default=False,
                         help="Open the world in the default browser.")
     args = parser.parse_args()
@@ -920,6 +984,10 @@ def main():
                         leases.append(FileLease(directory / f"ollama-{args.ollama_port}.lock"))
                 except OSError as exc:
                     raise RuntimeError("Another YGGDRASIL backend is using this Ollama endpoint.") from exc
+            compute_resources = runtime.enter_context(ServiceComputeResources(
+                args.data.resolve().parent / ".resident-computing-service",
+                bundled_runtime=PROJECT / "resident_compute" / ".runtime",
+                laboratory_enabled=args.enable_resident_computing_lab))
             if args.test_lab_only:
                 server.test_lab_only = True
                 server.manager = None
@@ -945,7 +1013,9 @@ def main():
                 provider = Ollama(args.ollama_port, cpu_threads=args.ollama_cpu_threads)
                 return Simulation(store, provider, LocalArchive(), sky_settings=sky_settings,
                                   research_settings=research_settings, held=True,
-                                  inference_broker=broker, installation_id=installation_id)
+                                  inference_broker=broker, installation_id=installation_id,
+                                  compute_runtime=compute_resources.runtime,
+                                  compute_admission=compute_resources.admission)
 
             def make_worker(path, world, shared_broker, shared_installation):
                 store = Store(path, create=False, expected_world=world)
@@ -954,7 +1024,9 @@ def main():
                     return Simulation(store, provider, LocalArchive(), sky_settings=sky_settings,
                                       research_settings=research_settings, held=True,
                                       inference_broker=shared_broker,
-                                      installation_id=shared_installation)
+                                      installation_id=shared_installation,
+                                      compute_runtime=compute_resources.runtime,
+                                      compute_admission=compute_resources.admission)
                 except BaseException:
                     store.close()
                     raise
@@ -978,7 +1050,7 @@ def main():
             server.world_workers = ProcessWorldWorkers(args.data, installation_id,
                 provider_factory=lambda world: Ollama(args.ollama_port, cpu_threads=args.ollama_cpu_threads),
                 broker=broker, worker_options={"sky_settings": sky_settings,
-                                                "research_settings": research_settings})
+                    "research_settings": research_settings, **compute_resources.worker_options()})
             sim = manager.start(make_world) if manager.selection() else None
             if sim:
                 manager.validate_startup_profile()
