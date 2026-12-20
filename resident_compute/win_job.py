@@ -58,7 +58,7 @@ class WindowsJob:
             raise OSError(ctypes.get_last_error(), "AssignProcessToJobObject failed")
 
     def resume(self, process):
-        """Resume only after Job Object limits and kill-on-close are active."""
+        """Resume a worker after initial containment or a voluntary suspension."""
         ntdll = ctypes.WinDLL("ntdll", use_last_error=True)
         resume = ntdll.NtResumeProcess
         resume.argtypes = (ctypes.c_void_p,)
@@ -66,6 +66,16 @@ class WindowsJob:
         status = resume(int(process._handle))
         if status != 0:
             raise OSError(status & 0xFFFFFFFF, "NtResumeProcess failed")
+
+    def suspend(self, process):
+        """Suspend every worker thread while leaving its Job Object active."""
+        ntdll = ctypes.WinDLL("ntdll", use_last_error=True)
+        suspend = ntdll.NtSuspendProcess
+        suspend.argtypes = (ctypes.c_void_p,)
+        suspend.restype = ctypes.c_long
+        status = suspend(int(process._handle))
+        if status != 0:
+            raise OSError(status & 0xFFFFFFFF, "NtSuspendProcess failed")
 
     def close(self):
         if self.handle:

@@ -19,7 +19,7 @@ def state(adapter, eid, target=None):
     end = time.monotonic() + 8
     while time.monotonic() < end:
         current = adapter.inspect_execution(adapter.context(), eid)["state"]
-        if current == target or (target is None and current not in {"starting", "running", "waiting_for_input"}):
+        if current == target or (target is None and current not in {"starting", "running", "waiting_for_input", "suspended"}):
             return current
         time.sleep(.01)
     raise RuntimeError("Game did not reach the expected state")

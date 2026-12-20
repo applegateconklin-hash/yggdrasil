@@ -179,6 +179,14 @@ class ExecutionAdapterV1:
         self.db.execute("PRAGMA foreign_keys=ON")
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=FULL")
+        self.db.executescript("""
+            CREATE TABLE IF NOT EXISTS execution_sources(execution_id TEXT PRIMARY KEY
+                REFERENCES executions(id) ON DELETE CASCADE, project_sha256 TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS project_activity(event_id TEXT PRIMARY KEY,
+                project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+                kind TEXT NOT NULL, recorded_utc TEXT NOT NULL, request_id TEXT NOT NULL,
+                resident_id TEXT NOT NULL, runtime_incarnation TEXT, project_sha256 TEXT NOT NULL);
+        """)
         if self.db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             self.db.close()
             self.lease.close()
@@ -201,7 +209,7 @@ class ExecutionAdapterV1:
     def _recover_interrupted(self):
         with self.db:
             self.db.execute("UPDATE executions SET state='service_interruption',ended_utc=? "
-                            "WHERE state IN ('starting','running','waiting_for_input')", (_now(),))
+                            "WHERE state IN ('starting','running','waiting_for_input','suspended')", (_now(),))
 
     def context(self, request_id: str | None = None, runtime_incarnation: str | None = None) -> Identity:
         return Identity(*(self.meta[key] for key in ("installation_id", "world_id", "resident_id", "environment_id")),
@@ -292,10 +300,24 @@ class ExecutionAdapterV1:
             self.db.execute("SELECT * FROM projects ORDER BY name LIMIT 32")]})
 
     def open_project(self, ctx: Identity, project_id: str):
-        return self._receipt(ctx, "open_project", {"project_id": project_id}, lambda: {
-            "project": dict(self._project(project_id)), "files": self._list_files(project_id),
-            "project_sha256": self.project_hash(project_id),
-            "revisions": self.db.execute("SELECT count(*) FROM revisions WHERE project_id=?", (project_id,)).fetchone()[0]})
+        def action():
+            project=dict(self._project(project_id));files=self._list_files(project_id);project_sha256=self.project_hash(project_id)
+            event_id=uuid.uuid4().hex
+            self.db.execute("INSERT INTO project_activity VALUES (?,?,?,?,?,?,?,?)",
+                (event_id,project_id,"voluntary_resumption",_now(),ctx.request_id,ctx.resident_id,
+                 ctx.runtime_incarnation,project_sha256))
+            return {"project":project,"files":files,"project_sha256":project_sha256,
+                "revisions":self.db.execute("SELECT count(*) FROM revisions WHERE project_id=?",(project_id,)).fetchone()[0],
+                "resumption_event_id":event_id}
+        return self._receipt(ctx, "open_project", {"project_id": project_id}, action)
+
+    def mark_project_abandoned(self,ctx:Identity,project_id:str):
+        def action():
+            self._project(project_id);event_id=uuid.uuid4().hex;digest=self.project_hash(project_id)
+            self.db.execute("INSERT INTO project_activity VALUES (?,?,?,?,?,?,?,?)",
+                (event_id,project_id,"abandoned",_now(),ctx.request_id,ctx.resident_id,ctx.runtime_incarnation,digest))
+            return {"project_id":project_id,"abandoned":True,"event_id":event_id,"project_sha256":digest}
+        return self._receipt(ctx,"mark_project_abandoned",{"project_id":project_id},action)
 
     def close_project(self, ctx: Identity, project_id: str):
         def action():
@@ -567,12 +589,14 @@ class ExecutionAdapterV1:
             world_id or self.meta["world_id"], resident_id or self.meta["resident_id"],
             runtime_incarnation or "local")
 
-    def execute(self, ctx: Identity, project_id: str, entry: str):
+    def execute(self, ctx: Identity, project_id: str, entry: str, *, wait_kind="resident_inference"):
         _safe_path(entry)
-        return self._receipt(ctx, "execute", {"project_id": project_id, "entry": entry},
-                             lambda: self._start_execution(project_id, entry))
+        if wait_kind not in {"resident_inference", "owner_interaction"}:
+            raise AdapterError("invalid_wait_kind", "Execution wait kind is not supported")
+        return self._receipt(ctx, "execute", {"project_id": project_id, "entry": entry, "wait_kind":wait_kind},
+                             lambda: self._start_execution(project_id, entry, wait_kind=wait_kind))
 
-    def _start_execution(self, project_id: str, entry: str):
+    def _start_execution(self, project_id: str, entry: str, *, wait_kind="resident_inference"):
         self._project(project_id)
         if len(self.active) >= self.limits.concurrent_programs:
             raise AdapterError("concurrency_limit", "Concurrent execution limit reached")
@@ -590,7 +614,7 @@ class ExecutionAdapterV1:
             installation, world, resident, incarnation = self.admission_owner
             reservation = self.admission.admit(installation, world, resident, incarnation)
         try:
-            program = self.runtime.start(files, entry, eid)
+            program = self.runtime.start(files, entry, eid, wait_kind=wait_kind)
         except SandboxUnavailable:
             if reservation: self.admission.release(reservation, incarnation)
             raise AdapterError("sandbox_unavailable", "Pinned WASI runtime is unavailable") from None
@@ -615,6 +639,7 @@ class ExecutionAdapterV1:
             thread.start()
         self.db.execute("INSERT INTO executions VALUES (?,?,?,?,NULL,'starting','[]','{}')",
                         (eid, project_id, entry, _now()))
+        self.db.execute("INSERT INTO execution_sources VALUES (?,?)",(eid,self.project_hash(project_id)))
         return {"project_id": project_id, "execution_id": eid, "state": "starting"}
 
     def _heartbeat_loop(self, execution_id, reservation, incarnation, interval, stop):
@@ -648,7 +673,7 @@ class ExecutionAdapterV1:
         if not program:
             return row["state"]
         state = program.poll()
-        terminal = state not in {"starting", "running", "waiting_for_input"}
+        terminal = state not in {"starting", "running", "waiting_for_input", "suspended"}
         if terminal:
             program.drain()
             state = program.poll()
@@ -673,9 +698,10 @@ class ExecutionAdapterV1:
         def action():
             state = self._refresh(execution_id)
             row = self._execution(execution_id)
+            program=self.active.get(execution_id)
             return {"execution_id": execution_id, "project_id": row["project_id"], "state": state,
                     "started_utc": row["started_utc"], "ended_utc": row["ended_utc"],
-                    "usage": json.loads(row["usage"])}
+                    "usage": program.usage() if program else json.loads(row["usage"])}
         return self._receipt(ctx, "inspect_execution", {"execution_id": execution_id}, action)
 
     def read_output(self, ctx: Identity, execution_id: str, *, after: int = 0, budget: int = 4096):
@@ -715,6 +741,27 @@ class ExecutionAdapterV1:
                 raise AdapterError("not_waiting", f"Program stopped accepting input ({state})") from exc
             return {"execution_id": execution_id, "accepted": True}
         return self._receipt(ctx, "supply_input", {"execution_id": execution_id, "value": value}, action)
+
+    def suspend_program(self, ctx: Identity, execution_id: str):
+        def action():
+            state=self._refresh(execution_id)
+            if state not in {"waiting_for_input","running"}:raise AdapterError("not_suspendable","Program must be running or waiting for input")
+            try:self.active[execution_id].suspend()
+            except (ValueError,OSError) as exc:raise AdapterError("suspend_failed",str(exc)) from None
+            return {"execution_id":execution_id,"state":"suspended","mode":"supervised_process_suspension"}
+        return self._receipt(ctx,"suspend_program",{"execution_id":execution_id},action)
+
+    def resume_suspended_program(self, ctx: Identity, execution_id: str, *, wait_kind=None):
+        if wait_kind is not None and wait_kind not in {"resident_inference","owner_interaction"}:
+            raise AdapterError("invalid_wait_kind","Resume wait kind is not supported")
+        def action():
+            state=self._refresh(execution_id)
+            if state!="suspended":raise AdapterError("not_suspended","Program is not explicitly suspended")
+            try:self.active[execution_id].resume_suspension(wait_kind)
+            except (ValueError,OSError) as exc:raise AdapterError("resume_failed",str(exc)) from None
+            state=self.active[execution_id].poll()
+            return {"execution_id":execution_id,"state":state,"wait_kind":self.active[execution_id].wait_kind}
+        return self._receipt(ctx,"resume_suspended_program",{"execution_id":execution_id,"wait_kind":wait_kind},action)
 
     def terminate(self, ctx: Identity, execution_id: str, *, actor: str = "user"):
         if actor not in {"user", "resident"}:

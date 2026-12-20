@@ -31,7 +31,7 @@ class OwnerGameBridgeV1:
         self.sessions[session]=(env,project,owner_id,revision_id)
         return {"session_id":session,"project_id":project_id,"revision_id":revision_id,"state":"ready"}
     def run(self,session_id,entry="main.py"):
-        env,project,_,_=self._session(session_id);return env.execute(env.context(),project,entry)
+        env,project,_,_=self._session(session_id);return env.execute(env.context(),project,entry,wait_kind="owner_interaction")
     def input(self,session_id,execution_id,text):
         env,_,_,_=self._session(session_id);return env.supply_input(env.context(),execution_id,text)
     def output(self,session_id,execution_id,after=0,budget=2048):

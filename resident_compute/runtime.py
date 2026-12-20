@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import signal
 import hashlib
 import codecs
 import shutil
@@ -161,7 +162,8 @@ class WasiRuntime:
         except (OSError, UnicodeError):
             return False
 
-    def start(self, files: dict[str, bytes], entry: str, execution_id: str) -> "RunningProgram":
+    def start(self, files: dict[str, bytes], entry: str, execution_id: str,
+              wait_kind: str = "resident_inference") -> "RunningProgram":
         if not self.available():
             raise SandboxUnavailable("Pinned CPython-WASI or Wasmtime assets are unavailable")
         safe_path(entry)
@@ -222,6 +224,7 @@ class WasiRuntime:
             else:
                 assigned = time.perf_counter()
             return RunningProgram(process, stage, token, self.limits, execution_id, self._release, job,
+                                  wait_kind=wait_kind,
                                   timings={"launch_requested":launch_requested,"worker_spawned":spawned,
                                            "job_assigned":assigned})
         except BaseException:
@@ -242,7 +245,7 @@ class WasiRuntime:
 
 class RunningProgram:
     def __init__(self, process: subprocess.Popen, stage: Path, token: str, limits: Limits,
-                 execution_id: str, on_close, job, timings=None):
+                 execution_id: str, on_close, job, wait_kind="resident_inference", timings=None):
         self.process, self.stage, self.token, self.limits = process, stage, token, limits
         self.execution_id = execution_id
         self.on_close = on_close
@@ -269,6 +272,10 @@ class RunningProgram:
         self.watchdog_error = None
         self.cursor = 0
         self.waiting = False
+        self.wait_kind = wait_kind
+        self.suspended = False
+        self._resume_was_waiting = False
+        self._resume_wait_kind = None
         self.termination: str | None = None
         self._stderr_pending = b""
         self._decoders = {stream: codecs.getincrementaldecoder("utf-8")("replace")
@@ -387,7 +394,7 @@ class RunningProgram:
                     self.condition.notify_all()
             elif line == ("\x1eYGG_WAIT:" + self.token).encode():
                 with self.condition:
-                    self.session_clock.waiting()
+                    self.session_clock.waiting(self.wait_kind)
                     self.waiting = True
                     self.last_input = time.monotonic()
                     self.condition.notify_all()
@@ -406,7 +413,7 @@ class RunningProgram:
         if not isinstance(value, str) or len(value.encode("utf-8")) > 2048 or "\x00" in value:
             raise ValueError("Input must be at most 2048 UTF-8 bytes")
         with self.condition:
-            if self.process.poll() is not None or self.termination:
+            if self.process.poll() is not None or self.termination or self.wait_kind == "program_suspended":
                 raise ValueError("Execution is no longer accepting input")
             self.timings["input_submitted"] = time.perf_counter()
             self.process.stdin.write((value.rstrip("\r\n") + "\n").encode("utf-8"))
@@ -415,6 +422,43 @@ class RunningProgram:
             self.session_clock.input_delivered()
             self.waiting = False
             self.session_clock.resumed()
+
+    def suspend(self):
+        with self.condition:
+            if self.process.poll() is not None or self.suspended:
+                raise ValueError("Program cannot be suspended in its current state")
+            if self.session_clock.program_started_at is None:
+                raise ValueError("Interpreter startup has not completed")
+            previous=self.session_clock.suspend()
+            self._resume_was_waiting=self.waiting
+            self._resume_wait_kind=previous if previous is not None else self.wait_kind
+            if not self._resume_was_waiting:
+                try:
+                    if self.job:self.job.suspend(self.process)
+                    else:self.process.send_signal(signal.SIGSTOP)
+                except BaseException:
+                    self.session_clock.resume_suspension(previous)
+                    self._resume_was_waiting=False;self._resume_wait_kind=None
+                    raise
+            self.wait_kind="program_suspended"
+            self.suspended=True
+            self.condition.notify_all()
+
+    def resume_suspension(self, wait_kind=None):
+        with self.condition:
+            if not self.suspended:raise ValueError("Program is not suspended")
+            previous=self._resume_wait_kind if self._resume_was_waiting else None
+            target=wait_kind or self._resume_wait_kind or "resident_inference"
+            if target not in {"resident_inference","owner_interaction"}:raise ValueError("Unsupported wait kind")
+            if not self._resume_was_waiting:
+                if self.job:self.job.resume(self.process)
+                else:self.process.send_signal(signal.SIGCONT)
+            self.session_clock.resume_suspension(previous)
+            self.wait_kind=target
+            self._resume_wait_kind=None
+            self._resume_was_waiting=False
+            self.suspended=False
+            self.condition.notify_all()
 
     def poll(self) -> str:
         with self.condition:
@@ -445,6 +489,8 @@ class RunningProgram:
                 self.process.kill()
                 self.process.wait(timeout=3)
                 return self.termination
+            if self.suspended:
+                return "suspended"
             return "waiting_for_input" if self.waiting else "running"
 
     def output(self, after: int = 0, budget: int | None = None) -> dict:
@@ -463,10 +509,13 @@ class RunningProgram:
                     "more": bool(self.events and self.events[-1]["sequence"] > (selected[-1]["sequence"] if selected else after))}
 
     def usage(self) -> dict:
+        clock_values = self.session_clock.values()
         result = {"elapsed_seconds": round(time.monotonic() - self.started, 3),
                   "interpreter_startup_seconds": round(self.session_clock.startup_seconds(), 3),
                   "active_seconds": round(self.session_clock.values()["active_seconds"], 3),
                   "waiting_seconds": round(self.session_clock.values()["idle_seconds"], 3),
+                  "wait_kind": clock_values["wait_kind"],
+                  "wait_seconds": {key: round(value, 3) for key,value in clock_values["wait_seconds"].items()},
                   "session_limit_seconds": self.limits.session_seconds,
                   "output_bytes": self.output_size,
                   "max_scanned_project_bytes": self.max_scanned_project_bytes,

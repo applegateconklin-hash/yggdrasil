@@ -13,7 +13,7 @@ def wait(bridge,request,eid,wanted=None,timeout=12):
   state=bridge.dispatch("program_status",{"execution_id":eid},request+"-"+uuid.uuid4().hex)
   if not state["ok"]:raise RuntimeError(state)
   value=state["result"]["state"]
-  if value==wanted or (wanted is None and value not in {"starting","running","waiting_for_input"}):return value
+  if value==wanted or (wanted is None and value not in {"starting","running","waiting_for_input","suspended"}):return value
   time.sleep(.02)
  raise TimeoutError(eid)
 def output(bridge,eid,request):
@@ -36,34 +36,42 @@ def run(destination):
    eid=bridge.dispatch("program_run",{"project_id":pid,"entry":"main.py"},"run-syntax")["result"]["execution_id"]
    wait(bridge,"syntax",eid); diagnostic=output(bridge,eid,"syntax-output")
    assert "SyntaxError" in diagnostic,diagnostic;events.append({"step":"genuine_syntax_error","traceback":diagnostic[:1800]})
-   fixed="print('LANTERN QUEST')\nsave = __import__('pathlib').Path('save.json')\nstate = {'won': False}\nif save.exists(): state.update(__import__('json').loads(save.read_text()))\nif state['won']: print('Progress restored. Type reset to replay.')\ncommand = input('> ').strip().lower()\nif command == 'reset': state = {'won': False}\nif command == 'cross':\n    state['won'] = True\n    print('Victory!')\nelse:\n    print('Try cross or reset.')\nsave.write_text(__import__('json').dumps(state))\n"
+   fixed="print('LANTERN QUEST')\ncommand = input('> ')\nif command == 'cross':\n    print('Victory!')\nelse:\n    print('Try cross or reset.')\n"
    old=bridge.dispatch("file_read",{"project_id":pid,"path":"main.py","start_line":1,"end_line":5},"read-broken")["result"]
    edit=bridge.dispatch("file_edit",{"project_id":pid,"path":"main.py","expected_sha256":old["sha256"],"start_line":3,"end_line":3,"replacement":"if command == 'cross':\n    print('Victory!')\n"},"fix-syntax")
-   # Write a complete corrected program after the targeted fix to preserve indentation semantics.
    if not edit["ok"]:raise RuntimeError(edit)
-   updated=bridge.dispatch("file_read",{"project_id":pid,"path":"main.py","start_line":1,"end_line":20},"read-fixed")["result"]
-   complete=fixed
-   bridge.dispatch("file_edit",{"project_id":pid,"path":"main.py","expected_sha256":updated["sha256"],"start_line":1,"end_line":updated["total_lines"],"replacement":complete},"complete-game")
-   rev1=bridge.dispatch("revision_save",{"project_id":pid,"label":"working game"},"revision-1")["result"]["revision_id"]
+   # Add persistent turns in a later bounded edit while retaining the title and fixed first-turn code.
+   updated=bridge.dispatch("file_read",{"project_id":pid,"path":"main.py","start_line":2,"end_line":20},"read-fixed-tail")["result"]
+   complete="from pathlib import Path\nimport json\nsave = Path('save.json')\nstate = {'won': False, 'turns': 0}\nif save.exists(): state.update(json.loads(save.read_text()))\nif state['won']: print('Progress restored. Type reset to replay.')\nwhile True:\n    command = input('> ').strip().lower()\n    state['turns'] += 1\n    if command == 'reset':\n        state = {'won': False, 'turns': 0}\n        print('A new game begins.')\n    elif command == 'look':\n        print('A lantern gate stands beside a quiet courtyard.')\n    elif command == 'take':\n        print('You take the brass key.')\n    elif command == 'light':\n        print('The lantern glows.')\n    elif command == 'cross':\n        state['won'] = True\n        print('Victory!')\n    else:\n        print('Unknown command:', command)\n    save.write_text(json.dumps(state))\n    if state['won']: break\n"
+   bridge.dispatch("file_edit",{"project_id":pid,"path":"main.py","expected_sha256":updated["sha256"],"start_line":2,"end_line":updated["total_lines"],"replacement":complete},"add-game-loop")
+   rev1=bridge.dispatch("revision_save",{"project_id":pid,"label":"incremental multi-turn game"},"revision-1")["result"]["revision_id"]
    eid=bridge.dispatch("program_run",{"project_id":pid},"play-a")["result"]["execution_id"]
    wait(bridge,"play-a-ready",eid,"waiting_for_input")
    time.sleep(5)  # Simulated resident decision pause with the guest blocked on input.
    delayed=bridge.dispatch("program_status",{"execution_id":eid},"after-decision-pause")
    assert delayed["result"]["state"]=="waiting_for_input",delayed
    events.append({"step":"resident_decision_pause","seconds":5,"state":delayed["result"]["state"]})
-   bridge.dispatch("program_input",{"execution_id":eid,"text":"look"},"look")
-   wait(bridge,"play-a-done",eid); assert "Try cross" in output(bridge,eid,"play-a-output")
-   # decision delay represented by paused resident control between turns; worker is awaiting input.
-   eid=bridge.dispatch("program_run",{"project_id":pid},"play-b")["result"]["execution_id"]
-   wait(bridge,"play-b-ready",eid,"waiting_for_input");bridge.dispatch("program_input",{"execution_id":eid,"text":"cross"},"cross")
-   wait(bridge,"play-b-done",eid);assert "Victory" in output(bridge,eid,"play-b-output")
+   for index,command in enumerate(("bad","look","take","light","cross")):
+    bridge.dispatch("program_input",{"execution_id":eid,"text":command},"turn-"+str(index))
+    if command!="cross":wait(bridge,"turn-ready-"+str(index),eid,"waiting_for_input")
+   wait(bridge,"play-a-done",eid); first_output=output(bridge,eid,"play-a-output")
+   assert "Unknown command" in first_output and "brass key" in first_output and "Victory!" in first_output
    save=bridge.dispatch("program_save",{"project_id":pid,"path":"save.json"},"game-save");assert save["ok"],save
    rev2=bridge.dispatch("revision_save",{"project_id":pid,"label":"won state"},"revision-2")["result"]["revision_id"]
-   bridge.close();adapter.close_environment();adapter=ExecutionAdapterV1.open_environment(root/"resident",adapter.meta["environment_id"],"synthetic-install","synthetic-world","resident-sol",RUNTIME)
+   bridge.close();adapter.close_environment()
+   unrelated=ExecutionAdapterV1.create_environment(root/"unrelated","synthetic-install","synthetic-world","resident-cedar",RUNTIME)
+   unrelated_project=unrelated.create_project(unrelated.context(),"unrelated calculation")["project_id"]
+   unrelated.write_file(unrelated.context(),unrelated_project,"main.py","print(6 * 7)\n")
+   unrelated.destroy_disposable_environment()
+   events.append({"step":"unrelated_synthetic_activity","resident_id":"resident-cedar","project_name":"unrelated calculation"})
+   adapter=ExecutionAdapterV1.open_environment(root/"resident",adapter.meta["environment_id"],"synthetic-install","synthetic-world","resident-sol",RUNTIME)
    bridge=ResidentComputeBridgeV1(adapter,principal);assert bridge.active_project==pid
    eid=bridge.dispatch("program_run",{"project_id":pid},"resume-game")["result"]["execution_id"]
    wait(bridge,"resume-ready",eid,"waiting_for_input");assert "Progress restored" in output(bridge,eid,"resume-output")
-   bridge.dispatch("program_input",{"execution_id":eid,"text":"reset"},"reset");wait(bridge,"resume-done",eid)
+   for index,command in enumerate(("reset","take","light","cross")):
+    bridge.dispatch("program_input",{"execution_id":eid,"text":command},"replay-"+str(index))
+    if command!="cross":wait(bridge,"replay-ready-"+str(index),eid,"waiting_for_input")
+   wait(bridge,"resume-done",eid)
    # Revise rule: allow 'win' as an alternate victory command.
    file=bridge.dispatch("file_read",{"project_id":pid,"path":"main.py","start_line":1,"end_line":30},"read-rule")["result"]
    revised=complete.replace("command == 'cross'","command in {'cross', 'win'}")
@@ -83,7 +91,7 @@ def run(destination):
     owner.input(sid,peid,"win");deadline=time.monotonic()+12
     while time.monotonic()<deadline:
      state=player_env.inspect_execution(player_env.context("player-poll-"+uuid.uuid4().hex),peid)["state"]
-     if state not in {"starting","running","waiting_for_input"}:break
+     if state not in {"starting","running","waiting_for_input","suspended"}:break
      time.sleep(.02)
     ownerout="";cursor=0
     for page in range(8):

@@ -61,7 +61,7 @@ def run(output_path):
                     deadline = time.monotonic() + 8
                     while time.monotonic() < deadline:
                         status = adapter.inspect_execution(adapter.context(), eid)
-                        if status["state"] not in {"starting", "running", "waiting_for_input"}:
+                        if status["state"] not in {"starting", "running", "waiting_for_input", "suspended"}:
                             break
                         time.sleep(.01)
                     else:

@@ -4,6 +4,7 @@ import json, uuid, sqlite3, threading
 from dataclasses import dataclass
 from typing import Any
 from .adapter import AdapterError, ExecutionAdapterV1
+from .project_state import ProjectStateV1
 
 @dataclass(frozen=True)
 class Principal:
@@ -14,9 +15,10 @@ class Principal:
 
 class ResidentComputeBridgeV1:
     contract_version=1
-    ACTIONS=("computer_open","computer_close","computer_status","project_create","project_list","project_open","project_close","file_create","file_list","file_read","file_edit","file_rename","file_delete","revision_save","revision_compare","revision_restore","program_run","program_input","program_output","program_status","program_stop","program_save","reference_search","reference_read")
+    ACTIONS=("computer_open","computer_close","computer_status","project_create","project_list","project_open","project_close","project_abandon","project_facts","file_create","file_list","file_read","file_edit","file_rename","file_delete","revision_save","revision_compare","revision_restore","program_run","program_input","program_output","program_status","program_stop","program_suspend","program_resume","program_save","reference_search","reference_read")
     def __init__(self, adapter:ExecutionAdapterV1, principal:Principal, result_bytes=6000):
         self.adapter,self.principal=adapter,principal
+        self.project_state=ProjectStateV1(adapter,self)
         self.result_bytes=max(512,min(result_bytes,12000))
         self._state_lock=threading.RLock()
         self._state=sqlite3.connect(str(adapter.path)+".bridge.sqlite3",check_same_thread=False)
@@ -28,12 +30,17 @@ class ResidentComputeBridgeV1:
         self.active_project=saved.get(self._scope+"/project")
         self.current_file=saved.get(self._scope+"/file")
         self.last_execution=saved.get(self._scope+"/execution")
+        self.output_cursor=int(saved.get(self._scope+"/output_cursor","0"))
+        self.recent_stdout=saved.get(self._scope+"/recent_stdout","")
+        self.recent_stderr=saved.get(self._scope+"/recent_stderr","")
         purpose_row=self._state.execute("SELECT value FROM bridge_state WHERE key=?",
             (self._scope+"/purpose/"+self.active_project,)).fetchone() if self.active_project else None
         self.active_purpose=purpose_row[0] if purpose_row else None
     def _persist(self):
         with self._state_lock,self._state:
-            for key,value in (("project",self.active_project),("file",self.current_file),("execution",self.last_execution)):
+            for key,value in (("project",self.active_project),("file",self.current_file),("execution",self.last_execution),
+                              ("output_cursor",str(self.output_cursor)),("recent_stdout",self.recent_stdout),
+                              ("recent_stderr",self.recent_stderr)):
                 full=self._scope+"/"+key
                 if value is None:self._state.execute("DELETE FROM bridge_state WHERE key=?",(full,))
                 else:self._state.execute("INSERT OR REPLACE INTO bridge_state VALUES (?,?)",(full,value))
@@ -59,11 +66,31 @@ class ResidentComputeBridgeV1:
             if self.current_file:
                 try: excerpt=self.adapter.read_file(ctx(),self.active_project,self.current_file,start_line=1,end_line=24,budget=2400)
                 except AdapterError as e: excerpt={"error":e.code}
-        execution=None
+        execution=None;pending_prompt=None;last_error=None
         if self.last_execution:
-            try: execution=self.adapter.inspect_execution(ctx(),self.last_execution)
+            try:
+                execution=self.adapter.inspect_execution(ctx(),self.last_execution)
+                page=self.adapter.read_output(ctx(),self.last_execution,after=self.output_cursor,budget=4096)
+                self.output_cursor=page["next"]
+                for event in page["events"]:
+                    target="recent_stdout" if event["stream"]=="stdout" else "recent_stderr"
+                    combined=getattr(self,target)+event["text"]
+                    encoded=combined.encode("utf-8")[-2048:]
+                    setattr(self,target,encoded.decode("utf-8","ignore"))
+                if self.recent_stderr.strip():last_error=self.recent_stderr[-1200:]
+                if execution["state"] in {"waiting_for_input","suspended"}:
+                    pending_prompt=self.recent_stdout.rsplit("\n",1)[-1][-512:]
+                self._persist()
             except AdapterError as e: execution={"error":e.code}
-        return self._bound({"contract_version":1,"computer":self.adapter.capabilities(ctx()),"active_project_id":self.active_project,"project_purpose":self.active_purpose,"current_file":self.current_file,"projects":projects[:32],"files":files,"source_excerpt":excerpt,"execution":execution,"available_actions":self.ACTIONS,"documentation_topics":self.adapter.list_reference_topics(ctx()).get("topics",[])[:32]})
+        project_work=None;project_sha256=None
+        if self.active_project:
+            try:
+                facts=self.project_state.read(ctx(),self.active_project)
+                project_work={"status":facts["project"]["status"],"last_edited_file":facts["last_edited_file"],
+                    "last_successful_execution":facts["last_successful_execution"]}
+                project_sha256=facts["source_project_sha256"]
+            except AdapterError:pass
+        return self._bound({"contract_version":1,"computer":self.adapter.capabilities(ctx()),"active_project_id":self.active_project,"project_purpose":self.active_purpose,"current_file":self.current_file,"current_project_sha256":project_sha256,"projects":projects[:16],"files":files[:32],"source_excerpt":excerpt,"execution":execution,"pending_input_prompt":pending_prompt,"recent_program_output":self.recent_stdout[-2048:],"last_execution_error":last_error,"project_work":project_work,"available_actions":self.ACTIONS,"documentation_topics":self.adapter.list_reference_topics(ctx()).get("topics",[])[:32]})
     def dispatch(self,action,args,request_id):
         ctx=self._ctx(request_id)
         try:
@@ -84,6 +111,8 @@ class ResidentComputeBridgeV1:
                 result=self.adapter.open_project(ctx,args["project_id"]); self.active_project=args["project_id"]; self.current_file=None
                 purpose_row=self._state.execute("SELECT value FROM bridge_state WHERE key=?",(self._scope+"/purpose/"+self.active_project,)).fetchone()
                 self.active_purpose=purpose_row[0] if purpose_row else None; self._persist()
+            elif action=="project_abandon": result=self.project_state.abandon(ctx,project())
+            elif action=="project_facts": result=self.project_state.read(ctx,project())
             elif action=="project_close":
                 result=self.adapter.close_project(ctx,args.get("project_id",project())); self.active_project=self.current_file=None; self._persist()
             elif action=="file_create": result=self.adapter.write_file(ctx,project(),args["path"],args.get("text","")); self.current_file=args["path"]; self._persist()
@@ -95,11 +124,15 @@ class ResidentComputeBridgeV1:
             elif action=="revision_save": result=self.adapter.save_revision(ctx,project(),args.get("label",""))
             elif action=="revision_compare": result=self.adapter.compare_revisions(ctx,project(),args["older_id"],args["newer_id"],path=args.get("path"))
             elif action=="revision_restore": result=self.adapter.restore_revision(ctx,project(),args["revision_id"],expected_current_sha256=args["expected_current_sha256"])
-            elif action=="program_run": result=self.adapter.execute(ctx,project(),args.get("entry",self.current_file or "main.py")); self.last_execution=result["execution_id"]; self._persist()
+            elif action=="program_run":
+                result=self.adapter.execute(ctx,project(),args.get("entry",self.current_file or "main.py"));self.last_execution=result["execution_id"]
+                self.output_cursor=0;self.recent_stdout="";self.recent_stderr="";self._persist()
             elif action=="program_input": result=self.adapter.supply_input(ctx,args.get("execution_id",self.last_execution),args["text"])
             elif action=="program_output": result=self.adapter.read_output(ctx,args.get("execution_id",self.last_execution),after=args.get("after",0),budget=min(args.get("budget",2048),4096))
             elif action=="program_status": result=self.adapter.inspect_execution(ctx,args.get("execution_id",self.last_execution))
             elif action=="program_stop": result=self.adapter.terminate(ctx,args.get("execution_id",self.last_execution),actor="resident")
+            elif action=="program_suspend": result=self.adapter.suspend_program(ctx,args.get("execution_id",self.last_execution))
+            elif action=="program_resume": result=self.adapter.resume_suspended_program(ctx,args.get("execution_id",self.last_execution))
             elif action=="program_save": result=self.adapter.save_program_state(ctx,project(),args["path"])
             elif action=="reference_search": result=self.adapter.search_reference(ctx,args["query"])
             elif action=="reference_read": result=self.adapter.get_reference(ctx,args["topic"])

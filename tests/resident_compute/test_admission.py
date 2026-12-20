@@ -1,4 +1,6 @@
 import tempfile
+import sqlite3
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -9,6 +11,53 @@ ASSETS=ROOT/"resident_compute"/".runtime"
 RUNTIME=WasiRuntime(ASSETS/"wasmtime/wasmtime-v51.0.2-x86_64-windows/wasmtime.exe",ASSETS/"python-wasi/python.wasm",ASSETS/"python-wasi/lib")
 
 class AdmissionTests(unittest.TestCase):
+    def test_fifo_bounded_admission_and_queued_cancellation(self):
+        with tempfile.TemporaryDirectory(prefix="ygg-admission-fifo-") as d:
+            path=Path(d)/"ledger.sqlite"
+            controller=HostAdmission(path,host_programs=1,per_world=1,per_resident=1)
+            waiter=HostAdmission(path,host_programs=1,per_world=1,per_resident=1,max_wait_seconds=5)
+            held=controller.admit("i","w","holder","inc-hold")
+            order=[];granted={};errors={}
+            def request(name):
+                try:
+                    token=waiter.admit("i","w",name,"inc-"+name)
+                    granted[name]=token;order.append(name)
+                except AdapterError as exc:errors[name]=exc.code
+            first=threading.Thread(target=request,args=("first",));second=threading.Thread(target=request,args=("second",))
+            first.start()
+            deadline=time.monotonic()+1
+            while time.monotonic()<deadline:
+                db=sqlite3.connect(path);count=db.execute("SELECT count(*) FROM admission_queue").fetchone()[0];db.close()
+                if count>=1:break
+                time.sleep(.01)
+            second.start()
+            deadline=time.monotonic()+1
+            while time.monotonic()<deadline:
+                db=sqlite3.connect(path);count=db.execute("SELECT count(*) FROM admission_queue").fetchone()[0];db.close()
+                if count>=2:break
+                time.sleep(.01)
+            controller.release(held,"inc-hold")
+            deadline=time.monotonic()+3
+            while "first" not in granted and time.monotonic()<deadline:time.sleep(.01)
+            self.assertEqual(order,["first"],errors)
+            waiter.release(granted["first"],"inc-first")
+            first.join(2);second.join(2)
+            self.assertEqual(order,["first","second"])
+            waiter.release(granted["second"],"inc-second")
+            held=controller.admit("i","w","holder","inc-hold-2")
+            cancel=threading.Event();cancelled={}
+            def request_cancelled():
+                try:waiter.admit("i","w","cancelled","inc-cancel",cancel_event=cancel)
+                except AdapterError as exc:cancelled["code"]=exc.code
+            thread=threading.Thread(target=request_cancelled);thread.start()
+            deadline=time.monotonic()+1
+            while time.monotonic()<deadline:
+                db=sqlite3.connect(path);count=db.execute("SELECT count(*) FROM admission_queue").fetchone()[0];db.close()
+                if count:break
+                time.sleep(.01)
+            cancel.set();thread.join(1);controller.release(held,"inc-hold-2")
+            self.assertEqual(cancelled["code"],"admission_cancelled")
+            db=sqlite3.connect(path);self.assertEqual(db.execute("SELECT count(*) FROM admission_queue").fetchone()[0],0);db.close()
     def test_cross_instance_quotas_incarnation_and_recovery(self):
         with tempfile.TemporaryDirectory(prefix="ygg-host-admission-") as d:
             path=Path(d)/"ledger.sqlite"

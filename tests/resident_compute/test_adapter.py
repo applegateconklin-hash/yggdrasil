@@ -10,7 +10,7 @@ import time
 import unittest
 from pathlib import Path
 
-from resident_compute import AdapterError, ExecutionAdapterV1, Identity, Limits, WasiRuntime
+from resident_compute import AdapterError, ExecutionAdapterV1, Identity, Limits, Principal, ProjectStateV1, ResidentComputeBridgeV1, WasiRuntime
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -18,7 +18,7 @@ ASSETS = ROOT / "resident_compute" / ".runtime"
 RUNTIME = WasiRuntime(ASSETS / "wasmtime/wasmtime-v51.0.2-x86_64-windows/wasmtime.exe",
                       ASSETS / "python-wasi/python.wasm", ASSETS / "python-wasi/lib")
 GAME = (ROOT / "resident_compute/examples/lantern_gate.py").read_text(encoding="utf-8")
-ACTIVE = {"starting", "running", "waiting_for_input"}
+ACTIVE = {"starting", "running", "waiting_for_input", "suspended"}
 
 
 def wait_for(adapter, execution_id, wanted=None, seconds=8):
@@ -304,6 +304,100 @@ class GenuineWasiTests(AdapterFixture):
             "install-A", "world-A", "resident-A", RUNTIME)
         saved = self.adapter.read_file(self.adapter.context(), self.project, "save.json")["text"]
         self.assertEqual(saved, '{"turn":7}')
+
+    def test_explicit_suspension_is_cooperative_bounded_and_resumable(self):
+        self.write("answer = input('ready? ')\nprint('received', answer)\n")
+        eid=self.adapter.execute(self.adapter.context(),self.project,"main.py")["execution_id"]
+        self.assertEqual(wait_for(self.adapter,eid,"waiting_for_input"),"waiting_for_input")
+        suspended=self.adapter.suspend_program(self.adapter.context(),eid)
+        self.assertEqual(suspended["state"],"suspended")
+        self.assertEqual(self.adapter.inspect_execution(self.adapter.context(),eid)["state"],"suspended")
+        with self.assertRaises(AdapterError) as caught:
+            self.adapter.supply_input(self.adapter.context(),eid,"too soon")
+        self.assertEqual(caught.exception.code,"not_waiting")
+        time.sleep(.05)
+        self.adapter.resume_suspended_program(self.adapter.context(),eid)
+        self.assertEqual(self.adapter.inspect_execution(self.adapter.context(),eid)["state"],"waiting_for_input")
+        self.adapter.supply_input(self.adapter.context(),eid,"yes")
+        self.assertEqual(wait_for(self.adapter,eid),"completed")
+        receipt=self.adapter.inspect_execution(self.adapter.context(),eid)
+        self.assertGreaterEqual(receipt["usage"]["wait_seconds"]["program_suspended"],.04)
+        self.assertIn("received yes","".join(event["text"] for event in output(self.adapter,eid)))
+
+    def test_cpu_bound_worker_can_be_process_suspended_and_resumed(self):
+        self.adapter.runtime=WasiRuntime(None,RUNTIME.python_wasm,RUNTIME.python_lib,Limits(fuel=20_000_000_000))
+        self.write("while True:\n    pass\n")
+        eid=self.adapter.execute(self.adapter.context(),self.project,"main.py")["execution_id"]
+        deadline=time.monotonic()+8
+        while time.monotonic()<deadline:
+            receipt=self.adapter.inspect_execution(self.adapter.context(),eid);state=receipt["state"]
+            if state=="running" and receipt["usage"]["active_seconds"]>.02:break
+            time.sleep(.01)
+        self.assertEqual(state,"running")
+        self.adapter.suspend_program(self.adapter.context(),eid)
+        before=self.adapter.inspect_execution(self.adapter.context(),eid)["usage"]["process_cpu_seconds"]
+        time.sleep(.15)
+        suspended=self.adapter.inspect_execution(self.adapter.context(),eid)
+        self.assertEqual(suspended["state"],"suspended")
+        self.assertEqual(suspended["usage"]["process_cpu_seconds"],before)
+        self.adapter.resume_suspended_program(self.adapter.context(),eid)
+        time.sleep(.08)
+        resumed=self.adapter.inspect_execution(self.adapter.context(),eid)
+        self.assertEqual(resumed["state"],"running")
+        self.assertGreater(resumed["usage"]["process_cpu_seconds"],before)
+        self.assertEqual(self.adapter.terminate(self.adapter.context(),eid)["state"],"user_cancelled")
+
+    def test_direct_stdin_read_cannot_bypass_active_execution_budget(self):
+        limits=Limits(wall_seconds=1,fuel=20_000_000_000)
+        self.adapter.runtime=WasiRuntime(None,RUNTIME.python_wasm,RUNTIME.python_lib,limits)
+        self.write("import sys\nsys.stdin.readline()\nprint('continued')\n")
+        eid=self.adapter.execute(self.adapter.context(),self.project,"main.py")["execution_id"]
+        deadline=time.monotonic()+6
+        while time.monotonic()<deadline:
+            receipt=self.adapter.inspect_execution(self.adapter.context(),eid)
+            if receipt["state"]=="running" and receipt["usage"]["active_seconds"]>.2:break
+            time.sleep(.02)
+        self.assertEqual(receipt["state"],"running")
+        self.assertGreater(receipt["usage"]["active_seconds"],.2)
+        self.assertEqual(wait_for(self.adapter,eid,seconds=4),"execution_timeout")
+
+    def test_project_state_v1_links_errors_success_revisions_and_game_save(self):
+        facts=ProjectStateV1(self.adapter).read(self.adapter.context(),self.project)
+        self.assertEqual(facts["contract_version"],1)
+        self.write("print(\n")
+        bad=self.adapter.execute(self.adapter.context(),self.project,"main.py")["execution_id"]
+        self.assertEqual(wait_for(self.adapter,bad),"runtime_error")
+        self.write("from pathlib import Path\nPath('save.json').write_text('{\"level\":2}')\nprint('ok')\n")
+        revision=self.adapter.save_revision(self.adapter.context(),self.project,"successful source")
+        good=self.adapter.execute(self.adapter.context(),self.project,"main.py")["execution_id"]
+        self.assertEqual(wait_for(self.adapter,good),"completed")
+        self.adapter.save_program_state(self.adapter.context(),self.project,"save.json")
+        facts=ProjectStateV1(self.adapter).read(self.adapter.context(),self.project)
+        self.assertEqual([run["state"] for run in facts["execution_attempts"]], ["runtime_error","completed"])
+        self.assertIn("SyntaxError",facts["execution_attempts"][0]["error_excerpt"])
+        self.assertEqual(facts["last_successful_execution"]["execution_id"],good)
+        self.assertEqual(facts["last_successful_execution"]["matching_revision_id"],revision["revision_id"])
+        self.assertEqual(facts["game_authored_saves"][0]["path"],"save.json")
+
+    def test_bridge_observation_has_pending_prompt_recent_output_and_last_error(self):
+        principal=Principal("install-A","world-A","resident-A","runtime-A")
+        bridge=ResidentComputeBridgeV1(self.adapter,principal)
+        try:
+            bridge.dispatch("project_open",{"project_id":self.project},"observe-open")
+            bridge.dispatch("file_create",{"project_id":self.project,"path":"main.py",
+                "text":"print('program started')\nname=input('Your name? ')\nraise ValueError('bad ' + name)\n"},"observe-source")
+            run=bridge.dispatch("program_run",{"project_id":self.project,"entry":"main.py"},"observe-run")
+            eid=run["result"]["execution_id"]
+            self.assertEqual(wait_for(self.adapter,eid,"waiting_for_input"),"waiting_for_input")
+            status=bridge.dispatch("computer_status",{},"observe-wait") ["result"]
+            self.assertEqual(status["pending_input_prompt"],"Your name? ")
+            self.assertIn("program started",status["recent_program_output"])
+            bridge.dispatch("program_input",{"execution_id":eid,"text":"Ada"},"observe-input")
+            self.assertEqual(wait_for(self.adapter,eid),"runtime_error")
+            status=bridge.dispatch("computer_status",{},"observe-error")["result"]
+            self.assertIn("ValueError",status["last_execution_error"])
+            self.assertEqual(status["project_work"]["last_edited_file"]["path"],"main.py")
+        finally:bridge.close()
 
     def test_timeout_memory_output_storage_and_host_isolation(self):
         state, _ = self.run_program("while True:\n    pass\n")

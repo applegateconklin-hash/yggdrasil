@@ -10,7 +10,7 @@ def wait(adapter,eid,state=None,timeout=12):
  end=time.monotonic()+timeout
  while time.monotonic()<end:
   s=adapter.inspect_execution(adapter.context(),eid)["state"]
-  if state==s or (state is None and s not in {"starting","running","waiting_for_input"}):return s
+  if state==s or (state is None and s not in {"starting","running","waiting_for_input","suspended"}):return s
   time.sleep(.02)
  raise AssertionError("execution wait timeout")
 class PlayerTests(unittest.TestCase):
@@ -31,6 +31,7 @@ class PlayerTests(unittest.TestCase):
     session=bridge.start(identity,project,revision,"owner1")["session_id"]
     env,player_project,_,_=bridge.sessions[session]
     run=bridge.run(session);eid=run["execution_id"];self.assertEqual(wait(env,eid,"waiting_for_input"),"waiting_for_input")
+    self.assertEqual(env.inspect_execution(env.context(),eid)["usage"]["wait_kind"],"owner_interaction")
     self.assertIn("LANTERN GATE","".join(e["text"] for e in bridge.output(session,eid)["events"]))
     for command in ("take","light","cross","quit"):
      bridge.input(session,eid,command)

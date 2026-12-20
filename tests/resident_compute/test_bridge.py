@@ -40,6 +40,21 @@ class BridgeTests(unittest.TestCase):
         self.bridge.close(); self.bridge=None
         self.bridge=ResidentComputeBridgeV1(self.adapter,self.principal)
         self.assertEqual(self.bridge.observe()["project_purpose"],"A tool to summarize local calculations")
+    def test_project_state_v1_records_sources_and_voluntary_lifecycle(self):
+        created=self.bridge.dispatch("project_create",{"name":"ledger","purpose":"Keep a factual work log"},"state-project")
+        pid=created["result"]["project_id"]
+        self.bridge.dispatch("file_create",{"project_id":pid,"path":"main.py","text":"print(1)\n"},"state-file")
+        revision=self.bridge.dispatch("revision_save",{"project_id":pid,"label":"first"},"state-revision")["result"]["revision_id"]
+        self.bridge.dispatch("project_abandon",{"project_id":pid},"abandon-project")
+        self.bridge.dispatch("project_open",{"project_id":pid},"voluntary-resume")
+        facts=self.bridge.dispatch("project_facts",{"project_id":pid},"read-project-facts")["result"]
+        self.assertEqual(facts["contract"],"ProjectStateV1")
+        self.assertEqual(facts["project"]["status"],"open")
+        self.assertEqual(facts["resident_authored_purpose"]["text"],"Keep a factual work log")
+        self.assertEqual(facts["last_edited_file"]["path"],"main.py")
+        self.assertEqual(facts["revisions"][0]["id"],revision)
+        self.assertEqual([e["kind"] for e in facts["lifecycle_events"]],["abandoned","voluntary_resumption"])
+        self.assertTrue(all(e["project_sha256"] for e in facts["lifecycle_events"]))
     def test_bounded_targeted_edit_in_source_larger_than_context(self):
         project=self.bridge.dispatch("project_create",{"name":"long program"},"long-project")["result"]["project_id"]
         source="".join(f"# resident note {line:04d}: bounded source line for incremental editing\n" for line in range(1400))

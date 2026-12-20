@@ -5,6 +5,16 @@ class FakeClock:
  def __call__(self):return self.now
  def advance(self,n):self.now+=n
 class SessionClockTests(unittest.TestCase):
+ def test_wait_kinds_and_explicit_suspension_are_accounted_separately(self):
+  c=FakeClock();t=SessionClock(active_limit=20,idle_limit=100,session_limit=200,clock=c)
+  t.program_started();c.advance(2);t.waiting("resident_inference");c.advance(5)
+  t.set_wait_kind("owner_interaction");c.advance(15)
+  t.set_wait_kind("program_suspended");c.advance(60)
+  self.assertEqual(t.termination(),None)
+  t.resumed();c.advance(4)
+  self.assertEqual(t.termination(),None)
+  self.assertEqual(t.values()["wait_seconds"],{"resident_inference":5,"owner_interaction":15,"program_suspended":60})
+  self.assertEqual(t.values()["active_seconds"],6)
  def test_human_waits_do_not_spend_active_allowance(self):
   for delay in (5,15,60,300,1800):
    with self.subTest(delay=delay):

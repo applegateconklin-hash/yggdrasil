@@ -15,7 +15,7 @@ from resident_compute import ExecutionAdapterV1, WasiRuntime
 
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "resident_compute" / ".runtime"
-ACTIVE = {"starting", "running", "waiting_for_input"}
+ACTIVE = {"starting", "running", "waiting_for_input", "suspended"}
 
 
 def wait_for(adapter, execution_id, target=None):
@@ -26,6 +26,12 @@ def wait_for(adapter, execution_id, target=None):
             return state
         time.sleep(.005)
     raise RuntimeError("Benchmark execution exceeded deadline")
+
+
+def summarize(values):
+    ordered=sorted(values)
+    return {"count":len(ordered),"median_ms":round(statistics.median(ordered),2),
+            "p95_ms":ordered[math.ceil(.95*len(ordered))-1],"max_ms":ordered[-1]}
 
 
 def run(output_path):
@@ -49,28 +55,29 @@ def run(output_path):
                 if state != "completed":
                     raise RuntimeError(f"Basic program failed: {state}")
                 execution_latencies.append(round((time.perf_counter() - started) * 1000, 2))
-            adapter.write_file(adapter.context(), project, "main.py",
-                               "name = input('Name? ')\nprint('Hello', name)\n")
-            launched = time.perf_counter()
-            eid = adapter.execute(adapter.context(), project, "main.py")["execution_id"]
-            wait_for(adapter, eid, "waiting_for_input")
-            prompt_ms = round((time.perf_counter() - launched) * 1000, 2)
-            process = psutil.Process(adapter.active[eid].process.pid)
-            before_cpu = process.cpu_times()
-            time.sleep(.5)
-            after_cpu = process.cpu_times()
-            idle_cpu_seconds = round((after_cpu.user + after_cpu.system) -
-                                     (before_cpu.user + before_cpu.system), 4)
-            peak_memory = process.memory_info().rss
-            memory_info = process.memory_info()._asdict()
-            peak_memory = memory_info.get("peak_wset", peak_memory)
-            sent = time.perf_counter()
-            adapter.supply_input(adapter.context(), eid, "Sol")
-            wait_for(adapter, eid)
-            response_ms = round((time.perf_counter() - sent) * 1000, 2)
-            interactive_receipt = adapter.inspect_execution(adapter.context(), eid)
-            lifecycle = interactive_receipt.get("usage", {}).get("lifecycle_timing_seconds", {})
-            input_to_output = interactive_receipt.get("usage", {}).get("input_to_output_seconds")
+            prompt_samples=[];input_to_exit_samples=[];input_to_output_samples=[]
+            input_receipt_samples=[];status_receipt_samples=[];output_receipt_samples=[]
+            idle_cpu_seconds=None;peak_memory=0;lifecycle={}
+            for sample in range(10):
+                adapter.write_file(adapter.context(),project,"main.py","name = input('Name? ')\nprint('Hello', name)\n")
+                launched=time.perf_counter();eid=adapter.execute(adapter.context(),project,"main.py")["execution_id"]
+                wait_for(adapter,eid,"waiting_for_input");prompt_samples.append((time.perf_counter()-launched)*1000)
+                process=psutil.Process(adapter.active[eid].process.pid)
+                memory_info=process.memory_info()._asdict()
+                peak_memory=max(peak_memory,memory_info.get("peak_wset",process.memory_info().rss))
+                if sample==0:
+                    before_cpu=process.cpu_times();time.sleep(.5);after_cpu=process.cpu_times()
+                    idle_cpu_seconds=round((after_cpu.user+after_cpu.system)-(before_cpu.user+before_cpu.system),4)
+                sent=time.perf_counter();adapter.supply_input(adapter.context(),eid,"Sol")
+                input_receipt_samples.append((time.perf_counter()-sent)*1000)
+                wait_for(adapter,eid);input_to_exit_samples.append((time.perf_counter()-sent)*1000)
+                status_started=time.perf_counter();interactive_receipt=adapter.inspect_execution(adapter.context(),eid)
+                status_receipt_samples.append((time.perf_counter()-status_started)*1000)
+                usage=interactive_receipt.get("usage",{});lifecycle=usage.get("lifecycle_timing_seconds",{})
+                if usage.get("input_to_output_seconds") is not None:
+                    input_to_output_samples.append(usage["input_to_output_seconds"]*1000)
+                output_started=time.perf_counter();adapter.read_output(adapter.context(),eid,after=0,budget=4096)
+                output_receipt_samples.append((time.perf_counter()-output_started)*1000)
             adapter.write_file(adapter.context(), project, "main.py", "input('Stop? ')\n")
             second = ExecutionAdapterV1.create_environment(root, "synthetic-install", "synthetic-world-B",
                                                             "synthetic-resident-B", runtime)
@@ -84,10 +91,18 @@ def run(output_path):
                                 psutil.Process(second.active[eb].process.pid).memory_info().rss)
             cancelled = time.perf_counter()
             adapter.terminate(adapter.context(), ea)
-            cancellation_ms = round((time.perf_counter() - cancelled) * 1000, 2)
+            simultaneous_cancellation_ms=(time.perf_counter() - cancelled) * 1000
             second.terminate(second.context(), eb)
+            cancel_samples=[]
+            for _ in range(10):
+                adapter.write_file(adapter.context(),project,"main.py","input('Stop? ')\n")
+                cancel_id=adapter.execute(adapter.context(),project,"main.py")["execution_id"]
+                wait_for(adapter,cancel_id,"waiting_for_input")
+                cancelled=time.perf_counter();adapter.terminate(adapter.context(),cancel_id)
+                cancel_samples.append((time.perf_counter()-cancelled)*1000)
             file_result = adapter.write_file(adapter.context(), project, "notes.txt", "evidence\n")
-            revision = adapter.save_revision(adapter.context(), project, "benchmark")
+            revision_started=time.perf_counter();revision = adapter.save_revision(adapter.context(), project, "benchmark")
+            revision_receipt_ms=(time.perf_counter()-revision_started)*1000
             db_bytes = sum(path.stat().st_size for path in root.glob(adapter.meta["environment_id"] + ".sqlite3*"))
             env_id = adapter.meta["environment_id"]
             adapter.close_environment()
@@ -107,13 +122,24 @@ def run(output_path):
                     "basic_execution_median_ms": round(statistics.median(execution_latencies), 2),
                     "basic_execution_p95_ms": sorted(execution_latencies)[math.ceil(.95 * len(execution_latencies)) - 1],
                     "basic_execution_max_ms": max(execution_latencies),
-                    "prompt_ready_ms": prompt_ms, "interactive_response_to_exit_ms": response_ms,
+                    "prompt_ready_ms": round(prompt_samples[0],2),
+                    "prompt_ready_distribution":summarize(prompt_samples),
+                    "input_to_exit_distribution":summarize(input_to_exit_samples),
+                    "input_to_first_output_distribution":summarize(input_to_output_samples),
+                    "cancellation_distribution":summarize(cancel_samples),
+                    "simultaneous_cancellation_ms":round(simultaneous_cancellation_ms,2),
+                    "supervisor_receipt_delivery":{
+                        "input_action":summarize(input_receipt_samples),
+                        "completion_status_action":summarize(status_receipt_samples),
+                        "output_action":summarize(output_receipt_samples),
+                        "revision_save_action_ms":round(revision_receipt_ms,2)},
+                    "interactive_response_to_exit_ms": round(input_to_exit_samples[0],2),
                     "idle_cpu_seconds_over_0_5s": idle_cpu_seconds,
                     "observed_single_runtime_peak_or_sample_rss_bytes": peak_memory,
                     "two_waiting_runtime_rss_bytes": simultaneous_rss,
-                    "cancellation_ms": cancellation_ms, "recovery_ms": recovered_ms,
+                    "cancellation_ms": round(cancel_samples[0],2), "recovery_ms": recovered_ms,
                     "interactive_lifecycle_timing_seconds": lifecycle,
-                    "guest_input_to_first_output_seconds": input_to_output,
+                    "guest_input_to_first_output_seconds": input_to_output_samples[0]/1000,
                     "project_database_bytes_with_one_revision": db_bytes,
                     "single_file_payload_bytes": file_result["bytes"],
                 },

@@ -1,0 +1,99 @@
+  3 awaken Ilex chose a name and described themself.
+visitor_browsed_archive_and_read_real_text: True
+  13 reply Replied to Matthew.
+======================================================================
+ERROR: test_disconnected_phone_and_simultaneous_requests (test_host_control.HostDeviceTests.test_disconnected_phone_and_simultaneous_requests)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\ygg-046-05b-resident-computing\tests\test_host_control.py", line 170, in test_disconnected_phone_and_simultaneous_requests
+    phone, _ = self.pair()
+               ^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\ygg-046-05b-resident-computing\tests\test_host_control.py", line 125, in pair
+    self.assertEqual(self.request("/local/challenge", {}, operator)[0], 403)
+                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\ygg-046-05b-resident-computing\tests\test_host_control.py", line 119, in request
+    with connection.getresponse() as response:
+         ^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\http\client.py", line 1430, in getresponse
+    response.begin()
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\http\client.py", line 331, in begin
+    version, status, reason = self._read_status()
+                              ^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\http\client.py", line 292, in _read_status
+    line = str(self.fp.readline(_MAXLINE + 1), "iso-8859-1")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\socket.py", line 720, in readinto
+    return self._sock.recv_into(b)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+ConnectionAbortedError: [WinError 10053] An established connection was aborted by the software in your host machine
+
+======================================================================
+ERROR: test_browser_independent_http_and_origin_boundary (test_world.WorldTests.test_browser_independent_http_and_origin_boundary)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\ygg-046-05b-resident-computing\tests\test_world.py", line 369, in test_browser_independent_http_and_origin_boundary
+    http_fixture_case(case, server,
+  File "C:\Users\d1g1t\.codex\worktrees\ygg-046-05b-resident-computing\tests\test_world.py", line 31, in http_fixture_case
+    return action()
+           ^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\ygg-046-05b-resident-computing\tests\test_world.py", line 370, in <lambda>
+    lambda: local_json(server.origin, "/api/admin/resume", {}, headers))
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\ygg-046-05b-resident-computing\tests\support.py", line 111, in local_json
+    return local_request(origin, path, payload, headers)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\ygg-046-05b-resident-computing\tools\local_api.py", line 27, in local_request
+    return send(path, payload, {"Authorization": "Bearer " + token})
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\.codex\worktrees\ygg-046-05b-resident-computing\tools\local_api.py", line 16, in send
+    with urlopen(Request(origin + endpoint, data, request_headers | extra), timeout=8) as response:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\urllib\request.py", line 215, in urlopen
+    return opener.open(url, data, timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\urllib\request.py", line 515, in open
+    response = self._open(req, data)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\urllib\request.py", line 532, in _open
+    result = self._call_chain(self.handle_open, protocol, protocol +
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\urllib\request.py", line 492, in _call_chain
+    result = func(*args)
+             ^^^^^^^^^^^
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\urllib\request.py", line 1373, in http_open
+    return self.do_open(http.client.HTTPConnection, req)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\urllib\request.py", line 1348, in do_open
+    r = h.getresponse()
+        ^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\http\client.py", line 1430, in getresponse
+    response.begin()
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\http\client.py", line 331, in begin
+    version, status, reason = self._read_status()
+                              ^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\http\client.py", line 292, in _read_status
+    line = str(self.fp.readline(_MAXLINE + 1), "iso-8859-1")
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\d1g1t\AppData\Local\Programs\Python\Python312\Lib\socket.py", line 720, in readinto
+    return self._sock.recv_into(b)
+           ^^^^^^^^^^^^^^^^^^^^^^^
+ConnectionAbortedError: [WinError 10053] An established connection was aborted by the software in your host machine
+HTTP fixture case=denied_cross_site; server events=(('response_complete', 403), ('connection_close', None), ('connection_open', None), ('response_start', 403), ('response_complete', 403), ('connection_close', None))
+
+======================================================================
+FAIL: test_commit_crossing_cutoff_is_observed_and_fails_closed (test_mimir_memory_gpu.MemoryHarnessTests.test_commit_crossing_cutoff_is_observed_and_fails_closed)
+----------------------------------------------------------------------
+TimeoutError: Qualification absolute deadline passed.
+
+During handling of the above exception, another exception occurred:
+
+Traceback (most recent call last):
+  File "C:\Users\d1g1t\.codex\worktrees\ygg-046-05b-resident-computing\tests\test_mimir_memory_gpu.py", line 277, in test_commit_crossing_cutoff_is_observed_and_fails_closed
+    with self.assertRaisesRegex(TimeoutError, "committed after"):
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: "committed after" does not match "Qualification absolute deadline passed."
+
+----------------------------------------------------------------------
+Ran 313 tests in 190.731s
+
+FAILED (failures=1, errors=2, skipped=2)
