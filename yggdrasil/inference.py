@@ -9,7 +9,7 @@ import time
 from typing import Protocol
 
 MODEL_NAME = re.compile(r"(?:[\w][\w.-]{0,63}/)?[\w][\w.-]{0,120}:[\w.-]{1,48}", re.ASCII)
-LOCAL_WEIGHTS = re.compile(r"^FROM\s+.*[/\\]blobs[/\\]sha256-[0-9a-f]{64}\b", re.IGNORECASE)
+LOCAL_WEIGHTS = re.compile(r"^FROM\s+.*[/\\]blobs[/\\]sha256-([0-9a-f]{64})\b", re.IGNORECASE)
 
 
 class InferenceError(RuntimeError):
@@ -35,6 +35,15 @@ def has_local_weights(metadata):
     lines = [line.strip() for line in manifest.splitlines()]
     return (any(LOCAL_WEIGHTS.match(line) for line in lines)
             and not any(line.upper().startswith(("REMOTE ", "REMOTE_MODEL ", "REMOTE_HOST ")) for line in lines))
+
+
+def local_weight_digest(metadata):
+    modelfile = metadata.get("modelfile") if isinstance(metadata, dict) else None
+    if not isinstance(modelfile, str):
+        return None
+    digests = {match.group(1).lower() for line in modelfile.splitlines()
+               if (match := LOCAL_WEIGHTS.match(line.strip()))}
+    return next(iter(digests)) if len(digests) == 1 else None
 
 
 def decode(raw):
@@ -65,12 +74,18 @@ class Provider(Protocol):
 
 class Ollama:
     def __init__(self, port=11434, *, cpu_threads=None, context_counter=None,
+                 context_counter_model_sha256=None,
                  template_reserve_tokens=128):
         if cpu_threads is not None and (type(cpu_threads) is not int or not 1 <= cpu_threads <= 64):
             raise ValueError("Choose between 1 and 64 CPU inference threads.")
         self.port = port
         self.cpu_threads = cpu_threads
+        if context_counter is not None and (not isinstance(context_counter_model_sha256, str)
+                                            or not re.fullmatch(r"[0-9a-f]{64}",
+                                                                context_counter_model_sha256)):
+            raise ValueError("A token counter requires its exact lowercase model-layer SHA-256")
         self.context_counter = context_counter
+        self.context_counter_model_sha256 = context_counter_model_sha256
         self.template_reserve_tokens = template_reserve_tokens
         self.lock = threading.Lock()
         self.generating = False
@@ -143,6 +158,9 @@ class Ollama:
         metadata = self.request("/api/show", {"model": model})
         if not has_local_weights(metadata):
             raise InferenceError("Selected model does not expose a local weight manifest.")
+        if (self.context_counter is not None and
+                local_weight_digest(metadata) != self.context_counter_model_sha256):
+            raise InferenceError("Model tokenizer does not match the selected local weights.")
         options = (metadata.get("thinking") or {}).get("values", [])
         if "thinking" in config:
             think = config["thinking"]

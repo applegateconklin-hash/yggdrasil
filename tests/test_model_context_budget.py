@@ -48,7 +48,8 @@ class ModelContextBudgetTests(unittest.TestCase):
         model = "test:local"
         metadata = {"model_info": {"fixture": True},
                     "modelfile": "FROM C:/fixture/blobs/sha256-" + "a" * 64}
-        provider = Ollama(context_counter=lambda text: len(text), template_reserve_tokens=50)
+        provider = Ollama(context_counter=lambda text: len(text),
+                          context_counter_model_sha256="a" * 64, template_reserve_tokens=50)
         config = {"model": model, "context": 350, "tokens": 100, "timeout": 120}
         observation = payload(context=350)["messages"][1]["content"]
         with patch.object(provider, "request", side_effect=[{"models": [{"name": model}]}, metadata]) as request:
@@ -63,11 +64,25 @@ class ModelContextBudgetTests(unittest.TestCase):
                     "modelfile": "FROM C:/fixture/blobs/sha256-" + "a" * 64}
         def failed_counter(_text):
             raise OSError("tokenizer process exited")
-        provider = Ollama(context_counter=failed_counter)
+        provider = Ollama(context_counter=failed_counter,
+                          context_counter_model_sha256="a" * 64)
         config = {"model": model, "context": 4096, "tokens": 100, "timeout": 120}
         observation = payload()["messages"][1]["content"]
         with patch.object(provider, "request", side_effect=[{"models": [{"name": model}]}, metadata]) as request:
             with self.assertRaisesRegex(InferenceError, "tokenizer is unavailable"):
+                provider.complete("instructions", observation, {"type": "object"}, config)
+        self.assertEqual(request.call_count, 2)
+
+    def test_provider_refuses_tokenizer_for_other_model_before_chat(self):
+        model = "test:local"
+        metadata = {"model_info": {"fixture": True},
+                    "modelfile": "FROM C:/fixture/blobs/sha256-" + "a" * 64}
+        provider = Ollama(context_counter=lambda text: len(text),
+                          context_counter_model_sha256="b" * 64)
+        config = {"model": model, "context": 4096, "tokens": 100, "timeout": 120}
+        observation = payload()["messages"][1]["content"]
+        with patch.object(provider, "request", side_effect=[{"models": [{"name": model}]}, metadata]) as request:
+            with self.assertRaisesRegex(InferenceError, "does not match"):
                 provider.complete("instructions", observation, {"type": "object"}, config)
         self.assertEqual(request.call_count, 2)
 
