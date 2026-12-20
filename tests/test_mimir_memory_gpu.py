@@ -258,10 +258,12 @@ class MemoryHarnessTests(unittest.TestCase):
                     yield db
                     if self.slow_next:
                         self.slow_next = False
-                        time.sleep(.3)
+                        time.sleep(1.2)
 
         with TemporaryDirectory() as root:
-            with AbsoluteDeadline(time.time() + .18) as guard:
+            # The setup and first action need room to begin before the cutoff;
+            # only the deliberately delayed commit should cross it.
+            with AbsoluteDeadline(time.time() + 1.0) as guard:
                 store, sim, before = self.controlled_case(Path(root), MockProvider(), guard,
                                                           SlowCommitStore)
                 original = sim.actions.execute

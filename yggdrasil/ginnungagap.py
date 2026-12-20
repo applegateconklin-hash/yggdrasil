@@ -17,7 +17,7 @@ ROOM_OBJECTS = {
     "ginnungagap_computer": {"name": "Virtual computer", "place": "home", "xy": [513, 350],
                              "actions": ["inspect", "open", "help"], "description": "A private virtual computer for reading, writing, references and resident-created software. Python execution is available only when this world is explicitly configured for the disposable laboratory."},
     "ginnungagap_notebook": {"name": "Notebook", "place": "home", "xy": [550, 383],
-                             "actions": ["inspect", "open", "write"], "description": "A blank notebook for private notes."},
+                             "actions": ["inspect", "open", "write"], "description": "A private notebook."},
     "ginnungagap_letter": {"name": "Welcome letter", "place": "home", "xy": [579, 383],
                            "actions": ["inspect", "read"], "description": "A one-time letter left by Matthew."},
     "ginnungagap_door": {"name": "Door", "place": "home", "xy": [578, 560],

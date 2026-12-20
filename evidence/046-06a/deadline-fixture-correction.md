@@ -1,0 +1,3 @@
+# Full CPU deadline-fixture correction
+
+The full CPU run preserved in `full-cpu-deadline-failure.log` completed 328 tests with 2 platform skips and one failure. The existing test `test_commit_crossing_cutoff_is_observed_and_fails_closed` used a 180 ms cutoff, shorter than startup plus the action path on this host; it sometimes timed out before reaching its deliberately delayed commit, so its expected diagnostic did not match. The disposable fixture now allows one second for setup and delays the selected commit for 1.2 seconds. The isolated corrected test passed in 1.379 seconds. A corrected complete CPU rerun is pending in `full-cpu-final.log`.

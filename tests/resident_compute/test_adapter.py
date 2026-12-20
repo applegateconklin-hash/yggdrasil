@@ -179,6 +179,34 @@ class AdapterFixture(unittest.TestCase):
         self.assertEqual(self.adapter.read_file(self.adapter.context(), self.project, "main.py")["text"],
                          "original\n")
 
+    def test_interrupted_import_publication_rolls_back_without_orphan_rows(self):
+        self.write("original source\n")
+        env_id = self.adapter.meta["environment_id"]
+        db_path = self.adapter.path
+        self.adapter.close_environment()
+        script = ("import os,sqlite3,sys\n"
+                  "db=sqlite3.connect(sys.argv[1])\n"
+                  "db.execute('BEGIN IMMEDIATE')\n"
+                  "db.execute(\"INSERT INTO files VALUES (?,?,?,?,?)\", "
+                  "('" + self.project + "','interrupted-import.py',b'partial', 'bad-hash', 'synthetic'))\n"
+                  "os._exit(0)\n")
+        subprocess.run([sys.executable, "-c", script, str(db_path)], check=True, timeout=5)
+        self.adapter = ExecutionAdapterV1.open_environment(self.root, env_id, "install-A", "world-A",
+                                                            "resident-A", RUNTIME if RUNTIME.available() else None)
+        files = self.adapter.list_files(self.adapter.context(), self.project)["files"]
+        self.assertEqual([item["path"] for item in files], ["main.py"])
+        self.assertEqual(self.adapter.read_file(self.adapter.context(), self.project, "main.py")["text"],
+                         "original source\n")
+
+    def test_rebound_runtime_rejects_stale_operation_identity(self):
+        original_context = self.adapter.context("before-restart")
+        self.adapter.bind_runtime_incarnation("runtime-after-restart")
+        with self.assertRaises(AdapterError) as stale:
+            self.adapter.list_projects(original_context)
+        self.assertEqual(stale.exception.code, "stale_runtime")
+        current = self.adapter.list_projects(self.adapter.context("after-restart"))
+        self.assertEqual(current["projects"][0]["id"], self.project)
+
     def test_environment_lifecycle_attribution(self):
         created = ExecutionAdapterV1.create_environment(self.root, "install-C", "world-C", "resident-C",
                                                          request_id="synthetic-create-1")

@@ -56,6 +56,7 @@ class OwnerGameBridgeV1:
         self.authorization.authorize(owner_id,ctx.world_id,project_id,revision_id)
         files=self.source._revision(project_id,revision_id)
         session=uuid.uuid4().hex; env=ExecutionAdapterV1.create_environment(self.root,ctx.installation_id,ctx.world_id,"owner-"+owner_id,self.runtime,disposable=True,request_id="player-"+session)
+        env.bind_runtime_incarnation(ctx.runtime_incarnation)
         project=env.create_project(env.context(),"shared-game")["project_id"]
         for path,body in files.items():env.write_file(env.context(),project,path,body.decode("utf-8"))
         self.sessions[session]=(env,project,owner_id,revision_id)

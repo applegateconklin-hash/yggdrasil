@@ -8,7 +8,7 @@ import uuid
 from resident_compute.adapter import ExecutionAdapterV1
 from resident_compute.bridge import Principal, ResidentComputeBridgeV1
 from resident_compute.player import MockPlayerAuthorization, OwnerGameBridgeV1
-from resident_compute.runtime import Limits
+from resident_compute.runtime import Limits, WasiRuntime
 
 
 class GinnungagapComputerGatewayV1:
@@ -30,6 +30,12 @@ class GinnungagapComputerGatewayV1:
         root = Path(store.path).resolve().parent / "resident-computing"
         root.mkdir(parents=True, exist_ok=True)
         limits = limits or Limits()
+        if isinstance(runtime, WasiRuntime):
+            # Runtime objects carry host-enforced Wasmtime limits and an active
+            # process counter. Give each world a private runtime view so its
+            # persisted resource configuration is effective without changing
+            # limits or accounting for another world sharing the asset paths.
+            runtime = WasiRuntime(runtime.wasmtime, runtime.python_wasm, runtime.python_lib, limits)
         request_id = "ginnungagap-environment-v1"
         self.adapter = ExecutionAdapterV1.create_environment(
             root, installation_id, self.world_id, self.resident_id, runtime=runtime,

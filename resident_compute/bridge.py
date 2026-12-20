@@ -18,6 +18,7 @@ class ResidentComputeBridgeV1:
     ACTIONS=("computer_open","computer_close","computer_status","project_create","project_list","project_open","project_close","project_abandon","project_facts","file_create","file_list","file_read","file_edit","file_rename","file_delete","revision_save","revision_compare","revision_restore","program_run","program_input","program_output","program_status","program_stop","program_suspend","program_resume","program_save","reference_search","reference_read")
     def __init__(self, adapter:ExecutionAdapterV1, principal:Principal, result_bytes=6000):
         self.adapter,self.principal=adapter,principal
+        self.adapter.bind_runtime_incarnation(principal.runtime_incarnation)
         self.project_state=ProjectStateV1(adapter,self)
         self.result_bytes=max(512,min(result_bytes,12000))
         self._state_lock=threading.RLock()
@@ -90,7 +91,7 @@ class ResidentComputeBridgeV1:
                     "last_successful_execution":facts["last_successful_execution"]}
                 project_sha256=facts["source_project_sha256"]
             except AdapterError:pass
-        return self._bound({"contract_version":1,"computer":self.adapter.capabilities(ctx()),"active_project_id":self.active_project,"project_purpose":self.active_purpose,"current_file":self.current_file,"current_project_sha256":project_sha256,"projects":projects[:16],"files":files[:32],"source_excerpt":excerpt,"execution":execution,"pending_input_prompt":pending_prompt,"recent_program_output":self.recent_stdout[-2048:],"last_execution_error":last_error,"project_work":project_work,"available_actions":self.ACTIONS,"documentation_topics":self.adapter.list_reference_topics(ctx()).get("topics",[])[:32]})
+        return self._bound({"contract_version":1,"computer":self.adapter.capabilities(ctx()),"active_project_id":self.active_project,"project_purpose":self.active_purpose,"current_file":self.current_file,"current_project_sha256":project_sha256,"projects":projects[:16],"files":files[:32],"source_excerpt":excerpt,"execution":execution,"pending_input_prompt":pending_prompt,"recent_program_output":self.recent_stdout[-2048:],"last_execution_error":last_error,"project_work":project_work,"available_actions":self.ACTIONS,"documentation_topics":self.adapter.list_reference_topics(ctx()).get("topics",[])[:8]})
     def dispatch(self,action,args,request_id):
         ctx=self._ctx(request_id)
         try:

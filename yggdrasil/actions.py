@@ -116,10 +116,12 @@ def offer(state, db, store, archive, habitat=None, presence=None, research=None,
         if welcome.verify(db):
             choices["read_welcome_letter"] = "Read or revisit the owner-authored welcome letter left in The Hearth."
     if world_definition and world_definition.world_type == "GINNUNGAGAP":
+        if place == "home":
+            choices["reflect"] = "Write a private notebook entry (title, body)."
+            choices["notebook_open"] = "Read notebook entries."
         if world_definition.capabilities["computer"]:
             choices["computer_open"] = "Open your private virtual computer and inspect its available functions."
-            choices["computer_action"] = ("Use a supported private computer operation. Supply operation and arguments; "
-                                           "available operations are shown in computer status.")
+            choices["computer_action"] = "Use a supported private computer operation; see computer status for operations."
         if place == "home" and world_definition.configuration["welcome_letter_enabled"] and welcome.verify(db):
             choices["read_welcome_letter"] = "Read or revisit the welcome letter on the desk."
         if world_definition.capabilities["reading"] and place == "home":
@@ -767,6 +769,32 @@ class Actions:
     def act_reflect(self, db, state, target, title, body, folder, data):
         finish(state, "writing", "Writing in the personal journal", writing_time(body))
         return f"Added the journal entry {title!r}.", ("interpretation", body)
+
+    def act_notebook_open(self, db, state, target, title, body, folder, data):
+        if not self.world_definition or self.world_definition.world_type != "GINNUNGAGAP" or state["place"] != "home":
+            raise Rejected("The private notebook is only available in the Ginnungagap starting room.")
+        rows = db.execute(
+            "SELECT e.summary,m.content FROM events e "
+            "JOIN event_witnesses w ON w.event_id=e.id AND w.actor=? "
+            "LEFT JOIN memories m ON m.event_id=e.id AND m.kind='interpretation' "
+            "WHERE e.origin='inhabitant' AND e.kind='reflect' ORDER BY e.id DESC LIMIT 5",
+            (self.store.resident_id,)).fetchall()
+        finish(state, "reading", "Reading the private notebook", 2)
+        if not rows:
+            return "The notebook is empty. Use the private notebook entry action to write a note.", None
+        notes = []
+        budget = 1000
+        for index, row in enumerate(rows, 1):
+            summary = str(row["summary"] or "Private entry")[:100]
+            content = str(row["content"] or "")[:200]
+            item = f"{index}. {summary}: {content}".strip()
+            if len(item) > budget:
+                item = item[:budget]
+            notes.append(item)
+            budget -= len(item)
+            if budget <= 0:
+                break
+        return "Private notebook entries (newest first):\n" + "\n".join(notes), None
 
     def act_remember(self, db, state, target, title, body, folder, data):
         finish(state, "reflecting", "Recording a personal interpretation", 3)

@@ -27,7 +27,7 @@ class PlayerTests(unittest.TestCase):
     author.write_file(author.context(),project,"notes.txt","author-private")
     revision=author.save_revision(author.context(),project,"playable")["revision_id"]
     bridge=OwnerGameBridgeV1(author,root/"players",RUNTIME,MockPlayerAuthorization(),MockGameSharing())
-    identity=Identity("i","w","resident",author.meta["environment_id"],"list-games")
+    identity=author.context("list-games")
     self.assertEqual(bridge.shared_games(identity)["games"],[])
     with self.assertRaises(AdapterError) as caught:bridge.start(identity,project,revision,"owner1")
     self.assertEqual(caught.exception.code,"not_shared")

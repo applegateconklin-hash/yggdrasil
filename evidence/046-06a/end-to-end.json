@@ -12,96 +12,96 @@
     "published and played the selected revision through mock owner contract with a separate owner save"
   ],
   "measurements": {
-    "computer_observation_bytes": 7969,
+    "computer_observation_bytes": 6054,
     "tokenizer_measurement": "not performed; value is UTF-8 serialized bytes",
-    "first_interactive_response_seconds": 0.0083,
-    "syntax_run_active_seconds": 0.281,
-    "cold_interpreter_startup_seconds": 2.235,
-    "service_recovery_seconds": 0.0915
+    "first_interactive_response_seconds": 0.0081,
+    "syntax_run_active_seconds": 0.282,
+    "cold_interpreter_startup_seconds": 2.5,
+    "service_recovery_seconds": 0.0957
   },
   "identity": {
-    "world_id": "05219c454bb54e2bab07146f1af8b0a0",
-    "resident_id": "resident-f6264c35ea324ff0abb6fbe172e4b16d",
-    "environment_id": "024e1f1171fd55a2a26622c572637a44",
-    "project_id": "43a8b01063fe49ce8986fa21ac11fe81",
-    "first_revision_id": "d571a58d2f2a42309d80c75ef1e492ca",
-    "second_revision_id": "93072e6727064d2c9a3494c153d36153",
-    "owner_session_id": "7b2f7e6851654f9195a89cb4b24ac45f"
+    "world_id": "0c44bb240b494c21bb13c4ae05d3fcd9",
+    "resident_id": "resident-a9e1fa3820e34b3b9b90b94b147d08fa",
+    "environment_id": "46cb5b4e2afe559ba98a4f4716d3d3fd",
+    "project_id": "394d6f28d1384c45a085c99f74d02e84",
+    "first_revision_id": "6d77823f438c4860936a573641081690",
+    "second_revision_id": "800fa9673fa542ae81ae499c8d4c5a9d",
+    "owner_session_id": "9ed3e83bf9b34340968917e4c27470e6"
   },
   "measured_usage": {
     "game_execution": {
-      "active_seconds": 0.25,
+      "active_seconds": 0.234,
       "current_working_set_bytes": 32768,
-      "elapsed_seconds": 2.547,
-      "exit_to_cleanup_seconds": 0.049943,
+      "elapsed_seconds": 2.781,
+      "exit_to_cleanup_seconds": 0.050056,
       "fuel_limit": 10000000000,
       "host_process_limit_bytes": 536870912,
-      "input_to_output_seconds": -0.009741,
-      "interpreter_startup_seconds": 2.25,
+      "input_to_output_seconds": -0.010962,
+      "interpreter_startup_seconds": 2.516,
       "lifecycle_timing_seconds": {
-        "cleanup_finished": 2.554852,
-        "first_stdout": 2.395887,
-        "interpreter_ready": 2.261349,
-        "job_assigned": 0.007288,
+        "cleanup_finished": 2.781509,
+        "first_stdout": 2.644235,
+        "interpreter_ready": 2.509661,
+        "job_assigned": 0.005951,
         "launch_requested": 0.0,
-        "process_exit_observed": 2.504909,
-        "supervisor_ready": 0.00735,
-        "worker_spawned": 0.007263
+        "process_exit_observed": 2.731454,
+        "supervisor_ready": 0.006007,
+        "worker_spawned": 0.005928
       },
       "max_scanned_project_bytes": 0,
       "observed_storage_overshoot_bytes": 0,
       "output_bytes": 95,
       "peak_working_set_bytes": 72253440,
-      "process_cpu_seconds": 0.2656,
-      "session_limit_seconds": 3600.0,
+      "process_cpu_seconds": 0.2812,
+      "session_limit_seconds": 3600,
       "storage_quota_bytes": 2097152,
       "wait_kind": "resident_inference",
       "wait_seconds": {
         "owner_interaction": 0.0,
         "program_suspended": 0.0,
-        "resident_inference": 0.047
+        "resident_inference": 0.031
       },
       "waiting_seconds": 0,
       "wasm_memory_limit_bytes": 134217728,
       "watchdog_error": null,
-      "watchdog_scans": 240
+      "watchdog_scans": 262
     },
     "owner_execution": {
-      "active_seconds": 0.234,
+      "active_seconds": 0.25,
       "current_working_set_bytes": 32768,
-      "elapsed_seconds": 2.531,
-      "exit_to_cleanup_seconds": 0.048067,
+      "elapsed_seconds": 2.672,
+      "exit_to_cleanup_seconds": 0.052771,
       "fuel_limit": 10000000000,
       "host_process_limit_bytes": 536870912,
-      "input_to_output_seconds": -0.008113,
-      "interpreter_startup_seconds": 2.266,
+      "input_to_output_seconds": -0.009232,
+      "interpreter_startup_seconds": 2.375,
       "lifecycle_timing_seconds": {
-        "cleanup_finished": 2.538208,
-        "first_stdout": 2.407867,
-        "interpreter_ready": 2.270773,
-        "job_assigned": 0.005196,
+        "cleanup_finished": 2.682018,
+        "first_stdout": 2.527132,
+        "interpreter_ready": 2.385829,
+        "job_assigned": 0.006391,
         "launch_requested": 0.0,
-        "process_exit_observed": 2.49014,
-        "supervisor_ready": 0.005251,
-        "worker_spawned": 0.005172
+        "process_exit_observed": 2.629247,
+        "supervisor_ready": 0.006447,
+        "worker_spawned": 0.006365
       },
       "max_scanned_project_bytes": 0,
       "observed_storage_overshoot_bytes": 0,
       "output_bytes": 147,
-      "peak_working_set_bytes": 72245248,
-      "process_cpu_seconds": 0.2656,
+      "peak_working_set_bytes": 72241152,
+      "process_cpu_seconds": 0.2031,
       "session_limit_seconds": 3600.0,
       "storage_quota_bytes": 2097152,
       "wait_kind": "owner_interaction",
       "wait_seconds": {
-        "owner_interaction": 0.031,
+        "owner_interaction": 0.047,
         "program_suspended": 0.0,
         "resident_inference": 0.0
       },
       "waiting_seconds": 0,
       "wasm_memory_limit_bytes": 134217728,
       "watchdog_error": null,
-      "watchdog_scans": 240
+      "watchdog_scans": 253
     }
   },
   "world_definition": {
@@ -205,7 +205,7 @@
           "open",
           "write"
         ],
-        "description": "A blank notebook for private notes."
+        "description": "A private notebook."
       },
       "ginnungagap_letter": {
         "name": "Welcome letter",
@@ -282,14 +282,14 @@
     },
     "computer": {
       "contract_version": 1,
-      "world_id": "05219c454bb54e2bab07146f1af8b0a0",
-      "resident_id": "resident-f6264c35ea324ff0abb6fbe172e4b16d",
-      "environment_id": "024e1f1171fd55a2a26622c572637a44",
-      "runtime_incarnation": "45f2a66c524a47b3a90b210499a61020",
+      "world_id": "0c44bb240b494c21bb13c4ae05d3fcd9",
+      "resident_id": "resident-a9e1fa3820e34b3b9b90b94b147d08fa",
+      "environment_id": "46cb5b4e2afe559ba98a4f4716d3d3fd",
+      "runtime_incarnation": "0af17abc045e4991ba9da4d552240cb3",
       "execution_enabled": true,
       "state": {
         "truncated": true,
-        "excerpt": "{\"contract_version\":1,\"computer\":{\"contract_version\":1,\"operation\":\"capabilities\",\"operation_id\":\"270b61d9b85f4bd6aae61f25aaf6b99c\",\"request_id\":\"observe-2aa6993352c44660a7d30c51aa2f290f\",\"installation_id\":\"synthetic-install-046-06a\",\"world_id\":\"05219c454bb54e2bab07146f1af8b0a0\",\"resident_id\":\"resident-f6264c35ea324ff0abb6fbe172e4b16d\",\"environment_id\":\"024e1f1171fd55a2a26622c572637a44\",\"runtime_incarnation\":\"45f2a66c524a47b3a90b210499a61020\",\"runtime\":\"cpython-wasi/3.13.15\",\"sandbox_available\":true,\"limits\":{\"wasm_memory_bytes\":134217728,\"host_process_bytes\":536870912,\"fuel\":10000000000,\"wall_seconds\":120,\"idle_seconds\":3600,\"session_seconds\":3600,\"file_bytes\":262144,\"storage_bytes\":2097152,\"history_bytes\":8388608,\"file_count\":64,\"directory_count\":128,\"output_bytes\":16384,\"console_bytes\":65536,\"concurrent_programs\":2,\"pending_inputs\":1},\"world_api\":false,\"interpreter_snapshots\":false,\"input_protocol\":\"Python input()\",\"reference_version\":\"YGG-PY-WASI-REF-1 / CPython 3.13.15\"},\"active_project_id\":\"43a8b01063fe49ce8986fa21ac11fe81\",\"project_purpose\":\"An original interactive exploration game.\",\"current_file\":\"main.py\",\"current_project_sha256\":\"1b46bdf1cd7e342076e81d5aa0973a2c32ef0489841405907319fd34028c3702\",\"projects\":[{\"id\":\"43a8b01063fe49ce8986fa21ac11fe81\",\"name\":\"first_game\",\"created_utc\":\"2026-12-20T03:28:16.526+00:00\",\"closed\":1}],\"files\":[{\"path\":\"main.py\",\"sha256\":\"847297edcac11fe4f1e5ad8b26afe5238b4fc6974cf5036818fdf928ebdff701\",\"bytes\":696,\"modified_utc\":\"2026-12-20T03:28:25.255+00:00\"},{\"path\":\"save-resident.json\",\"sha256\":\"1971e099a18d4022957721fcda9b28bdb6e325936acb76a9aaf02a8abe96887d\",\"bytes\":12,\"modified_utc\":\"2026-12-20T03:28:25.199+00:00\"}],\"source_excerpt\":{\"contract_version\":1,\"operation\":\"read_file\",\"operation_id\":\"d5d0489ad57744e29c840a7bcdeb130c\",\"request_id\":\"observe-0748fd70a98e4406bb560db49fdd0c41\",\"installation_id\":\"synthetic-install-046-06a\",\"world_id\":\"05219c454bb54e2bab07146f1af8b0a0\",\"resident_id\":\"resident-f6264c35ea324ff0abb6fbe172e4b16d\",\"environment_id\":\"024e1f1171fd55a2a26622c572637a44\",\"runtime_incarnation\":\"45f2a66c524a47b3a90b210499a61020\",\"project_id\":\"43a8b01063fe49ce8986fa21ac11fe81\",\"path\":\"main.py\",\"sha256\":\"847297edcac11fe4f1e5ad8b26afe5238b4fc6974cf5036818fdf928ebdff701\",\"start_line\":1,\"end_line\":22,\"total_lines\":22,\"text\":\"import json\\n\\nslot = input(\\\"save slot> \\\").strip()\\npath = \\\"save-\\\" + slot + \\\".json\\\"\\ntry:\\n    with open(path, encoding=\\\"utf-8\\\") as source:\\n        score = json.load(source)[\\\"score\\\"]\\nexcept FileNotFoundError:\\n    score = 0\\nprint(f\\\"Original game revision 2: saved progress {score}\\\")\\nwhile True:\\n    command = input(\\\"move> \\\").strip().lower()\\n    if command not in {\\\"north\\\", \\\"finish\\\"}:\\n        print(\\\"Unknown move. Try north or finish.\\\")\\n        continue\\n    score += 1\\n    print(f\\\"Turn {score}: {command}\\\")\\n    if command == \\\"finish\\\":\\n        with open(path, \\\"w\\\", encoding=\\\"utf-8\\\") as target:\\n            json.dump({\\\"score\\\": score}, target)\\n        print(\\\"Game complete. Progress saved.\\\")\\n        break\\n\",\"truncated\":false},\"execution\":{\"contract_version\":1,\"operation\":\"inspect_execution\",\"operation_id\":\"a7ddf3f63c4442ac9681bf106969cd91\",\"request_id\":\"observe-dccce7b47ae840ad947e576b8f4dea1a\",\"installation_id\":\"synthetic-install-046-06a\",\"world_id\":\"05219c454bb54e2bab07146f1af8b0a0\",\"resident_id\":\"resident-f6264c35ea324ff0abb6fbe172e4b16d\",\"environment_id\":\"024e1f1171fd55a2a26622c572637a44\",\"runtime_incarnation\":\"45f2a66c524a47b3a90b210499a61020\",\"execution_id\":\"44a6751d90064755bc280d267953fdbe\",\"project_id\":\"43a8b01063fe49ce8986fa21ac11fe81\",\"state\":\"completed\",\"started_utc\":\"2026-12-20T03:28:22.701+00:00\",\"ended_utc\":\"2026-12-20T03:28:25.248+00:00\",\"usage\":{\"active_seconds\":0.25,\"current_working_set_bytes\":32768,\"elapsed_seconds\":2.547,\"exit_to_cleanup_seconds\":0.049943,\"fuel_limit\":10000000000,\"host_process_limit_bytes\":536870912,\"input_to_output_seconds\":-0.009741,\"interpreter_startup_seconds\":2.25,\"lifecycle_timing_seconds\":{\"cleanup_finished\":2.554852,\"first_stdout\":2.395887,\"interpreter_ready\":2.261349,\"job_assigned\":0.007288,\"launch_requested\":0.0,\"process_exit_observed\":2.504909,\"supervisor_ready\":0.00735,\"worker_spawned\":0.007263},\"max_scanned_project_bytes\":0,\"observed_storage_overshoot_bytes\":0,\"output_bytes\":95,\"peak_working_set_bytes\":72253440,\"process_cpu_seconds\":0.2656,\"session_limit_seconds\":3600.0,\"storage_quota_bytes\":2097152,\"wait_kind\":\"resident_inference\",\"wait_seconds\":{\"owner_interaction\":0.0,\"program_suspended\":0.0,\"resident_inference\":0.047},\"waiting_seconds\":0,\"wasm_memory_limit_bytes\":134217728,\"watchdog_error\":null,\"watchdog_scans\":240}},\"pending_input_prompt\":null,\"recent_program_output\":\"save slot> Original game: saved progress 2\\nmove> Turn 3: finish\\nGame complete. Progress saved.\\n\",\"last_execution_error\":null,\"project_work\":{\"status\":\"open\",\"last_edited_file\":{\"path\":\"main.py\",\"modified_utc\":\"2026-12-20T03:28:25.255+00:00\",\"sha256\":\"847297edcac11fe4f1e5ad8b26afe5238b4fc6974cf5036818fdf928ebdff701\"},\"last_successful_execution\":{\"execution_id\":\"44a6751d90064755bc280d267953fdbe\",\"entry\":\"main.py\",\"started_utc\":\"2026-12-20T03:28:22.701+00:00\",\"ended_utc\":\"2026-12-20T03:28:25.248+00:00\",\"state\":\"completed\",\"project_sha256\":\"783d8ff92c351dec6e9f52b15dec536143cf559528b3464a75346b70fd6c4656\",\"completed_successfully\":true,\"matching_revision_id\":\"d571a58d2f2a42309d80c75ef1e492ca\"}},\"available_actions\":[\"computer_open\",\"computer_close\",\"computer_status\",\"project_create\",\"project_list\",\"project_open\",\"project_close\",\"project_abandon\",\"project_facts\",\"file_create\",\"file_list\",\"file_read\",\"file_edit\",\"file_rename\",\"file_delete\",\"revision_save\",\"revision_compare\",\"revision_restore\",\"program_run\",\"program_input\",\"program_output\",\"program_status\",\"program_stop\",\"program_suspend\",\"program_resume\",\"program_save\",\"reference_search\",\"reference_read\"],\"documentation_topics\":[{\"id\":\"exceptions\",\"title\":\"Exceptions and tracebacks\",\"module\":\"builtins\"},{\"id\":\"input\",\"title\":\"Re",
+        "excerpt": "{\"contract_version\":1,\"computer\":{\"contract_version\":1,\"operation\":\"capabilities\",\"operation_id\":\"ceb06c901a1648548c1f14724932911c\",\"request_id\":\"observe-38d0153155ba467096f7a7703a435bfc\",\"installation_id\":\"synthetic-install-046-06a\",\"world_id\":\"0c44bb240b494c21bb13c4ae05d3fcd9\",\"resident_id\":\"resident-a9e1fa3820e34b3b9b90b94b147d08fa\",\"environment_id\":\"46cb5b4e2afe559ba98a4f4716d3d3fd\",\"runtime_incarnation\":\"0af17abc045e4991ba9da4d552240cb3\",\"runtime\":\"cpython-wasi/3.13.15\",\"sandbox_available\":true,\"limits\":{\"wasm_memory_bytes\":134217728,\"host_process_bytes\":536870912,\"fuel\":10000000000,\"wall_seconds\":120,\"idle_seconds\":3600,\"session_seconds\":3600,\"file_bytes\":262144,\"storage_bytes\":2097152,\"history_bytes\":8388608,\"file_count\":64,\"directory_count\":128,\"output_bytes\":16384,\"console_bytes\":65536,\"concurrent_programs\":2,\"pending_inputs\":1},\"world_api\":false,\"interpreter_snapshots\":false,\"input_protocol\":\"Python input()\",\"reference_version\":\"YGG-PY-WASI-REF-1 / CPython 3.13.15\"},\"active_project_id\":\"394d6f28d1384c45a085c99f74d02e84\",\"project_purpose\":\"An original interactive exploration game.\",\"current_file\":\"main.py\",\"current_project_sha256\":\"1b46bdf1cd7e342076e81d5aa0973a2c32ef0489841405907319fd34028c3702\",\"projects\":[{\"id\":\"394d6f28d1384c45a085c99f74d02e84\",\"name\":\"first_game\",\"created_utc\":\"2026-12-20T04:12:09.288+00:00\",\"closed\":1}],\"files\":[{\"path\":\"main.py\",\"sha256\":\"847297edcac11fe4f1e5ad8b26afe5238b4fc6974cf5036818fdf928ebdff701\",\"bytes\":696,\"modified_utc\":\"2026-12-20T04:12:19.414+00:00\"},{\"path\":\"save-resident.json\",\"sha256\":\"1971e099a18d4022957721fcda9b28bdb6e325936acb76a9aaf02a8abe96887d\",\"bytes\":12,\"modified_utc\":\"2026-12-20T04:12:19.357+00:00\"}],\"source_excerpt\":{\"contract_version\":1,\"operation\":\"read_file\",\"operation_id\":\"c2b7f5d866864bc8a9df1b5d3ed341ab\",\"request_id\":\"observe-13fca206d546427983a5e204d47a47ee\",\"installation_id\":\"synthetic-install-046-06a\",\"world_id\":\"0c44bb240b494c21bb13c4ae05d3fcd9\",\"resident_id\":\"resident-a9e1fa3820e34b3b9b90b94b147d08fa\",\"environment_id\":\"46cb5b4e2afe559ba98a4f4716d3d3fd\",\"runtime_incarnation\":\"0af17abc045e4991ba9da4d552240cb3\",\"project_id\":\"394d6f28d1384c45a085c99f74d02e84\",\"path\":\"main.py\",\"sha256\":\"847297edcac11fe4f1e5ad8b26afe5238b4fc6974cf5036818fdf928ebdff701\",\"start_line\":1,\"end_line\":22,\"total_lines\":22,\"text\":\"import json\\n\\nslot = input(\\\"save slot> \\\").strip()\\npath = \\\"save-\\\" + slot + \\\".json\\\"\\ntry:\\n    with open(path, encoding=\\\"utf-8\\\") as source:\\n        score = json.load(source)[\\\"score\\\"]\\nexcept FileNotFoundError:\\n    score = 0\\nprint(f\\\"Original game revision 2: saved progress {score}\\\")\\nwhile True:\\n    command = input(\\\"move> \\\").strip().lower()\\n    if command not in {\\\"north\\\", \\\"finish\\\"}:\\n        print(\\\"Unknown move. Try north or finish.\\\")\\n        continue\\n    score += 1\\n    print(f\\\"Turn {score}: {command}\\\")\\n    if command == \\\"finish\\\":\\n        with open(path, \\\"w\\\", encoding=\\\"utf-8\\\") as target:\\n            json.dump({\\\"score\\\": score}, target)\\n        print(\\\"Game complete. Progress saved.\\\")\\n        break\\n\",\"truncated\":false},\"execution\":{\"contract_version\":1,\"operation\":\"inspect_execution\",\"operation_id\":\"1bc4fe69afba45629644df4d0fd3b641\",\"request_id\":\"observe-cab9830ae1aa4b5184cbf2f271073b73\",\"installation_id\":\"synthetic-install-046-06a\",\"world_id\":\"0c44bb240b494c21bb13c4ae05d3fcd9\",\"resident_id\":\"resident-a9e1fa3820e34b3b9b90b94b147d08fa\",\"environment_id\":\"46cb5b4e2afe559ba98a4f4716d3d3fd\",\"runtime_incarnation\":\"0af17abc045e4991ba9da4d552240cb3\",\"execution_id\":\"e391ff288bbc43d0bd41f26e0bdea8d2\",\"project_id\":\"394d6f28d1384c45a085c99f74d02e84\",\"state\":\"completed\",\"started_utc\":\"2026-12-20T04:12:16.631+00:00\",\"ended_utc\":\"2026-12-20T04:12:19.406+00:00\",\"usage\":{\"active_seconds\":0.234,\"current_working_set_bytes\":32768,\"elapsed_seconds\":2.781,\"exit_to_cleanup_seconds\":0.050056,\"fuel_limit\":10000000000,\"host_process_limit_bytes\":536870912,\"input_to_output_seconds\":-0.010962,\"interpreter_startup_seconds\":2.516,\"lifecycle_timing_seconds\":{\"cleanup_finished\":2.781509,\"first_stdout\":2.644235,\"interpreter_ready\":2.509661,\"job_assigned\":0.005951,\"launch_requested\":0.0,\"process_exit_observed\":2.731454,\"supervisor_ready\":0.006007,\"worker_spawned\":0.005928},\"max_scanned_project_bytes\":0,\"observed_storage_overshoot_bytes\":0,\"output_bytes\":95,\"peak_working_set_bytes\":72253440,\"process_cpu_seconds\":0.2812,\"session_limit_seconds\":3600,\"storage_quota_bytes\":2097152,\"wait_kind\":\"resident_inference\",\"wait_seconds\":{\"owner_interaction\":0.0,\"program_suspended\":0.0,\"resident_inference\":0.031},\"waiting_seconds\":0,\"wasm_memory_limit_bytes\":134217728,\"watchdog_error\":null,\"watchdog_scans\":262}},\"pending_input_prompt\":null,\"recent_program_output\":\"save slot> Original game: saved progress 2\\nmove> Turn 3: finish\\nGame complete. Progress saved.\\n\",\"last_execution_error\":null,\"project_work\":{\"status\":\"open\",\"last_edited_file\":{\"path\":\"main.py\",\"modified_utc\":\"2026-12-20T04:12:19.414+00:00\",\"sha256\":\"847297edcac11fe4f1e5ad8b26afe5238b4fc6974cf5036818fdf928ebdff701\"},\"last_successful_execution\":{\"execution_id\":\"e391ff288bbc43d0bd41f26e0bdea8d2\",\"entry\":\"main.py\",\"started_utc\":\"2026-12-20T04:12:16.631+00:00\",\"ended_utc\":\"2026-12-20T04:12:19.406+00:00\",\"state\":\"completed\",\"project_sha256\":\"783d8ff92c351dec6e9f52b15dec536143cf559528b3464a75346b70fd6c4656\",\"completed_successfully\":true,\"matching_revision_id\":\"6d77823f438c4860936a573641081690\"}},\"available_actions\":[\"computer_open\",\"computer_close\",\"computer_status\",\"project_create\",\"project_list\",\"project_open\",\"project_close\",\"project_abandon\",\"project_facts\",\"file_create\",\"file_list\",\"file_read\",\"file_edit\",\"file_rename\",\"file_delete\",\"revision_save\",\"revision_compare\",\"revision_restore\",\"program_run\",\"program_input\",\"program_output\",\"program_status\",\"program_stop\",\"program_suspend\",\"program_resume\",\"program_save\",\"reference_search\",\"reference_read\"],\"documentation_topics\":[{\"id\":\"exceptions\",\"title\":\"Exceptions and tracebacks\",\"module\":\"builtins\"},{\"id\":\"input\",\"title\":\"R",
         "available_actions": [
           "computer_close",
           "computer_open",
@@ -323,48 +323,48 @@
         "documentation_enabled": true,
         "project_continuity": {
           "contract": "ProjectStateV1",
-          "project_id": "43a8b01063fe49ce8986fa21ac11fe81",
+          "project_id": "394d6f28d1384c45a085c99f74d02e84",
           "project_status": "open",
           "resident_authored_purpose": {
             "text": "An original interactive exploration game.",
-            "authored_by": "resident-f6264c35ea324ff0abb6fbe172e4b16d",
+            "authored_by": "resident-a9e1fa3820e34b3b9b90b94b147d08fa",
             "source": {
-              "bridge_scope": "synthetic-install-046-06a/05219c454bb54e2bab07146f1af8b0a0/resident-f6264c35ea324ff0abb6fbe172e4b16d/024e1f1171fd55a2a26622c572637a44",
-              "project_id": "43a8b01063fe49ce8986fa21ac11fe81"
+              "bridge_scope": "synthetic-install-046-06a/0c44bb240b494c21bb13c4ae05d3fcd9/resident-a9e1fa3820e34b3b9b90b94b147d08fa/46cb5b4e2afe559ba98a4f4716d3d3fd",
+              "project_id": "394d6f28d1384c45a085c99f74d02e84"
             }
           },
           "last_edited_file": {
             "path": "main.py",
-            "modified_utc": "2026-12-20T03:28:25.255+00:00",
+            "modified_utc": "2026-12-20T04:12:19.414+00:00",
             "sha256": "847297edcac11fe4f1e5ad8b26afe5238b4fc6974cf5036818fdf928ebdff701"
           },
-          "current_revision_id": "93072e6727064d2c9a3494c153d36153",
+          "current_revision_id": "800fa9673fa542ae81ae499c8d4c5a9d",
           "last_successful_execution": {
-            "execution_id": "44a6751d90064755bc280d267953fdbe",
+            "execution_id": "e391ff288bbc43d0bd41f26e0bdea8d2",
             "entry": "main.py",
-            "started_utc": "2026-12-20T03:28:22.701+00:00",
-            "ended_utc": "2026-12-20T03:28:25.248+00:00",
+            "started_utc": "2026-12-20T04:12:16.631+00:00",
+            "ended_utc": "2026-12-20T04:12:19.406+00:00",
             "state": "completed",
             "project_sha256": "783d8ff92c351dec6e9f52b15dec536143cf559528b3464a75346b70fd6c4656",
             "completed_successfully": true,
-            "matching_revision_id": "d571a58d2f2a42309d80c75ef1e492ca"
+            "matching_revision_id": "6d77823f438c4860936a573641081690"
           },
           "recent_execution_results": [
             {
-              "execution_id": "3ef70ff2e7244789b9a3c7de78443dd4",
+              "execution_id": "5b7d67203549453593a7a3f3d963be71",
               "entry": "main.py",
               "state": "runtime_error",
               "error_excerpt": "Traceback (most recent call last):\n  File \"<string>\", line 19, in <module>\n    runpy.run_path(sys.argv[0], run_name='__main__')\n    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"<frozen runpy>\", line 293, in run_path\n  File \"<frozen runpy>\", line 266, in _get_code_from_file\n  File \"/sandbox/work/main.py\", line 1\n    if True print(1)\\n\n                     ^\nSyntaxError: unexpected character after line continuation character\n",
               "completed_successfully": false
             },
             {
-              "execution_id": "d09f8af209634e17b3e8b7ce4c5b6c1b",
+              "execution_id": "c94d93d0b37b4277bc1d52b5212cf85d",
               "entry": "main.py",
               "state": "completed",
               "completed_successfully": true
             },
             {
-              "execution_id": "44a6751d90064755bc280d267953fdbe",
+              "execution_id": "e391ff288bbc43d0bd41f26e0bdea8d2",
               "entry": "main.py",
               "state": "completed",
               "completed_successfully": true
@@ -373,25 +373,25 @@
           "saved_progress": [],
           "recent_lifecycle": [
             {
-              "event_id": "ea2a4bfa2868472a85939b04930d1d6d",
+              "event_id": "154f6f85c5cd4c118ba76d375a957740",
               "kind": "voluntary_resumption",
-              "recorded_utc": "2026-12-20T03:28:22.287+00:00",
+              "recorded_utc": "2026-12-20T04:12:16.179+00:00",
               "request_id": "decision-recover-project-before-restart",
-              "resident_id": "resident-f6264c35ea324ff0abb6fbe172e4b16d",
-              "runtime_incarnation": "2c86e266c51a43db973d190263fd4548",
+              "resident_id": "resident-a9e1fa3820e34b3b9b90b94b147d08fa",
+              "runtime_incarnation": "b21e4822771548e48bfcd95d1aa74141",
               "project_sha256": "783d8ff92c351dec6e9f52b15dec536143cf559528b3464a75346b70fd6c4656"
             }
           ],
           "previous_revisions": [
             {
-              "id": "d571a58d2f2a42309d80c75ef1e492ca",
-              "created_utc": "2026-12-20T03:28:22.002+00:00",
+              "id": "6d77823f438c4860936a573641081690",
+              "created_utc": "2026-12-20T04:12:15.870+00:00",
               "label": "Playable game",
               "sha256": "783d8ff92c351dec6e9f52b15dec536143cf559528b3464a75346b70fd6c4656"
             },
             {
-              "id": "93072e6727064d2c9a3494c153d36153",
-              "created_utc": "2026-12-20T03:28:25.263+00:00",
+              "id": "800fa9673fa542ae81ae499c8d4c5a9d",
+              "created_utc": "2026-12-20T04:12:19.421+00:00",
               "label": "Resumed game revision",
               "sha256": "1b46bdf1cd7e342076e81d5aa0973a2c32ef0489841405907319fd34028c3702"
             }

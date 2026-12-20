@@ -348,7 +348,34 @@ class Simulation:
         if self.computer:
             observation["computer"] = self.computer.summary()
             if state["activity"]["kind"] == "computing":
-                observation["computer"]["last_receipt"] = state.get("computer_observation")
+                last_receipt = state.get("computer_observation")
+                if isinstance(last_receipt, dict) and isinstance(last_receipt.get("available_actions"), list):
+                    # `computer_open` performs a rich service inspection. Keep
+                    # capability discovery and concise continuity in the model
+                    # frame; file excerpts and full ProjectState facts remain
+                    # available via bounded computer actions instead of being
+                    # duplicated into every ordinary observation.
+                    projected = {"available_actions": last_receipt["available_actions"][:40]}
+                    continuity = last_receipt.get("project_continuity")
+                    if isinstance(continuity, dict):
+                        for key in ("project_id", "project_status", "resident_authored_purpose",
+                                    "last_edited_file", "current_revision_id", "last_successful_execution",
+                                    "recent_execution_results", "saved_progress", "recent_lifecycle",
+                                    "previous_revisions"):
+                            if key in continuity:
+                                projected[key] = continuity[key]
+                    observation["computer"]["last_receipt"] = projected
+                elif isinstance(last_receipt, dict) and last_receipt.get("truncated") is True:
+                    # Rich computer inspections have their own bounded action
+                    # result. Avoid embedding its excerpt into every world frame.
+                    observation["computer"]["last_receipt"] = {
+                        "available_actions": sorted(self.computer._allowed_operations())}
+                elif isinstance(last_receipt, dict):
+                    observation["computer"]["last_receipt"] = {
+                        key: last_receipt[key] for key in ("contract_version", "operation_id", "request_id", "action", "ok")
+                        if key in last_receipt}
+                else:
+                    observation["computer"]["last_receipt"] = None
         workspace = cognitive.project(db, state, choices, topic, pending["body"] if pending else "")
         if workspace:
             observation["cognitive"] = workspace
@@ -425,9 +452,18 @@ class Simulation:
         actual = len(encoded.encode("utf-8"))
         if actual > budget:
             pending = sum(bool(message.get("pending")) for message in observation["messages"])
+            sections = sorted(((len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")), key)
+                               for key, value in observation.items()), reverse=True)[:4]
+            largest = ", ".join(f"{key}={size}" for size, key in sections)
+            computer = observation.get("computer")
+            if isinstance(computer, dict):
+                nested = sorted(((len(json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")), key)
+                                 for key, value in computer.items()), reverse=True)[:3]
+                largest += "; computer fields: " + ", ".join(f"{key}={size}" for size, key in nested)
             raise ObservationBudgetExceeded(
                 f"Observation is {actual} UTF-8 bytes, above the {budget}-byte cap "
-                f"with {len(observation['choices'])} legal offers and {pending} pending messages.")
+                f"with {len(observation['choices'])} legal offers and {pending} pending messages "
+                f"(largest sections: {largest}).")
         return encoded
 
     def scheduler(self):

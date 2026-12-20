@@ -6,6 +6,7 @@ import time
 
 from resident_compute.runtime import Limits, WasiRuntime
 from resident_compute.admission import HostAdmission
+from resident_compute.adapter import AdapterError
 from tests.support import MockProvider
 from yggdrasil.knowledge import LocalArchive
 from yggdrasil.simulation import Simulation
@@ -26,6 +27,56 @@ def wait_for_execution(adapter, runtime_id, execution_id, prefix, states, timeou
 
 
 class GinnungagapTests(unittest.TestCase):
+    def test_world_resource_limits_reach_private_wasi_runtime(self):
+        assets = Path("resident_compute/.runtime")
+        runtime = WasiRuntime(None, assets / "python-wasi/python.wasm", assets / "python-wasi/lib")
+        if not runtime.available():
+            self.skipTest("Pinned CPython-WASI assets are not bootstrapped in this checkout")
+        with TemporaryDirectory() as temporary:
+            settings = {"laboratory_mode": True, "computing_enabled": True}
+            settings["resource_limits"] = dict(normalize_configuration(
+                {}, world_type="GINNUNGAGAP", preset="VOID", seed=1)["resource_limits"])
+            settings["resource_limits"].update(storage_bytes=8192, file_bytes=4096, output_bytes=1024,
+                                                console_bytes=4096, concurrent_programs=1)
+            config = normalize_configuration(settings, world_type="GINNUNGAGAP", preset="VOID", seed=1)
+            store = Store(Path(temporary) / "world.sqlite3", world_type="GINNUNGAGAP",
+                          environment_preset="VOID", world_configuration=config)
+            simulation = Simulation(store, MockProvider(), LocalArchive(), held=True, compute_runtime=runtime)
+            try:
+                adapter = simulation.computer.adapter
+                self.assertEqual(adapter.limits.storage_bytes, 8192)
+                self.assertEqual(adapter.runtime.limits.storage_bytes, 8192)
+                self.assertEqual(adapter.runtime.limits.file_bytes, 4096)
+                self.assertEqual(adapter.runtime.limits.output_bytes, 1024)
+                self.assertIsNot(adapter.runtime, runtime)
+            finally:
+                simulation.stop()
+
+    def test_notebook_reads_and_writes_private_persistent_entries(self):
+        with TemporaryDirectory() as temporary:
+            config = normalize_configuration({}, world_type="GINNUNGAGAP", preset="VOID", seed=10)
+            store = Store(Path(temporary) / "world.sqlite3", terrain_seed=10,
+                          world_type="GINNUNGAGAP", environment_preset="VOID", world_configuration=config)
+            simulation = Simulation(store, MockProvider(), LocalArchive(), held=True)
+            try:
+                with store.transaction() as db:
+                    state = store.state(db)
+                    simulation.actions.execute(db, state,
+                        {"choice": "awaken", "title": "Rill", "body": "I am here."}, "notebook-awaken", {})
+                    choices = simulation.prepare_decision(db, state)[1]
+                    self.assertIn("notebook_open", choices)
+                    self.assertIn("private notebook entry", choices["reflect"])
+                    written = simulation.actions.execute(db, state,
+                        {"choice": "reflect", "title": "Blue glass", "body": "I saw blue light."},
+                        "notebook-write", {})
+                    opened = simulation.actions.execute(db, state,
+                        {"choice": "notebook_open"}, "notebook-open", {})
+                    self.assertIn("Blue glass", opened.summary)
+                    self.assertIn("I saw blue light.", opened.summary)
+                    self.assertGreater(written.event, 0)
+            finally:
+                simulation.stop()
+
     def test_seeded_presets_have_non_overlapping_places_and_stable_features(self):
         first = from_configuration(normalize_configuration({}, world_type="GINNUNGAGAP", preset="FRONTIER", seed=81))
         again = from_configuration(normalize_configuration({}, world_type="GINNUNGAGAP", preset="FRONTIER", seed=81))
@@ -162,6 +213,7 @@ class GinnungagapTests(unittest.TestCase):
                 sim_b, sim_c = sims
                 world_c_id = sim_c.store.world_id
                 world_c_path = sim_c.store.path
+                stale_c_context = sim_c.computer.adapter.context("stale-c-before-restart", sim_c.runtime_id)
                 self.assertIsNone(sim_a.computer)
                 self.assertEqual(len({item.store.world_id for item in simulations}), 3)
                 self.assertEqual(len({item.store.resident_id for item in simulations}), 3)
@@ -198,6 +250,9 @@ class GinnungagapTests(unittest.TestCase):
                                    compute_admission=admission, installation_id="shared-synthetic-install")
                 simulations.append(sim_c)
                 self.assertEqual(sim_c.computer.bridge.active_project, project_c)
+                with self.assertRaises(AdapterError) as stale:
+                    sim_c.computer.adapter.list_projects(stale_c_context)
+                self.assertEqual(stale.exception.code, "stale_runtime")
                 recovered = sim_c.computer.adapter.inspect_execution(
                     sim_c.computer.adapter.context("c-interrupted-state", sim_c.runtime_id), run_c)
                 self.assertEqual(recovered["state"], "service_interruption")

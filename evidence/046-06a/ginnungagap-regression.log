@@ -1,0 +1,11 @@
+test_computer_bridge_uses_store_identity_and_rejects_execution_without_lab_runtime (tests.test_ginnungagap.GinnungagapTests.test_computer_bridge_uses_store_identity_and_rejects_execution_without_lab_runtime) ... ok
+test_laboratory_action_engine_runs_and_debugs_real_python (tests.test_ginnungagap.GinnungagapTests.test_laboratory_action_engine_runs_and_debugs_real_python) ... ok
+test_notebook_reads_and_writes_private_persistent_entries (tests.test_ginnungagap.GinnungagapTests.test_notebook_reads_and_writes_private_persistent_entries) ... ok
+test_seeded_presets_have_non_overlapping_places_and_stable_features (tests.test_ginnungagap.GinnungagapTests.test_seeded_presets_have_non_overlapping_places_and_stable_features) ... ok
+test_three_synthetic_worlds_have_isolated_concurrent_programs_and_admission (tests.test_ginnungagap.GinnungagapTests.test_three_synthetic_worlds_have_isolated_concurrent_programs_and_admission) ... ok
+test_world_resource_limits_reach_private_wasi_runtime (tests.test_ginnungagap.GinnungagapTests.test_world_resource_limits_reach_private_wasi_runtime) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 17.984s
+
+OK

@@ -138,8 +138,7 @@ def main(destination: Path):
                                 simulation.presence, simulation.research, simulation.ecology.animals,
                                 simulation.world_definition)
                 serialized_observation = simulation.observation(store.db, observation_state, choices)
-            report["measurements"]["computer_observation_bytes"] = len(
-                json.dumps(serialized_observation, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+            report["measurements"]["computer_observation_bytes"] = len(serialized_observation.encode("utf-8"))
             report["measurements"]["tokenizer_measurement"] = "not performed; value is UTF-8 serialized bytes"
             report["steps"].append("created synthetic VOID world; awakened resident; read letter; discovered computer capabilities")
 

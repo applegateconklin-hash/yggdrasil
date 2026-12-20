@@ -100,8 +100,9 @@ class ExecutionAdapterV1:
         path = root / f"{env_id}.sqlite3"
         if path.is_file():
             instance = cls.open_environment(root, env_id, installation_id, world_id, resident_id,
-                                            runtime=runtime, limits=limits)
-            instance.creation_receipt = instance._receipt(instance.context(request_id, runtime_incarnation),
+                                            runtime=runtime, limits=limits,
+                                            runtime_incarnation=runtime_incarnation)
+            instance.creation_receipt = instance._receipt(instance._unbound_context(request_id),
                 "create_environment", {"disposable": disposable},
                 lambda: {"created": True, "environment_id": env_id})
             return instance
@@ -141,8 +142,9 @@ class ExecutionAdapterV1:
             raise
         connection.close()
         instance = cls.open_environment(root, env_id, installation_id, world_id, resident_id,
-                                        runtime=runtime, limits=limits)
-        instance.creation_receipt = instance._receipt(instance.context(request_id, runtime_incarnation),
+                                        runtime=runtime, limits=limits,
+                                        runtime_incarnation=runtime_incarnation)
+        instance.creation_receipt = instance._receipt(instance._unbound_context(request_id),
             "create_environment", {"disposable": disposable},
             lambda: {"created": True, "environment_id": env_id})
         return instance
@@ -163,6 +165,7 @@ class ExecutionAdapterV1:
         if expected != actual:
             instance.close_environment()
             raise AdapterError("identity_mismatch", "Environment identity does not match")
+        instance.runtime_incarnation = runtime_incarnation or uuid.uuid4().hex
         instance._recover_interrupted()
         if request_id is not None:
             instance.open_receipt = instance._receipt(instance.context(request_id, runtime_incarnation),
@@ -196,6 +199,7 @@ class ExecutionAdapterV1:
             self.db.close()
             self.lease.close()
             raise AdapterError("unsupported_schema", "Unsupported computing schema")
+        self.runtime_incarnation = uuid.uuid4().hex
         self.lock = threading.RLock()
         self.active: dict[str, RunningProgram] = {}
         self.admission = None
@@ -213,7 +217,18 @@ class ExecutionAdapterV1:
 
     def context(self, request_id: str | None = None, runtime_incarnation: str | None = None) -> Identity:
         return Identity(*(self.meta[key] for key in ("installation_id", "world_id", "resident_id", "environment_id")),
-                        request_id or uuid.uuid4().hex, runtime_incarnation)
+                        request_id or uuid.uuid4().hex,
+                        self.runtime_incarnation if runtime_incarnation is None else runtime_incarnation)
+
+    def _unbound_context(self, request_id: str) -> Identity:
+        return Identity(*(self.meta[key] for key in ("installation_id", "world_id", "resident_id", "environment_id")),
+                        request_id, None)
+
+    def bind_runtime_incarnation(self, runtime_incarnation: str):
+        if not _identifier(runtime_incarnation):
+            raise AdapterError("invalid_request", "Invalid runtime incarnation")
+        with self.lock:
+            self.runtime_incarnation = runtime_incarnation
 
     def _check(self, ctx: Identity):
         if self.closed:
@@ -224,9 +239,17 @@ class ExecutionAdapterV1:
         expected = tuple(self.meta[key] for key in ("installation_id", "world_id", "resident_id", "environment_id"))
         if actual != expected:
             raise AdapterError("identity_mismatch", "Request identity does not match")
+        if ctx.runtime_incarnation != self.runtime_incarnation:
+            raise AdapterError("stale_runtime", "Request belongs to an inactive runtime incarnation")
 
     def _receipt(self, ctx: Identity, operation: str, args: dict, callback):
-        self._check(ctx)
+        if operation == "create_environment" and ctx.runtime_incarnation is None:
+            # Creation receipt identity is stable across service restarts; it is
+            # not authority to perform any subsequent computing operation.
+            if self.closed or not isinstance(ctx, Identity) or not _identifier(ctx.request_id):
+                raise AdapterError("invalid_request", "Invalid environment creation receipt")
+        else:
+            self._check(ctx)
         fingerprint = _hash(_json([operation, args, ctx.runtime_incarnation]).encode())
         with self.lock:
             row = self.db.execute("SELECT fingerprint,response FROM operations WHERE request_id=?",

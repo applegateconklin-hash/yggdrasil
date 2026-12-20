@@ -16,8 +16,8 @@
 - `yggdrasil/welcome.py`: one-time versioned Ginnungagap welcome letter and copy variants.
 - `yggdrasil/world.py`, `perception.py`, `actions.py`, `simulation.py`: world-definition-backed movement, perception, choices, map data and action integration.
 - `yggdrasil/resident_computing.py`: simulation-derived principal, per-world persistent environment, narrow resident bridge and separately scoped mock owner gateway.
-- `tools/ginnungagap/`: genuine end-to-end demonstration and dependency-free debug viewer.
-- `tests/test_ginnungagap.py`, updates to `tests/test_world_manager.py` and `tests/resident_compute/test_adapter.py`: preset, integrated Python, world separation, admission and snapshot failure qualification.
+- `tools/ginnungagap/`: genuine end-to-end demonstration, dependency-free debug viewer and static viewer validator.
+- `tests/test_ginnungagap.py`, updates to `tests/test_world_manager.py`, migration preservation tests, `tests/test_mimir_memory_gpu.py` and `tests/resident_compute/`: notebook behavior, preset, integrated Python, runtime-incarnation refusal, interrupted import, world separation, admission and snapshot failure qualification.
 
 ## Source not included
 

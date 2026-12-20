@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "artifact": "end-to-end.html",
+  "synthetic": true,
+  "static_html_parse": "passed",
+  "responsive_viewport": true,
+  "accessible_map_label": "GINNUNGAGAP world map",
+  "required_sections": 5,
+  "external_resource_references": 0,
+  "scripts": 0,
+  "iframes": 0,
+  "browser_rendered": false
+}
