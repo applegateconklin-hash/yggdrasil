@@ -4,20 +4,20 @@
   "model_layer_sha256": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
   "vocab_sha256": "f2a215286dbbc50fa9919cc59f9e1461555097f0985240bcb172ccfebdf909fb",
   "backend": "BPE",
-  "startup_seconds": 0.301567,
+  "startup_seconds": 0.345868,
   "measurements": [
     {
       "name": "initial_computer_capabilities",
-      "wire_tokens": 3012,
-      "count_seconds": 0.096969,
-      "fitted_wire_tokens": 3012,
+      "wire_tokens": 3010,
+      "count_seconds": 0.124119,
+      "fitted_wire_tokens": 3010,
       "removed": []
     },
     {
       "name": "project_continuity_after_unrelated_activity",
-      "wire_tokens": 3247,
-      "count_seconds": 0.000362,
-      "fitted_wire_tokens": 3247,
+      "wire_tokens": 3231,
+      "count_seconds": 0.000375,
+      "fitted_wire_tokens": 3231,
       "removed": []
     }
   ],
@@ -26,6 +26,9 @@
   "post_close_rejected": true,
   "mock_provider_qualified_request_sent": true,
   "mock_provider_impossible_request_rejected_before_chat": true,
+  "asset_factory_bound_counter_to_complete": true,
+  "asset_factory_request_tokens": 3231,
+  "asset_factory_worker_exit_code": 0,
   "model_inference": false,
   "gpu": false
 }

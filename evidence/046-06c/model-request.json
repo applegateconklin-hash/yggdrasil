@@ -6,7 +6,9 @@
     "model_layer_sha256": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
     "model_layer_size_bytes": 16810714464,
     "model_file_sha256_verified": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
-    "model_blob_sha256_seconds": 10.565,
+    "model_blob_sha256_seconds": 10.6,
+    "chat_template_sha256": "c3cf9e34abf4f9e36c2d72165aa9c132d3e2a725b6c2586aaa3a8af9d7a81041",
+    "chat_template_characters": 8952,
     "gguf_tokenizer_model": "gpt2",
     "gguf_pretokenizer": "qwen35",
     "vocabulary_size": 248320,
@@ -14,24 +16,31 @@
     "bos_token_id": 248044,
     "add_bos_token": false
   },
+  "chat_template_source": {
+    "metadata_key": "tokenizer.chat_template",
+    "sha256": "c3cf9e34abf4f9e36c2d72165aa9c132d3e2a725b6c2586aaa3a8af9d7a81041",
+    "characters": 8952,
+    "source_verified_against_model_layer": true,
+    "offline_render_verified": false
+  },
   "samples": [
     {
       "name": "initial_computer_capabilities",
-      "wire_bytes": 11635,
-      "wire_sha256": "44cacdf257e336ba4c2703382e1c970e6ac284cce5bd6d5a95b8e922a7f9bb11",
+      "wire_bytes": 11633,
+      "wire_sha256": "a46110ab7dc95a06330790e5b581b102eb7a03031c60ef4d736694590ebdf9e2",
       "schema_choice_count": 29,
       "configured_context_tokens": 4096,
       "configured_output_tokens": 640,
       "token_counts": {
         "system": 457,
-        "observation": 1559,
+        "observation": 1557,
         "format_schema": 780,
-        "wire_json": 3012
+        "wire_json": 3010
       },
-      "wire_plus_output_tokens": 3652,
+      "wire_plus_output_tokens": 3650,
       "wire_plus_output_fits_context": true,
       "deterministic_budget": {
-        "wire_tokens": 3012,
+        "wire_tokens": 3010,
         "limit": 3328,
         "removed": []
       }
@@ -39,25 +48,25 @@
     {
       "name": "project_continuity_after_unrelated_activity",
       "wire_bytes": 11766,
-      "wire_sha256": "87fc9b4d3d3e1f3d7237f2ee25282e00a0ada28993a3f9b370a848432fb2b858",
+      "wire_sha256": "e50422dc3b20006783556b511f4391f7238d07734f314b06c0d8d28976876a92",
       "schema_choice_count": 29,
       "configured_context_tokens": 4096,
       "configured_output_tokens": 640,
       "token_counts": {
         "system": 457,
-        "observation": 1799,
+        "observation": 1783,
         "format_schema": 780,
-        "wire_json": 3247
+        "wire_json": 3231
       },
-      "wire_plus_output_tokens": 3887,
+      "wire_plus_output_tokens": 3871,
       "wire_plus_output_fits_context": true,
       "deterministic_budget": {
-        "wire_tokens": 3247,
+        "wire_tokens": 3231,
         "limit": 3328,
         "removed": []
       },
       "oversized_optional_history_stress": {
-        "wire_tokens": 3139,
+        "wire_tokens": 3123,
         "limit": 3328,
         "removed": [
           "opportunities",
@@ -70,7 +79,7 @@
   "deterministic_budget": "Exact GGUF tokenizer over fitted wire JSON, 128-token provisional chat-template reserve",
   "limits": [
     "Wire JSON token counts include system text, observation/history/computer state, action schema, options and configured output allowance.",
-    "Ollama converts the wire payload into a model chat template; template token count is not measured.",
+    "The installed model's exact GGUF chat-template source is hash-verified, but Ollama's rendered prompt is not measured.",
     "No model weights were loaded for inference and no GPU was used."
   ]
 }

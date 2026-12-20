@@ -47,10 +47,19 @@ def wait_output(adapter, execution_id, marker, timeout=12):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--competition-wait-seconds", type=float, default=.1)
+    parser.add_argument("--cpu-yield-ms", type=float, default=0,
+                        help="Sleep after each 16 MiB hash in the extended-window probe")
     parser.add_argument("--output", type=Path, default=ROOT / "evidence" / "046-06c" / "cpu-fairness.json")
     args = parser.parse_args()
-    if not .1 <= args.competition_wait_seconds <= 4:
-        raise ValueError("Competition wait must be between 0.1 and 4 seconds")
+    if not .1 <= args.competition_wait_seconds <= 12 or not 0 <= args.cpu_yield_ms <= 50:
+        raise ValueError("Competition wait must be 0.1–12 seconds and CPU yield 0–50 ms")
+    cpu_hash_megabytes = 1
+    cpu_source = CPU_SOURCE
+    if args.cpu_yield_ms:
+        cpu_hash_megabytes = 16
+        cpu_source = ("import hashlib, time\nprint('cpu-ready', flush=True)\ninput('start> ')\n"
+                      f"data = b'x' * {cpu_hash_megabytes * 1048576}\nwhile True:\n"
+                      f"    hashlib.sha256(data).digest()\n    time.sleep({args.cpu_yield_ms / 1000!r})\n")
     source = WasiRuntime(None, ASSETS / "python.wasm", ASSETS / "lib")
     if not source.available():
         raise RuntimeError("Pinned CPython-WASI runtime is unavailable")
@@ -62,7 +71,7 @@ def main():
                                per_world=3, per_resident=1)
         environments = []
         try:
-            for index, body in enumerate((CPU_SOURCE, CPU_SOURCE, INTERACTIVE_SOURCE)):
+            for index, body in enumerate((cpu_source, cpu_source, INTERACTIVE_SOURCE)):
                 resident = f"synthetic-resident-{index}"
                 runtime = WasiRuntime(None, ASSETS / "python.wasm", ASSETS / "lib", limits)
                 adapter = ExecutionAdapterV1.create_environment(
@@ -95,16 +104,33 @@ def main():
             for index in range(2):
                 wait_state(environments[index][0], executions[index], {"running"})
             time.sleep(args.competition_wait_seconds)
-            competing_states = [environments[index][0].inspect_execution(
-                environments[index][0].context(), executions[index])["state"] for index in range(2)]
+            cpu_pre_input = [environments[index][0].inspect_execution(
+                environments[index][0].context(), executions[index]) for index in range(2)]
+            competing_states = [item["state"] for item in cpu_pre_input]
             if any(state in {"completed", "execution_timeout", "runtime_error", "failed"}
                    for state in competing_states):
-                raise AssertionError(f"A CPU workload ended before the interactive input: {competing_states}")
+                cpu_usage = [environments[index][0].resource_usage(
+                    environments[index][0].context(), executions[index])["usage"] for index in range(2)]
+                failure = {"contract": "YGG-046-06C-CPU-FAIRNESS-1", "synthetic": True,
+                           "result": "invalid_precondition", "reason": "CPU workload ended before input",
+                           "cpu_states_at_input": competing_states, "cpu_usage_at_input": cpu_usage,
+                           "host_active_at_failure": ledger.snapshot()["host_active"],
+                           "competition_wait_seconds": args.competition_wait_seconds,
+                           "cpu_yield_ms": args.cpu_yield_ms,
+                           "cpu_hash_megabytes": cpu_hash_megabytes,
+                           "model_inference": False, "gpu": False}
+                args.output.parent.mkdir(parents=True, exist_ok=True)
+                args.output.write_text(json.dumps(failure, indent=2) + "\n", encoding="utf-8")
+                raise AssertionError(f"CPU workload ended before input; diagnostic saved to {args.output}")
             cpu_usage_before = [environments[index][0].resource_usage(
                 environments[index][0].context(), executions[index])["usage"] for index in range(2)]
             before = time.perf_counter()
+            supply_started = time.perf_counter()
             interactive.supply_input(interactive.context(), executions[2], "hello")
+            supply_seconds = time.perf_counter() - supply_started
+            output_wait_started = time.perf_counter()
             wait_output(interactive, executions[2], "echo:hello")
+            output_wait_seconds = time.perf_counter() - output_wait_started
             interaction_seconds = time.perf_counter() - before
             finished = wait_state(interactive, executions[2], {"completed", "runtime_error", "failed"})
             output = interactive.read_output(interactive.context(), executions[2])
@@ -137,6 +163,10 @@ def main():
                       "cpu_process_seconds_after_interactive_turn": [
                           item["usage"].get("process_cpu_seconds") for item in cpu_observations_after],
                       "competition_wait_seconds": args.competition_wait_seconds,
+                      "cpu_yield_ms": args.cpu_yield_ms,
+                      "cpu_hash_megabytes": cpu_hash_megabytes,
+                      "input_submission_seconds": round(supply_seconds, 6),
+                      "output_observation_wait_seconds": round(output_wait_seconds, 6),
                       "cpu_programs_usage": cpu_samples,
                       "host_active_after_shutdown": ledger.snapshot()["host_active"],
                       "model_inference": False, "gpu": False}

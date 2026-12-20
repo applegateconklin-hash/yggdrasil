@@ -67,6 +67,9 @@ def installed_vocab(model_path: Path, manifest_path: Path) -> tuple[dict, dict]:
         "add_space_prefix": field(reader, "tokenizer.ggml.add_space_prefix"),
         "remove_extra_whitespaces": field(reader, "tokenizer.ggml.remove_extra_whitespaces"),
     }
+    chat_template = field(reader, "tokenizer.chat_template")
+    if not isinstance(chat_template, str) or not chat_template:
+        raise ValueError("Verified model layer has no usable tokenizer.chat_template")
     if vocab["model"] != "gpt2" or vocab["pre"] != "qwen35":
         raise ValueError(f"Unsupported or unexpected GGUF tokenizer family: {vocab['model']}/{vocab['pre']}")
     if (not isinstance(vocab["tokens"], list) or not isinstance(vocab["merges"], list)
@@ -76,6 +79,8 @@ def installed_vocab(model_path: Path, manifest_path: Path) -> tuple[dict, dict]:
                 "model_layer_size_bytes": model_path.stat().st_size,
                 "model_file_sha256_verified": actual_digest,
                 "model_blob_sha256_seconds": hash_seconds,
+                "chat_template_sha256": hashlib.sha256(chat_template.encode("utf-8")).hexdigest(),
+                "chat_template_characters": len(chat_template),
                 "gguf_tokenizer_model": vocab["model"], "gguf_pretokenizer": vocab["pre"],
                 "vocabulary_size": len(vocab["tokens"]), "merge_count": len(vocab["merges"]),
                 "bos_token_id": vocab["bos_token_id"], "add_bos_token": vocab["add_bos_token"]}

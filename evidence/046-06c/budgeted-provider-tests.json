@@ -1,0 +1,19 @@
+{
+  "contract": "YGG-046-06C-BUDGETED-PROVIDER-REGRESSION-1",
+  "command": "python -m unittest tests.test_budgeted_provider tests.test_model_context_budget -v",
+  "result": "passed",
+  "tests_run": 10,
+  "new_provider_lifecycle_tests": 4,
+  "existing_context_budget_tests": 6,
+  "covers": [
+    "asset-based tokenizer startup and exact model digest binding",
+    "wrong-model vocabulary rejected before worker startup",
+    "provider forwarding through the complete request path",
+    "worker cleanup after normal use and provider construction failure",
+    "caller ownership for a borrowed persistent counter",
+    "oversized, uncountable and wrong-model requests fail before chat",
+    "deterministic pruning preserves legal choices and project continuity"
+  ],
+  "model_inference": false,
+  "gpu": false
+}

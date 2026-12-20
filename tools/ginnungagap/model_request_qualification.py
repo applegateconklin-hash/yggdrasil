@@ -103,12 +103,18 @@ def main():
                 raise RuntimeError("Tokenizer-backed stress pruning lost required continuity")
             sample["oversized_optional_history_stress"] = stress_receipt
     report = {"contract": "YGG-046-06C-MODEL-REQUEST-1", "synthetic": True,
-              "model": model_identity, "samples": samples,
+              "model": model_identity,
+              "chat_template_source": {"metadata_key": "tokenizer.chat_template",
+                  "sha256": model_identity["chat_template_sha256"],
+                  "characters": model_identity["chat_template_characters"],
+                  "source_verified_against_model_layer": True,
+                  "offline_render_verified": False},
+              "samples": samples,
               "serialization": "Python json.dumps(..., ensure_ascii=False) of Ollama /api/chat payload",
               "deterministic_budget": "Exact GGUF tokenizer over fitted wire JSON, 128-token provisional chat-template reserve",
               "limits": ["Wire JSON token counts include system text, observation/history/computer state, "
                          "action schema, options and configured output allowance.",
-                         "Ollama converts the wire payload into a model chat template; template token count is not measured.",
+                         "The installed model's exact GGUF chat-template source is hash-verified, but Ollama's rendered prompt is not measured.",
                          "No model weights were loaded for inference and no GPU was used."]}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

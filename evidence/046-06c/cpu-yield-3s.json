@@ -1,0 +1,94 @@
+{
+  "contract": "YGG-046-06C-CPU-FAIRNESS-1",
+  "synthetic": true,
+  "result": "invalid_precondition",
+  "reason": "CPU workload ended before input",
+  "cpu_states_at_input": [
+    "execution_timeout",
+    "execution_timeout"
+  ],
+  "cpu_usage_at_input": [
+    {
+      "active_seconds": 3.14,
+      "current_working_set_bytes": 32768,
+      "elapsed_seconds": 5.578,
+      "exit_to_cleanup_seconds": 0.052739,
+      "fuel_limit": 20000000000,
+      "host_process_limit_bytes": 536870912,
+      "input_to_output_seconds": 1.043373,
+      "interpreter_startup_seconds": 2.25,
+      "lifecycle_timing_seconds": {
+        "cleanup_finished": 5.58283,
+        "first_stderr": 3.564068,
+        "first_stdout": 2.334837,
+        "interpreter_ready": 2.249419,
+        "job_assigned": 0.005945,
+        "launch_requested": 0.0,
+        "process_exit_observed": 5.530091,
+        "supervisor_ready": 0.006008,
+        "worker_spawned": 0.005917
+      },
+      "max_scanned_project_bytes": 0,
+      "observed_storage_overshoot_bytes": 0,
+      "output_bytes": 1046,
+      "peak_working_set_bytes": 72953856,
+      "process_cpu_seconds": 0.6875,
+      "session_limit_seconds": 25,
+      "storage_quota_bytes": 2097152,
+      "wait_kind": "resident_inference",
+      "wait_seconds": {
+        "owner_interaction": 0.0,
+        "program_suspended": 0.0,
+        "resident_inference": 0.188
+      },
+      "waiting_seconds": 0,
+      "wasm_memory_limit_bytes": 134217728,
+      "watchdog_error": null,
+      "watchdog_scans": 348
+    },
+    {
+      "active_seconds": 3.203,
+      "current_working_set_bytes": 32768,
+      "elapsed_seconds": 5.328,
+      "exit_to_cleanup_seconds": 0.049694,
+      "fuel_limit": 20000000000,
+      "host_process_limit_bytes": 536870912,
+      "input_to_output_seconds": 1.04632,
+      "interpreter_startup_seconds": 2.094,
+      "lifecycle_timing_seconds": {
+        "cleanup_finished": 5.34176,
+        "first_stderr": 3.266818,
+        "first_stdout": 2.191639,
+        "interpreter_ready": 2.105194,
+        "job_assigned": 0.005989,
+        "launch_requested": 0.0,
+        "process_exit_observed": 5.292066,
+        "supervisor_ready": 0.006046,
+        "worker_spawned": 0.005964
+      },
+      "max_scanned_project_bytes": 0,
+      "observed_storage_overshoot_bytes": 0,
+      "output_bytes": 1046,
+      "peak_working_set_bytes": 72970240,
+      "process_cpu_seconds": 0.7969,
+      "session_limit_seconds": 25,
+      "storage_quota_bytes": 2097152,
+      "wait_kind": "resident_inference",
+      "wait_seconds": {
+        "owner_interaction": 0.0,
+        "program_suspended": 0.0,
+        "resident_inference": 0.031
+      },
+      "waiting_seconds": 0,
+      "wasm_memory_limit_bytes": 134217728,
+      "watchdog_error": null,
+      "watchdog_scans": 319
+    }
+  ],
+  "host_active_at_failure": 1,
+  "competition_wait_seconds": 3.0,
+  "cpu_yield_ms": 40.0,
+  "cpu_hash_megabytes": 16,
+  "model_inference": false,
+  "gpu": false
+}

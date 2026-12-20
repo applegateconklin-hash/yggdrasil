@@ -1,0 +1,20 @@
+{
+  "contract": "YGG-046-06C-CPU-TURN-COMPONENTS-1",
+  "synthetic": true,
+  "samples": [
+    {"evidence": "cpu-split-1.json", "baseline_seconds": 0.003962, "competing_seconds": 0.004072, "input_submission_seconds": 0.001969, "output_observation_wait_seconds": 0.002101},
+    {"evidence": "cpu-split-2.json", "baseline_seconds": 0.004069, "competing_seconds": 0.004144, "input_submission_seconds": 0.002149, "output_observation_wait_seconds": 0.001994},
+    {"evidence": "cpu-split-3.json", "baseline_seconds": 0.003879, "competing_seconds": 0.005463, "input_submission_seconds": 0.001876, "output_observation_wait_seconds": 0.003586},
+    {"evidence": "cpu-split-4.json", "baseline_seconds": 0.004229, "competing_seconds": 0.004588, "input_submission_seconds": 0.002216, "output_observation_wait_seconds": 0.002370},
+    {"evidence": "cpu-split-5.json", "baseline_seconds": 0.003901, "competing_seconds": 0.004257, "input_submission_seconds": 0.002210, "output_observation_wait_seconds": 0.002046}
+  ],
+  "observed_ranges_seconds": {
+    "baseline_turn": [0.003879, 0.004229],
+    "competing_turn": [0.004072, 0.005463],
+    "input_submission": [0.001876, 0.002216],
+    "output_observation_wait": [0.001994, 0.003586]
+  },
+  "interpretation": "The previously observed 125.878 ms competing-turn outlier did not recur in these five component samples. Typical component timing does not identify the cause of that prior outlier.",
+  "model_inference": false,
+  "gpu": false
+}

@@ -11,7 +11,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.ginnungagap.tokenizer_process import TokenizerProcess, TokenizerUnavailable
-from yggdrasil.inference import InferenceError, Ollama
+from tools.ginnungagap.budgeted_provider import BudgetedOllama
+from yggdrasil.inference import InferenceError
 from yggdrasil.model_context_budget import fit_request, wire_text
 
 
@@ -66,8 +67,9 @@ def main():
         fixture = json.loads((args.fixtures / "project_continuity_after_unrelated_activity.json")
                              .read_text(encoding="utf-8"))
         request = fixture["request"]
-        provider = Ollama(context_counter=counter,
-                          context_counter_model_sha256=baseline["model"]["model_layer_sha256"])
+        provider = BudgetedOllama.from_counter(
+            counter, port=11434,
+            model_layer_sha256=baseline["model"]["model_layer_sha256"])
         chat_requests = []
         def fake_request(path, payload=None, **_kwargs):
             if path == "/api/show":
@@ -82,9 +84,9 @@ def main():
         config = {"model": request["model"], "context": request["options"]["num_ctx"],
                   "tokens": request["options"]["num_predict"], "timeout": 120,
                   "temperature": request["options"]["temperature"], "thinking": request["think"]}
-        with patch.object(provider, "status", return_value={"reachable": True,
-                                                             "models": [request["model"]]}), \
-             patch.object(provider, "request", side_effect=fake_request):
+        with patch.object(provider.provider, "status", return_value={"reachable": True,
+                                                                      "models": [request["model"]]}), \
+             patch.object(provider.provider, "request", side_effect=fake_request):
             provider.complete(request["messages"][0]["content"],
                               request["messages"][1]["content"], request["format"], config)
             if len(chat_requests) != 1 or counter(wire_text(chat_requests[0])) != expected[
@@ -110,6 +112,20 @@ def main():
         post_close_rejected = True
     else:
         raise RuntimeError("Tokenizer accepted a request after shutdown")
+    with BudgetedOllama.from_assets(
+            port=11434, model_layer_sha256=baseline["model"]["model_layer_sha256"],
+            tokenizer_executable=args.probe_exe, vocabulary=args.vocab,
+            vocabulary_sha256=args.vocab_sha256) as asset_provider:
+        if asset_provider.provider.context_counter is not asset_provider.tokenizer:
+            raise RuntimeError("Asset factory did not bind its persistent counter to Ollama.complete")
+        asset_count = asset_provider.tokenizer(wire_text(request))
+        if asset_count != expected["project_continuity_after_unrelated_activity"][
+                "token_counts"]["wire_json"]:
+            raise RuntimeError("Asset factory counter disagreed with the qualified complete request")
+        asset_worker = asset_provider.tokenizer.process
+    asset_worker_exit = asset_worker.poll()
+    if asset_worker_exit != 0:
+        raise RuntimeError(f"Asset-backed provider worker did not exit cleanly: {asset_worker_exit}")
     result = {"contract": "YGG-046-06C-PERSISTENT-TOKENIZER-1", "synthetic": True,
               "model_layer_sha256": baseline["model"]["model_layer_sha256"],
               "vocab_sha256": args.vocab_sha256, "backend": backend,
@@ -118,6 +134,9 @@ def main():
               "post_close_rejected": post_close_rejected,
               "mock_provider_qualified_request_sent": True,
               "mock_provider_impossible_request_rejected_before_chat": True,
+              "asset_factory_bound_counter_to_complete": True,
+              "asset_factory_request_tokens": asset_count,
+              "asset_factory_worker_exit_code": asset_worker_exit,
               "model_inference": False, "gpu": False}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
