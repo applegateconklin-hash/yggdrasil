@@ -1,7 +1,7 @@
 """Loopback-only JSON API and static browser presentation."""
 
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, closing
 import hashlib
 import io
 import json
@@ -392,15 +392,16 @@ class LocalHandler(BaseHTTPRequestHandler):
             snapshot = root / "world.sqlite3"
             source = sqlite3.connect(sim.store.path.resolve().as_uri() + "?mode=ro", uri=True, timeout=2)
             try:
-                with sqlite3.connect(snapshot) as target:
-                    source.backup(target)
+                with closing(sqlite3.connect(snapshot)) as target:
+                    with target:
+                        source.backup(target)
             finally:
                 source.close()
             with sim.diagnostics.queue.mutex:
                 pending = list(sim.diagnostics.queue.queue)
             diagnostics = []
             if sim.diagnostics.path.is_file():
-                with sim.diagnostics.connect(readonly=True) as records:
+                with closing(sim.diagnostics.connect(readonly=True)) as records:
                     diagnostics = [{"id": key, "collected": collected, "payload": payload}
                                    for key, collected, payload in records.execute(
                                        "SELECT id,collected,payload FROM records ORDER BY id")]
@@ -415,7 +416,7 @@ class LocalHandler(BaseHTTPRequestHandler):
                     diagnostics.append({"id": None, "collected": collected,
                                         "payload": json.dumps(record, ensure_ascii=False)})
             workbook = root / "resident-history.xlsx"
-            with sqlite3.connect(snapshot) as db:
+            with closing(sqlite3.connect(snapshot)) as db:
                 write_workbook(db, workbook, diagnostics=diagnostics,
                                diagnostics_dropped=sim.diagnostics.dropped)
             with self.server.flow:
