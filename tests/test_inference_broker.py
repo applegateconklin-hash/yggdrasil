@@ -19,6 +19,23 @@ from yggdrasil.world_manager import WorldManager, checked_path
 
 
 class BrokerTests(unittest.TestCase):
+    def test_resource_policy_changes_bounded_queue_at_runtime(self):
+        limits={'inference_queue_limit':1,'aging_seconds':15}
+        broker=InferenceBroker(policy_resolver=lambda:limits)
+        broker.register_runtime('i','a','r1','x1');broker.register_runtime('i','b','r2','x2');broker.register_runtime('i','c','r3','x3')
+        entered,release=threading.Event(),threading.Event()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            future=pool.submit(broker.complete,'i','a','r1','x1',0,time.monotonic()+5,
+                               lambda _: (entered.set(),release.wait(3),'active')[-1])
+            self.assertTrue(entered.wait(2))
+            request=Request('i','b','r2','x2',0,time.monotonic()+5,lambda _:'queued')
+            broker.submit(request)
+            with self.assertRaisesRegex(RuntimeError,'queue is full'):
+                broker.submit(Request('i','c','r3','x3',0,time.monotonic()+5,lambda _:'overflow'))
+            release.set();self.assertEqual(future.result(2),'active')
+        self.assertEqual(broker.status()['queue_limit'],1)
+        broker.close()
+
     def test_queue_saturation_is_bounded_and_aged_priority_is_fair(self):
         now = [100.0]
         broker = InferenceBroker(clock=lambda: now[0], aging_seconds=10, max_pending=2)

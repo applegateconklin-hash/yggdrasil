@@ -5,6 +5,7 @@ run in spawned OS processes; they never share a Store, resident, or prompt.
 Their local provider proxy is authenticated loopback IPC to this host, which
 submits each request through the installation's existing InferenceBroker.
 """
+from contextlib import closing
 import multiprocessing
 import os
 import secrets
@@ -17,7 +18,8 @@ from multiprocessing.connection import Client, Listener
 
 from .inference_broker import InferenceBroker
 from .management_projection import Catalog
-from .world_manager import checked_path
+from .world_manager import checked_path, directory, registry_path, readonly
+from .resource_governance import ResourceGovernance
 
 
 def worker_source_identity():
@@ -219,7 +221,7 @@ class _ProcessProxy:
 class ProcessWorldWorkers:
     """Supervise registered worlds in separate OS processes; inference stays host-owned."""
     def __init__(self, base, installation_id, *, provider_factory, broker=None,
-                 worker_options=None, clock=time.monotonic):
+                 worker_options=None, clock=time.monotonic, resources=None):
         self.base = base.resolve()
         self.installation_id = installation_id
         self.provider_factory = provider_factory
@@ -228,6 +230,12 @@ class ProcessWorldWorkers:
         self.owns_broker = broker is None
         self.clock = clock
         self.catalog = Catalog(self.base)
+        self.resources = resources or ResourceGovernance(directory(self.base) / "resource-governance.sqlite3")
+        self.owns_resources = resources is None
+        self.reservations = {}
+        self.primary_reservation = None
+        self.broker.priority_resolver = self._inference_priority
+        self.broker.policy_resolver = self.resources.policy
         self.context = multiprocessing.get_context("spawn")
         self.authkey = secrets.token_bytes(32)
         self.listener = Listener(("127.0.0.1", 0), authkey=self.authkey)
@@ -248,6 +256,33 @@ class ProcessWorldWorkers:
             name="yggdrasil-world-process-monitor", daemon=True)
         self.monitor.start()
 
+    def classification(self, world):
+        item = self._item(world)
+        if item is None:
+            raise ValueError("World is not registered with this installation.")
+        if not item.managed:
+            return "permanent"
+        with closing(readonly(registry_path(self.base))) as db:
+            row = db.execute("SELECT classification FROM world_lab WHERE world=?", (world,)).fetchone()
+        return row[0] if row else "permanent"
+
+    def _inference_priority(self, world, requested):
+        return self.resources.effective_priority(world, self.classification(world), requested)
+
+    def attach_primary(self, world, runtime):
+        """Reserve the existing in-host world without starting or mutating it."""
+        if self.primary_reservation:
+            current = self.resources.reservation(world)
+            if current and current.get("runtime") == runtime:
+                return current
+            self.resources.release(self.primary_reservation)
+            self.primary_reservation = None
+        reservation = self.resources.reserve(world, self.classification(world), "primary-runtime")
+        process = psutil.Process(os.getpid())
+        self.resources.activate(reservation["id"], os.getpid(), process.create_time(), runtime)
+        self.primary_reservation = reservation["id"]
+        return self.resources.reservation(world)
+
     def _monitor_workers(self):
         while not self.monitor_stop.wait(.25):
             with self.lock:
@@ -261,6 +296,9 @@ class ProcessWorldWorkers:
                         try: provider.cancel()
                         except BaseException: pass
                     self.retired.add(world)
+                    reservation = self.reservations.pop(world, None)
+                    if reservation:
+                        self.resources.release(reservation)
 
     def _gateway(self):
         while not self.closed:
@@ -393,21 +431,40 @@ class ProcessWorldWorkers:
             item = self._item(world)
             if item is None: raise ValueError("World is not registered with this installation.")
             path = checked_path(self.base, item)
-            provider = self.provider_factory(world)
-            parent, child = self.context.Pipe(duplex=True)
-            process = self.context.Process(target=_worker_main,
-                args=(str(path), world, self.installation_id, self.worker_options,
-                      self.address, self.authkey, self.source_identity, child),
-                name="yggdrasil-world-" + world[:8], daemon=False)
-            self.providers[world] = provider
-            process.start(); child.close()
-            if not parent.poll(20):
-                self.providers.pop(world, None); parent.close()
-                raise RuntimeError("World worker did not complete its 20-second startup handshake.")
-            hello = parent.recv()
-            if not isinstance(hello, dict) or not hello.get("ready"):
-                process.join(timeout=2); self.providers.pop(world, None); parent.close()
-                raise RuntimeError((hello or {}).get("error", "World worker failed before readiness."))
+            reservation = self.resources.reserve(world, self.classification(world), "world-worker")
+            process = parent = child = None
+            try:
+                provider = self.provider_factory(world)
+                parent, child = self.context.Pipe(duplex=True)
+                process = self.context.Process(target=_worker_main,
+                    args=(str(path), world, self.installation_id, self.worker_options,
+                          self.address, self.authkey, self.source_identity, child),
+                    name="yggdrasil-world-" + world[:8], daemon=False)
+                self.providers[world] = provider
+                process.start(); child.close()
+                if not parent.poll(20):
+                    self.providers.pop(world, None); parent.close()
+                    raise RuntimeError("World worker did not complete its 20-second startup handshake.")
+                hello = parent.recv()
+                if not isinstance(hello, dict) or not hello.get("ready"):
+                    process.join(timeout=2); self.providers.pop(world, None); parent.close()
+                    raise RuntimeError((hello or {}).get("error", "World worker failed before readiness."))
+            except BaseException:
+                if child is not None:
+                    try: child.close()
+                    except OSError: pass
+                if process is not None and process.is_alive():
+                    process.join(timeout=1)
+                    if process.is_alive():
+                        # Do not terminate a process with ambiguous ownership.
+                        reservation = self.resources.reservation(world)
+                        if reservation:
+                            self.resources.activate(reservation["id"], process.pid,
+                                psutil.Process(process.pid).create_time(), "startup-pending")
+                        raise
+                self.providers.pop(world, None)
+                self.resources.release(reservation["id"])
+                raise
             try:
                 actual = psutil.Process(process.pid)
                 created_at = actual.create_time()
@@ -424,17 +481,23 @@ class ProcessWorldWorkers:
                     if parent.poll(10): parent.recv()
                 except (OSError, EOFError): pass
                 process.join(timeout=10); self.providers.pop(world, None); parent.close()
+                self.resources.release(reservation["id"])
                 raise RuntimeError("World worker PID, process creation identity, executable or source fingerprint could not be verified.")
             proxy = _ProcessProxy(world, process, parent, hello)
             proxy.created_at, proxy.executable = created_at, executable
             self.workers[world] = (proxy, process, self.clock())
             try:
+                self.resources.activate(reservation["id"], process.pid, created_at, proxy.runtime_id)
+                self.reservations[world] = reservation["id"]
                 self.broker.register_runtime(self.installation_id, world, proxy.resident_id, proxy.runtime_id)
                 proxy.call("release")
             except BaseException:
                 try: proxy.call("stop")
                 except BaseException: pass
                 process.join(timeout=10)
+                self.resources.release(reservation["id"])
+                self.reservations.pop(world, None)
+                self.workers.pop(world, None)
                 raise
             return self._record(world)
 
@@ -451,6 +514,9 @@ class ProcessWorldWorkers:
                 except OSError: pass
                 self.workers.pop(world, None); self.providers.pop(world, None)
                 self.retired.discard(world)
+                reservation = self.reservations.pop(world, None)
+                if reservation:
+                    self.resources.release(reservation)
                 if operation == "restart": return self.start(world)
                 if operation == "stop": return self._record(world)
                 raise RuntimeError(f"World worker exited unexpectedly (code {process.exitcode}).")
@@ -468,6 +534,9 @@ class ProcessWorldWorkers:
                     raise RuntimeError("World worker is still shutting down; it was not forcibly terminated.")
                 self.workers.pop(world, None); self.providers.pop(world, None)
                 self.retired.discard(world)
+                reservation = self.reservations.pop(world, None)
+                if reservation:
+                    self.resources.release(reservation)
             elif operation == "restart":
                 self.operate(world, "stop")
                 return self.start(world)
@@ -479,6 +548,9 @@ class ProcessWorldWorkers:
         for world in list(self.workers):
             try: self.operate(world, "stop")
             except BaseException as exc: errors.append((world, str(exc)))
+        if self.primary_reservation:
+            self.resources.release(self.primary_reservation)
+            self.primary_reservation = None
         self.closed = True
         self.monitor_stop.set()
         self.monitor.join(timeout=2)

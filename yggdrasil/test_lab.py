@@ -20,8 +20,13 @@ import psutil
 
 from .cognitive import SWITCHES
 from .inference import Ollama, permitted_model
+from .resource_governance import AdmissionRefused
 from .store import FileLease
 from .test_lab_clearance import stable_gpu_baseline
+
+
+class ResourceAdmissionError(ValueError):
+    """A run was refused before a disposable run record was created."""
 
 
 FIXTURES = ("fresh", "journals", "reading", "projects", "intentions_v2")
@@ -116,10 +121,12 @@ def validate_config(value, *, mock_enabled=False):
 
 
 class TestLab:
-    def __init__(self, root, *, mock_enabled=False, project=None):
+    def __init__(self, root, *, mock_enabled=False, project=None, resources=None):
         self.root = Path(root).resolve()
         self.project = Path(project or Path(__file__).resolve().parent.parent).resolve()
         self.mock_enabled = mock_enabled
+        self.resources = resources
+        self.resource_reservation = None
         self.synthetic_gpu = mock_enabled and os.environ.get("YGG_TEST_LAB_SYNTHETIC_GPU") == "1"
         self.lock = Lock()
         self.process = None
@@ -148,6 +155,19 @@ class TestLab:
             return True
         lease.close()
         return False
+
+    def worker_owner(self):
+        path = self.root / "worker-owner.json"
+        try:
+            if self._is_reparse(path):
+                return None
+            record = json.loads(path.read_text(encoding="utf-8"))
+            process = psutil.Process(record["pid"])
+            if not process.is_running() or abs(process.create_time() - record["created_at"]) > 0.01:
+                return None
+            return record
+        except (OSError, ValueError, TypeError, KeyError, psutil.Error):
+            return None
 
     @staticmethod
     def _check(name, state, summary, detail=None, *, start_only=False):
@@ -363,6 +383,8 @@ class TestLab:
         return [{**dict(row), "status": self.status(row["id"])} for row in rows]
 
     def status(self, identifier):
+        if self.resources is not None:
+            self.resources.reconcile()
         identifier = clean_id(identifier)
         path = self.root / "runs" / identifier / "status.json"
         if not path.is_file():
@@ -383,10 +405,10 @@ class TestLab:
                     if attempt == 4:
                         raise
                     time.sleep(.025 * (2 ** attempt))
-        elif (identifier != self.active and result.get("state") in {"starting", "running", "paused"}
-              and not self.worker_busy()):
+        elif (result.get("state") in {"running", "paused"}
+              and (self.worker_owner() or {}).get("run_id") != identifier):
             result["state"] = "INTERRUPTED"
-            result["error"] = "The prior Test Lab worker stopped; partial evidence was retained."
+            result["error"] = "No verified worker lease owns this run; partial evidence was retained."
             path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
         def regular_file(candidate):
             try:
@@ -552,6 +574,12 @@ class TestLab:
                     raise ValueError("Local Ollama is unavailable. Start Ollama, then retry Test Lab.")
                 if config["model"] not in inventory["models"]:
                     raise ValueError("The selected model is not installed locally. No model will be downloaded.")
+            reservation = None
+            if self.resources is not None:
+                try:
+                    reservation = self.resources.reserve("testlab-" + uuid4().hex, "test_lab", "test-lab")
+                except AdmissionRefused as exc:
+                    raise ResourceAdmissionError(f"Resource admission refused this experiment: {exc}") from exc
             identifier = uuid4().hex
             directory = self.root / "runs" / identifier
             directory.mkdir()
@@ -583,8 +611,27 @@ class TestLab:
                 self._write_pre_ready_failure(directory, config, "SPAWN_FAILED", message)
                 db.execute("UPDATE runs SET state='BLOCKED' WHERE id=?", (identifier,))
                 db.commit()
+                if reservation:
+                    self.resources.release(reservation["id"])
                 raise ValueError(message) from exc
             self.active = identifier
+            # Bind the reservation to the child as soon as Popen returns. A
+            # parent/backend crash during the readiness window must not make a
+            # still-live disposable worker disappear from host accounting.
+            if reservation and self.process.poll() is None:
+                try:
+                    process = psutil.Process(self.process.pid)
+                    self.resources.activate(reservation["id"], process.pid, process.create_time(), identifier)
+                    self.resource_reservation = reservation["id"]
+                except Exception as exc:
+                    self.process.terminate()
+                    try:
+                        self.process.wait(timeout=3)
+                    except subprocess.TimeoutExpired:
+                        self.process.kill()
+                        self.process.wait(timeout=3)
+                    self.resources.release(reservation["id"])
+                    raise ValueError(f"Resource reservation could not bind to the Test Lab worker: {exc}") from exc
             ready = directory / "worker-ready"
             deadline = time.monotonic() + 15
             while not ready.is_file() and self.process.poll() is None and time.monotonic() < deadline:
@@ -612,7 +659,11 @@ class TestLab:
                 message = self._write_pre_ready_failure(directory, config, code, fallback)
                 db.execute("UPDATE runs SET state='BLOCKED' WHERE id=?", (identifier,))
                 db.commit()
+                if reservation:
+                    self.resources.release(reservation["id"])
                 raise ValueError(message)
+            if reservation and self.process.poll() is not None:
+                self.resources.release(reservation["id"])
         return {"id": identifier, "duplicate": False}
 
     @staticmethod
@@ -665,6 +716,29 @@ class TestLab:
                 temporary.write_text(json.dumps({"command": command}) + "\n", encoding="utf-8")
                 temporary.replace(path)
         return {"id": identifier, "requested": command}
+
+    def remote_control(self, identifier, command):
+        """Control a leased run across management-process restarts without signaling it."""
+        identifier = clean_id(identifier)
+        if command not in {"pause", "resume", "cancel"}:
+            raise ValueError("Unsupported remote Test Lab control.")
+        if not self.worker_busy():
+            raise ValueError("No Test Lab worker lease is active. Refresh the run history.")
+        owner = self.worker_owner()
+        if not owner or owner.get("run_id") != identifier:
+            raise ValueError("The active Test Lab lease belongs to another or unverified run.")
+        status = self.status(identifier)
+        if status.get("state") not in {"starting", "running", "paused"}:
+            raise ValueError("That experiment is no longer active.")
+        if command == "pause" and status.get("state") == "paused":
+            return {"id": identifier, "requested": "pause", "already_applied": True}
+        if command == "resume" and status.get("state") != "paused":
+            raise ValueError("Only a paused experiment can be resumed.")
+        path = self._checked_run_directory(identifier) / "control.json"
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(json.dumps({"command": command}) + "\n", encoding="utf-8")
+        temporary.replace(path)
+        return {"id": identifier, "requested": command, "worker_lease_verified": True}
 
     def export(self, identifier, item):
         identifier = clean_id(identifier)

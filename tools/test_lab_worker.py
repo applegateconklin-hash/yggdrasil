@@ -680,6 +680,10 @@ def main():
                 gpu_baseline = stable_gpu_baseline()
                 write_json(root / "gpu_baseline.json", gpu_baseline)
         lease = FileLease(root.parent.parent / "worker.lock")
+        worker_process = psutil.Process(os.getpid())
+        owner_path = root.parent.parent / "worker-owner.json"
+        write_json(owner_path, {"run_id": root.name, "pid": os.getpid(),
+                                "created_at": worker_process.create_time()})
         (root / "worker-ready").write_text("ready\n", encoding="ascii")
     except BaseException as exc:
         status.update(state="BLOCKED", error=f"{type(exc).__name__}: {exc}",
@@ -827,6 +831,12 @@ def main():
         report(root, config, status)
         control.update(**status)
         seal(root)
+        try:
+            owner = json.loads(owner_path.read_text(encoding="utf-8"))
+            if owner.get("run_id") == root.name and owner.get("pid") == os.getpid():
+                owner_path.unlink()
+        except (OSError, ValueError, TypeError):
+            pass
     lease.close()
     return 0 if status["state"] == "COMPLETE" else 1
 

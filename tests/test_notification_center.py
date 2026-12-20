@@ -1,0 +1,69 @@
+from contextlib import closing
+from datetime import datetime, timezone
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+
+from yggdrasil.management_projection import Catalog
+from yggdrasil.notification_center import NotificationCenter
+from yggdrasil.store import Store
+from yggdrasil.world_manager import WorldManager
+
+
+class NotificationTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.base = root / "world.sqlite3"
+        with closing(Store(self.base)) as store, store.transaction() as db:
+            self.world, self.resident = store.world_id, store.resident_id
+            state = store.state(db)
+            state["identity"] = {"id": self.resident, "name": "Mock Rowan"}
+            store.save(db, state)
+            store.event(db, state, "inhabitant", "mail_send", "I found a note.",
+                        recipient="matthew", body="private text")
+            store.event(db, state, "inhabitant", "write", "A document title")
+        with closing(WorldManager(self.base)):
+            pass
+        self.catalog = Catalog(self.base)
+        self.center = NotificationCenter(root / "notifications.sqlite3",
+            clock=lambda: datetime(2026, 12, 20, 12, tzinfo=timezone.utc).isoformat())
+
+    def test_ingestion_is_deduplicated_and_private_content_is_opt_in(self):
+        self.assertEqual(self.center.ingest(self.catalog, [self.world], lambda _: {"state": "running"}), 2)
+        self.assertEqual(self.center.ingest(self.catalog, [self.world], lambda _: {"state": "running"}), 0)
+        rows = self.center.list()
+        self.assertEqual(len(rows), 2)
+        self.assertTrue(all("private text" not in row["summary"] for row in rows))
+        mail = next(row for row in rows if row["category"] == "resident_message")
+        pref = {"world": self.world, "resident": self.resident, "category": "resident_message",
+                "enabled": True, "quiet_start": "22:00", "quiet_end": "07:00",
+                "priority": "high", "private_content": True}
+        self.center.configure(pref)
+        self.assertEqual(self.center.preferences([self.world])[-1]["world"], self.world)
+        self.assertEqual(mail["source_event"], 1)
+
+    def test_disabled_category_and_unread_state(self):
+        pref = {"world": self.world, "resident": None, "category": "new_creation",
+                "enabled": False, "quiet_start": None, "quiet_end": None,
+                "priority": "normal", "private_content": False}
+        self.center.configure(pref)
+        self.center.ingest(self.catalog, [self.world])
+        rows = self.center.list()
+        self.assertFalse(any(row["category"] == "new_creation" for row in rows))
+        result = self.center.acknowledge([rows[0]["id"]])
+        self.assertEqual(result["marked_read"], 1)
+        self.assertFalse(any(row["unread"] for row in self.center.list(unread_only=True)))
+
+    def test_quiet_time_and_priority_validation(self):
+        value = {"world": self.world, "resident": None, "category": "resident_message",
+                 "enabled": True, "quiet_start": "22:00", "quiet_end": "07:00",
+                 "priority": "high", "private_content": False}
+        self.assertEqual(self.center.configure(value), value)
+        with self.assertRaises(ValueError):
+            self.center.configure({**value, "quiet_start": "26:00"})
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -83,6 +83,37 @@ class TestLabTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "controlled disposable"):
             run_until_actions(SimpleNamespace(controlled=True), target=201, allow_small=True)
 
+    def test_global_resource_admission_refuses_test_lab_without_creating_run(self):
+        from yggdrasil.resource_governance import ResourceGovernance
+        governance=ResourceGovernance(self.root/'resources.sqlite3')
+        policy=governance.policy();policy['max_running_worlds']=1
+        governance.configure(policy)
+        governance.reserve('primary-world','permanent','primary-runtime')
+        lab=TestLab(self.root/'guarded-lab',mock_enabled=True,resources=governance)
+        saved=lab.save({'config':config()})
+        with self.assertRaisesRegex(ValueError,'Resource admission refused'):
+            lab.start({'config_id':saved['id'],'request_id':'c'*32})
+        self.assertEqual(lab.runs(),[])
+
+    def test_test_lab_reservation_binds_to_worker_before_readiness_completion(self):
+        from yggdrasil.resource_governance import ResourceGovernance
+        governance=ResourceGovernance(self.root/'worker-resources.sqlite3')
+        lab=TestLab(self.root/'reserved-lab',mock_enabled=True,resources=governance)
+        saved=lab.save({'config':config()})
+        started=lab.start({'config_id':saved['id'],'request_id':'d'*32})
+        reservation=next(item for item in governance.status()['world_workers']['items']
+                         if item['classification']=='test_lab')
+        self.assertEqual(reservation['state'],'active')
+        self.assertEqual(reservation['pid'],lab.process.pid)
+        self.assertEqual(reservation['runtime'],started['id'])
+        deadline=time.monotonic()+20
+        while time.monotonic()<deadline and lab.status(started['id']).get('state') not in {'COMPLETE','BLOCKED','CANCELLED'}:
+            time.sleep(.02)
+        self.assertEqual(lab.status(started['id']).get('state'),'COMPLETE')
+        lab.process.wait(timeout=5)
+        governance.reconcile()
+        self.assertFalse(governance.status()['world_workers']['items'])
+
     def test_direct_worker_rejects_untyped_configuration(self):
         run = self.root / "lab" / "runs" / ("b" * 32)
         run.mkdir(parents=True)
