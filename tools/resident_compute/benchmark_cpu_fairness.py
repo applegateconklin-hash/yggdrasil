@@ -1,0 +1,118 @@
+"""Bounded CPU fairness probe with three disposable CPython-WASI residents."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+import tempfile
+import time
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+
+from resident_compute.adapter import ExecutionAdapterV1
+from resident_compute.admission import HostAdmission
+from resident_compute.runtime import Limits, WasiRuntime
+
+ASSETS = ROOT / "resident_compute" / ".runtime" / "python-wasi"
+CPU_SOURCE = "print('cpu-ready', flush=True)\nx = 0\nwhile True:\n    x = (x * 1664525 + 1013904223) & 0xffffffff\n"
+INTERACTIVE_SOURCE = "print('ready', flush=True)\nvalue = input('turn> ')\nprint('echo:' + value, flush=True)\n"
+
+
+def wait_state(adapter, execution_id, expected, timeout=12):
+    until = time.monotonic() + timeout
+    last = None
+    while time.monotonic() < until:
+        last = adapter.inspect_execution(adapter.context(), execution_id)
+        if last["state"] in expected:
+            return last
+        time.sleep(.02)
+    raise TimeoutError(f"Execution did not reach {expected}: {last and last['state']}")
+
+
+def wait_output(adapter, execution_id, marker, timeout=12):
+    until = time.monotonic() + timeout
+    while time.monotonic() < until:
+        result = adapter.read_output(adapter.context(), execution_id)
+        if marker in "".join(item["text"] for item in result["events"]):
+            return
+        time.sleep(.02)
+    raise TimeoutError(f"Execution did not print {marker!r}")
+
+
+def main():
+    source = WasiRuntime(None, ASSETS / "python.wasm", ASSETS / "lib")
+    if not source.available():
+        raise RuntimeError("Pinned CPython-WASI runtime is unavailable")
+    limits = Limits(wall_seconds=8, session_seconds=20, idle_seconds=12,
+                    fuel=20_000_000_000, concurrent_programs=1)
+    with tempfile.TemporaryDirectory(prefix="ygg-046-06c-fairness-") as temporary:
+        root = Path(temporary)
+        ledger = HostAdmission(root / "admission.sqlite3", host_programs=3,
+                               per_world=3, per_resident=1)
+        environments = []
+        try:
+            for index, body in enumerate((CPU_SOURCE, CPU_SOURCE, INTERACTIVE_SOURCE)):
+                resident = f"synthetic-resident-{index}"
+                runtime = WasiRuntime(None, ASSETS / "python.wasm", ASSETS / "lib", limits)
+                adapter = ExecutionAdapterV1.create_environment(
+                    root / resident, "synthetic-installation", "synthetic-world", resident,
+                    runtime=runtime, limits=limits)
+                adapter.configure_admission(ledger, runtime_incarnation=f"fairness-{index}")
+                project = adapter.create_project(adapter.context(), f"job-{index}")["project_id"]
+                adapter.write_file(adapter.context(), project, "main.py", body)
+                environments.append((adapter, project))
+            interactive, _ = environments[2]
+            started = time.monotonic()
+            interactive_execution = interactive.execute(interactive.context(), environments[2][1],
+                                                        "main.py")["execution_id"]
+            wait_state(interactive, interactive_execution, {"waiting_for_input"})
+            ready_seconds = time.monotonic() - started
+            executions = [adapter.execute(adapter.context(), project, "main.py")["execution_id"]
+                          for adapter, project in environments[:2]] + [interactive_execution]
+            for index in range(2):
+                wait_output(environments[index][0], executions[index], "cpu-ready")
+            assert ledger.snapshot()["host_active"] == 3
+            competing_states = [environments[index][0].inspect_execution(
+                environments[index][0].context(), executions[index])["state"] for index in range(2)]
+            if any(state in {"completed", "execution_timeout", "runtime_error", "failed"}
+                   for state in competing_states):
+                raise AssertionError("A CPU workload ended before the interactive input")
+            before = time.monotonic()
+            interactive.supply_input(interactive.context(), executions[2], "hello")
+            finished = wait_state(interactive, executions[2], {"completed", "runtime_error", "failed"})
+            interaction_seconds = time.monotonic() - before
+            output = interactive.read_output(interactive.context(), executions[2])
+            output_text = "".join(item["text"] for item in output["events"])
+            if finished["state"] != "completed" or "echo:hello" not in output_text:
+                raise AssertionError("Interactive resident did not complete while CPU guests competed")
+            cpu_samples = []
+            for index in range(2):
+                adapter, _ = environments[index]
+                adapter.terminate(adapter.context(), executions[index])
+                state = wait_state(adapter, executions[index],
+                                   {"user_cancelled", "cancelled", "execution_timeout",
+                                    "completed", "runtime_error", "failed"})
+                cpu_samples.append({"resident": index, "state": state["state"],
+                                    "process_cpu_seconds": state["usage"].get("process_cpu_seconds"),
+                                    "elapsed_seconds": state["usage"].get("elapsed_seconds")})
+            report = {"contract": "YGG-046-06C-CPU-FAIRNESS-1", "synthetic": True,
+                      "runtime": "pinned CPython-WASI", "cpu_programs": 2,
+                      "interactive_programs": 1, "host_slots": 3,
+                      "interactive_prompt_seconds_before_competition": round(ready_seconds, 4),
+                      "interactive_turn_seconds_with_competition": round(interaction_seconds, 4),
+                      "cpu_states_at_input": competing_states,
+                      "cpu_programs_usage": cpu_samples,
+                      "host_active_after_shutdown": ledger.snapshot()["host_active"],
+                      "model_inference": False, "gpu": False}
+            destination = ROOT / "evidence" / "046-06c" / "cpu-fairness.json"
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps(report))
+        finally:
+            for adapter, _ in environments:
+                adapter.destroy_disposable_environment()
+
+
+if __name__ == "__main__":
+    main()
