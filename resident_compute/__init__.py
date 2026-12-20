@@ -11,6 +11,6 @@ __all__ += ["ResidentComputeBridgeV1", "Principal"]
 from .admission import HostAdmission
 __all__ += ["HostAdmission"]
 
-from .player import OwnerGameBridgeV1, MockPlayerAuthorization
+from .player import OwnerGameBridgeV1, MockPlayerAuthorization, MockGameSharing
 from .project_state import ProjectStateV1
 __all__ += ["OwnerGameBridgeV1", "MockPlayerAuthorization", "ProjectStateV1"]

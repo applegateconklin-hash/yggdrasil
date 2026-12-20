@@ -16,12 +16,12 @@
         "result": {
           "contract_version": 1,
           "operation": "capabilities",
-          "operation_id": "02b29df8d58a42759f8e84db0c53e1be",
+          "operation_id": "97b8eaf084964e3aa2af196e2e0a16e6",
           "request_id": "discover",
           "installation_id": "synthetic-install",
           "world_id": "synthetic-world",
           "resident_id": "resident-sol",
-          "environment_id": "6316496f6f005194a50e7112257a8813",
+          "environment_id": "2ca337e1a4b25979a9f4d11d928b3a67",
           "runtime_incarnation": "runtime-incarnation-1",
           "runtime": "cpython-wasi/3.13.15",
           "sandbox_available": true,
@@ -60,14 +60,14 @@
         "result": {
           "contract_version": 1,
           "operation": "create_project",
-          "operation_id": "8757067be0ab419d9958a7227caab999",
+          "operation_id": "bc625dd8be574731af62daa781d23ed5",
           "request_id": "project",
           "installation_id": "synthetic-install",
           "world_id": "synthetic-world",
           "resident_id": "resident-sol",
-          "environment_id": "6316496f6f005194a50e7112257a8813",
+          "environment_id": "2ca337e1a4b25979a9f4d11d928b3a67",
           "runtime_incarnation": "runtime-incarnation-1",
-          "project_id": "6f5b05e9ff75409d91fa6e0432dac2a1",
+          "project_id": "f720954dc2244d838df76eed0d10e8e4",
           "name": "Lantern Quest"
         }
       }
@@ -90,18 +90,35 @@
       "step": "subsystem_process_restart",
       "result": {
         "new_process": true,
-        "project_id": "6f5b05e9ff75409d91fa6e0432dac2a1",
+        "project_id": "f720954dc2244d838df76eed0d10e8e4",
         "project_purpose": "A short puzzle game authored for this demonstration",
         "execution_state": "waiting_for_input",
         "recovered_game_output": "LANTERN QUEST\nProgress restored. Type reset to replay.\n> "
       }
     },
     {
+      "step": "publish_playable_revision",
+      "receipt": {
+        "published": true,
+        "world_id": "synthetic-world",
+        "project_id": "f720954dc2244d838df76eed0d10e8e4",
+        "revision_id": "c480803e4e4048ad90ca82942f7f5a36"
+      },
+      "available_games": [
+        {
+          "project_id": "f720954dc2244d838df76eed0d10e8e4",
+          "name": "Lantern Quest",
+          "revision_id": "c480803e4e4048ad90ca82942f7f5a36",
+          "created_utc": "2026-12-20T02:20:32.216+00:00"
+        }
+      ]
+    },
+    {
       "step": "resident_revisions",
       "revision_ids": [
-        "c81cb036f9e54e719d1c60691498cccd",
-        "96d1af956bc546678fef9a1d168d083c",
-        "a3530a90d9e0482ba4ab85a5574c0654"
+        "a12bc6c326764d7ba8877539eb5ac5b9",
+        "3c8f201e495043daaff6d9c941347959",
+        "c480803e4e4048ad90ca82942f7f5a36"
       ]
     },
     {
@@ -113,10 +130,10 @@
       "save": {
         "saved": true,
         "path": "save.json",
-        "session_id": "0dbed65dd78f479da3200724af1023d1",
+        "session_id": "5cee744cafb94fa2bf60b9d5c94ff06f",
         "state": "completed",
         "kind": "game_authored_file",
-        "revision_id": "3eaa9979749e41c6a0f286d7bce0bb78",
+        "revision_id": "392aa7703d9846168f7f25a3d08c61ac",
         "project_hash": "c0515169f18dcc0ac1ad157a72bcadc5d9a5bfd917e58e0ebf3aa90f98b2ff94"
       },
       "output": "Progress restored. Type reset to replay.\n> "

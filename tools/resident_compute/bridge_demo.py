@@ -2,7 +2,7 @@
 import json, subprocess, sys, tempfile, time, uuid
 from pathlib import Path
 from resident_compute import (ExecutionAdapterV1, Principal, ResidentComputeBridgeV1,
-    WasiRuntime, OwnerGameBridgeV1, MockPlayerAuthorization)
+    WasiRuntime, OwnerGameBridgeV1, MockPlayerAuthorization, MockGameSharing)
 ROOT=Path(__file__).resolve().parents[2]
 ASSETS=ROOT/"resident_compute"/".runtime"
 RUNTIME=WasiRuntime(ASSETS/"wasmtime/wasmtime-v51.0.2-x86_64-windows/wasmtime.exe",ASSETS/"python-wasi/python.wasm",ASSETS/"python-wasi/lib")
@@ -102,7 +102,12 @@ def run(destination):
    revised=complete.replace("command == 'cross'","command in {'cross', 'win'}")
    bridge.dispatch("file_edit",{"project_id":pid,"path":"main.py","expected_sha256":file["sha256"],"start_line":1,"end_line":file["total_lines"],"replacement":revised},"rule-change")
    rev3=bridge.dispatch("revision_save",{"project_id":pid,"label":"alternate victory command"},"revision-3")["result"]["revision_id"]
-   owner=OwnerGameBridgeV1(adapter,root/"players",RUNTIME,MockPlayerAuthorization())
+   sharing=MockGameSharing()
+   owner=OwnerGameBridgeV1(adapter,root/"players",RUNTIME,MockPlayerAuthorization(),sharing)
+   published=owner.publish(adapter.context("publish-owner-game"),pid,rev3)
+   available=owner.shared_games(adapter.context("list-published-games"))["games"]
+   assert any(game["project_id"]==pid and game["revision_id"]==rev3 for game in available),available
+   events.append({"step":"publish_playable_revision","receipt":published,"available_games":available})
    game=owner.start(adapter.context("owner-list"),pid,rev3,"owner-mock");sid=game["session_id"]
    try:
     play=owner.run(sid);peid=play["execution_id"]

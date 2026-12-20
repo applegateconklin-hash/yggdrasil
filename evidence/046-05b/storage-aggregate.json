@@ -8,29 +8,29 @@
   "persisted_project_bytes": 99,
   "persisted_file_count": 1,
   "usage": {
-    "active_seconds": 0.391,
+    "active_seconds": 0.609,
     "current_working_set_bytes": 32768,
-    "elapsed_seconds": 2.375,
-    "exit_to_cleanup_seconds": 0.043706,
+    "elapsed_seconds": 2.718,
+    "exit_to_cleanup_seconds": 0.045353,
     "fuel_limit": 10000000000,
     "host_process_limit_bytes": 536870912,
     "input_to_output_seconds": null,
-    "interpreter_startup_seconds": 1.984,
+    "interpreter_startup_seconds": 2.109,
     "lifecycle_timing_seconds": {
-      "cleanup_finished": 2.381212,
-      "first_stderr": 2.283703,
-      "interpreter_ready": 1.998254,
-      "job_assigned": 0.011106,
+      "cleanup_finished": 2.715401,
+      "first_stderr": 2.616977,
+      "interpreter_ready": 2.112894,
+      "job_assigned": 0.006284,
       "launch_requested": 0.0,
-      "process_exit_observed": 2.337506,
-      "supervisor_ready": 0.011173,
-      "worker_spawned": 0.011078
+      "process_exit_observed": 2.670048,
+      "supervisor_ready": 0.006347,
+      "worker_spawned": 0.006257
     },
     "max_scanned_project_bytes": 0,
     "observed_storage_overshoot_bytes": 0,
     "output_bytes": 491,
     "peak_working_set_bytes": 72261632,
-    "process_cpu_seconds": 0.3438,
+    "process_cpu_seconds": 0.3281,
     "session_limit_seconds": 3600.0,
     "storage_quota_bytes": 2097152,
     "wait_kind": null,
@@ -42,6 +42,6 @@
     "waiting_seconds": 0,
     "wasm_memory_limit_bytes": 134217728,
     "watchdog_error": null,
-    "watchdog_scans": 225
+    "watchdog_scans": 257
   }
 }

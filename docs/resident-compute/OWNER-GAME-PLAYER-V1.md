@@ -1,9 +1,10 @@
 # OwnerGamePlayerV1
 
-Contract ID `YGG-046-05B-PLAYER-001`, revision 1. `OwnerGameBridgeV1` exposes a mock-authorized player interface over immutable resident revisions. It is independent of WATCHTOWER routes and Android code.
+Contract ID `YGG-046-05B-PLAYER-001`, revision 1. `OwnerGameBridgeV1` exposes an explicit mock publication and mock-authorized player interface over immutable resident revisions. It is independent of WATCHTOWER routes and Android code. Only revisions published to the synthetic world-scoped `MockGameSharing` registry appear in `shared_games` or may start an owner session.
 
 | Operation | Behavior |
 | --- | --- |
+| `publish(identity, project_id, revision_id)` | Verifies source identity and revision, then publishes that exact immutable revision to the mock world-scoped game registry. |
 | `shared_games(identity)` | Lists bounded playable project/revision pairs available to the supplied synthetic world context. |
 | `start(identity, project_id, revision_id, owner_id)` | Checks the mock authorization provider and copies that revision into a fresh, owner-attributed disposable environment. |
 | `run(session_id, entry)` | Starts an independent Python session classified as waiting for owner interaction. |

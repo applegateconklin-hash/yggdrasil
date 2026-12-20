@@ -10,19 +10,49 @@ class MockPlayerAuthorization:
         if not self.allowed:raise AdapterError("forbidden","Owner gameplay grant denied")
         return True
 
+class MockGameSharing:
+    """Synthetic world-scoped publication registry for immutable revisions."""
+    def __init__(self):self._published={}
+    def publish(self,world_id,resident_id,project_id,revision_id):
+        key=(world_id,project_id,revision_id)
+        self._published[key]=resident_id
+        return {"published":True,"world_id":world_id,"project_id":project_id,"revision_id":revision_id}
+    def contains(self,world_id,project_id,revision_id):
+        return (world_id,project_id,revision_id) in self._published
+    def list(self,world_id):
+        return [{"world_id":world,"project_id":project,"revision_id":revision,"resident_id":resident}
+                for (world,project,revision),resident in self._published.items() if world==world_id]
+
 class OwnerGameBridgeV1:
     """Each player session gets a disposable environment populated from a revision."""
-    def __init__(self,source:ExecutionAdapterV1,root:Path,runtime,authorization:MockPlayerAuthorization):
-        self.source,self.root,self.runtime,self.authorization=source,Path(root),runtime,authorization;self.sessions={}
+    def __init__(self,source:ExecutionAdapterV1,root:Path,runtime,authorization:MockPlayerAuthorization,
+                 sharing:MockGameSharing|None=None):
+        self.source,self.root,self.runtime,self.authorization=source,Path(root),runtime,authorization
+        self.sharing=sharing or MockGameSharing();self.sessions={}
     def _context(self,ctx):
         return self.source.context("player-"+uuid.uuid4().hex,ctx.runtime_incarnation)
+    def publish(self,ctx,project_id,revision_id):
+        self.source._check(ctx)
+        self.source._revision(project_id,revision_id)
+        return self.sharing.publish(ctx.world_id,ctx.resident_id,project_id,revision_id)
     def shared_games(self,ctx):
-        games=[]
-        for project in self.source.list_projects(self._context(ctx))["projects"]:
-            revisions=self.source.list_revisions(self._context(ctx),project["id"])["revisions"]
-            for revision in revisions:games.append({"project_id":project["id"],"name":project["name"],"revision_id":revision["id"],"created_utc":revision["created_utc"]})
+        self.source._check(ctx)
+        published=self.sharing.list(ctx.world_id);games=[]
+        projects={project["id"]:project["name"] for project in self.source.list_projects(ctx)["projects"]}
+        for entry in published:
+            if entry["project_id"] not in projects:continue
+            try:
+                revisions=self.source.list_revisions(self._context(ctx),entry["project_id"])["revisions"]
+            except AdapterError:
+                continue
+            revision=next((item for item in revisions if item["id"]==entry["revision_id"]),None)
+            if revision:
+                games.append({"project_id":entry["project_id"],"name":projects[entry["project_id"]],
+                              "revision_id":revision["id"],"created_utc":revision["created_utc"]})
         return {"games":games[:64]}
     def start(self,ctx,project_id,revision_id,owner_id):
+        if not self.sharing.contains(ctx.world_id,project_id,revision_id):
+            raise AdapterError("not_shared","This project revision is not published for owner play")
         self.authorization.authorize(owner_id,ctx.world_id,project_id,revision_id)
         files=self.source._revision(project_id,revision_id)
         session=uuid.uuid4().hex; env=ExecutionAdapterV1.create_environment(self.root,ctx.installation_id,ctx.world_id,"owner-"+owner_id,self.runtime,disposable=True,request_id="player-"+session)
