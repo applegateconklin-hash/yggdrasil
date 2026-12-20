@@ -6,10 +6,12 @@ import json
 from pathlib import Path
 import sys
 import time
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.ginnungagap.tokenizer_process import TokenizerProcess, TokenizerUnavailable
+from yggdrasil.inference import InferenceError, Ollama
 from yggdrasil.model_context_budget import fit_request, wire_text
 
 
@@ -61,6 +63,43 @@ def main():
                                  "count_seconds": round(count_seconds, 6),
                                  "fitted_wire_tokens": receipt["wire_tokens"],
                                  "removed": receipt["removed"]})
+        fixture = json.loads((args.fixtures / "project_continuity_after_unrelated_activity.json")
+                             .read_text(encoding="utf-8"))
+        request = fixture["request"]
+        provider = Ollama(context_counter=counter,
+                          context_counter_model_sha256=baseline["model"]["model_layer_sha256"])
+        chat_requests = []
+        def fake_request(path, payload=None, **_kwargs):
+            if path == "/api/show":
+                return {"model_info": {"synthetic": True},
+                        "modelfile": "FROM C:/fixture/blobs/sha256-" +
+                        baseline["model"]["model_layer_sha256"],
+                        "thinking": {"values": ["low"]}}
+            if path == "/api/chat":
+                chat_requests.append(payload)
+                return {"done": True, "message": {"content": '{"choice":"idle"}'}}
+            raise RuntimeError("Unexpected provider request")
+        config = {"model": request["model"], "context": request["options"]["num_ctx"],
+                  "tokens": request["options"]["num_predict"], "timeout": 120,
+                  "temperature": request["options"]["temperature"], "thinking": request["think"]}
+        with patch.object(provider, "status", return_value={"reachable": True,
+                                                             "models": [request["model"]]}), \
+             patch.object(provider, "request", side_effect=fake_request):
+            provider.complete(request["messages"][0]["content"],
+                              request["messages"][1]["content"], request["format"], config)
+            if len(chat_requests) != 1 or counter(wire_text(chat_requests[0])) != expected[
+                    "project_continuity_after_unrelated_activity"]["token_counts"]["wire_json"]:
+                raise RuntimeError("Mock provider did not send the qualified fitted request")
+            config["context"] = 200
+            try:
+                provider.complete(request["messages"][0]["content"],
+                                  request["messages"][1]["content"], request["format"], config)
+            except InferenceError:
+                pass
+            else:
+                raise RuntimeError("Mock provider accepted an impossible context")
+            if len(chat_requests) != 1:
+                raise RuntimeError("Provider contacted mock chat for impossible context")
         backend = counter.backend
     exit_code = worker.poll()
     if exit_code != 0:
@@ -77,6 +116,8 @@ def main():
               "startup_seconds": round(startup, 6), "measurements": measurements,
               "worker_exit_code": exit_code, "digest_mismatch_rejected": digest_mismatch_rejected,
               "post_close_rejected": post_close_rejected,
+              "mock_provider_qualified_request_sent": True,
+              "mock_provider_impossible_request_rejected_before_chat": True,
               "model_inference": False, "gpu": False}
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
