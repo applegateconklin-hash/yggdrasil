@@ -5,6 +5,7 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 from tests.support import MockProvider
 from tools.mimir_accelerated import VirtualClock
@@ -125,6 +126,13 @@ class ProspectiveTests(unittest.TestCase):
         revision = self.store.db.execute("SELECT operation,status,evidence_event FROM prospective_revisions "
                                          "WHERE intention_id=? ORDER BY id DESC LIMIT 1", (intention,)).fetchone()
         self.assertEqual(tuple(revision), ("complete", "completed", rest))
+
+    def test_explicit_and_companion_creation_share_active_limit(self):
+        self.author()
+        with patch.object(prospective, "MAX_ACTIVE", 1):
+            self.drive("intent_start", title="Second", body="Visit another garden.")
+            self.drive("idle", prospective={"operation": "create", "wording": "Visit another garden."})
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM prospective_intentions").fetchone()[0], 1)
 
     def test_h_competing_intentions_and_l_cooldown(self):
         first = self.author("I want to rest in the garden.", "garden")

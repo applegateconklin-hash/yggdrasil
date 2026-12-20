@@ -372,6 +372,10 @@ class Actions:
             if source:
                 event_details["reading_source"] = source
         if kind in {"intent_start", "intent_update"}:
+            if kind == "intent_start" and prospective_enabled and db.execute(
+                    "SELECT count(*) FROM prospective_intentions p JOIN intentions i ON i.id=p.id "
+                    "WHERE p.actor=? AND i.status='active'", (self.store.resident_id,)).fetchone()[0] >= prospective.MAX_ACTIVE:
+                raise Rejected("Review existing intentions before adding more active ones.")
             intent = self.prepare_intention(db, target, data, name, body, offered)
             if kind == "intent_update" and db.execute(
                     "SELECT 1 FROM prospective_intentions WHERE id=? AND actor=?",
