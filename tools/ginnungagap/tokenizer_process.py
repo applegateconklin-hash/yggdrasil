@@ -64,23 +64,27 @@ class TokenizerProcess:
             raise TokenizerUnavailable("Tokenizer returned a non-object response")
         return result
 
+    def _request(self, payload: dict) -> dict:
+        if self.process is None or self.process.poll() is not None or self.process.stdin is None:
+            raise TokenizerUnavailable("Tokenizer process is unavailable")
+        try:
+            self.process.stdin.write(json.dumps(payload, ensure_ascii=False) + "\n")
+            self.process.stdin.flush()
+        except OSError as exc:
+            self._abort()
+            raise TokenizerUnavailable("Tokenizer request failed") from exc
+        try:
+            result = self._next()
+        except TokenizerUnavailable:
+            self._abort()
+            raise
+        return result
+
     def __call__(self, text: str) -> int:
         if not isinstance(text, str) or len(text.encode("utf-8")) > 4 * 1024 * 1024:
             raise ValueError("Tokenizer input exceeds 4 MiB")
         with self._lock:
-            if self.process is None or self.process.poll() is not None or self.process.stdin is None:
-                raise TokenizerUnavailable("Tokenizer process is unavailable")
-            try:
-                self.process.stdin.write(json.dumps({"text": text}, ensure_ascii=False) + "\n")
-                self.process.stdin.flush()
-            except OSError as exc:
-                self._abort()
-                raise TokenizerUnavailable("Tokenizer request failed") from exc
-            try:
-                result = self._next()
-            except TokenizerUnavailable:
-                self._abort()
-                raise
+            result = self._request({"text": text})
             count = result.get("token_count")
             if type(count) is not int or count < 0:
                 self._abort()

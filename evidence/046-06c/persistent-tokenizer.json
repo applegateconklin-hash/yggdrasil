@@ -2,21 +2,21 @@
   "contract": "YGG-046-06C-PERSISTENT-TOKENIZER-1",
   "synthetic": true,
   "model_layer_sha256": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
-  "vocab_sha256": "afa6680c860c740186a48693a1cbaab45640990371fb58e06e54828cf8e87092",
+  "vocab_sha256": "f2a215286dbbc50fa9919cc59f9e1461555097f0985240bcb172ccfebdf909fb",
   "backend": "BPE",
-  "startup_seconds": 0.22322,
+  "startup_seconds": 0.301567,
   "measurements": [
     {
       "name": "initial_computer_capabilities",
       "wire_tokens": 3012,
-      "count_seconds": 0.09318,
+      "count_seconds": 0.096969,
       "fitted_wire_tokens": 3012,
       "removed": []
     },
     {
       "name": "project_continuity_after_unrelated_activity",
       "wire_tokens": 3247,
-      "count_seconds": 0.000337,
+      "count_seconds": 0.000362,
       "fitted_wire_tokens": 3247,
       "removed": []
     }
