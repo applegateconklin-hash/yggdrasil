@@ -97,6 +97,10 @@ def main():
         access = DeviceAccess(root / "management" / "devices.sqlite3", "browser-fixture",
                               "https://fixture.invalid", pairing_modes=ROLES)
         server = ManagementServer(0, service, access, "f" * 43)
+        # The qualification fixture owns these SQLite files. Wait for every
+        # request handler before the temporary directory is removed.
+        server.daemon_threads = False
+        server.block_on_close = True
         access.origin = server.local_origin
         server.origin = server.local_origin
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": .02}, daemon=True)

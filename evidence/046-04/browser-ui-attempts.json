@@ -44,6 +44,16 @@
       "folder": "browser-ui-final-5",
       "disposition": "PASS",
       "reason": "Final Chrome run verifies notification grouping and scope labels, remote mock experiment lifecycle/export/deletion, three world controls, and 390px/320px layouts."
+    },
+    {
+      "folder": "browser-ui-final-6",
+      "disposition": "FAILED_MOBILE_LAYOUT_AND_FIXTURE_CLEANUP",
+      "reason": "Expanded all-view checks found 3px document overflow on the 320px Notifications view. Failure cleanup also surfaced an open notifications SQLite handle while threaded request handlers were shutting down."
+    },
+    {
+      "folder": "browser-ui-final-7",
+      "disposition": "PASS",
+      "reason": "Fixed narrow fieldset/summary sizing and made the fixture wait for threaded management handlers. All eight views passed at 390px and 320px; full mock browser scenario completed and temporary fixtures cleaned successfully."
     }
   ]
 }

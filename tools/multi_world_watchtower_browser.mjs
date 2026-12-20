@@ -184,6 +184,23 @@ try {
   if (narrowOverflow.scroll > narrowOverflow.width + 1) throw new Error(`Narrow mobile management page has horizontal overflow: ${JSON.stringify(narrowOverflow)}`);
   await cdp("Page.captureScreenshot", {format: "png", captureBeyondViewport: false}).then(result =>
     writeFile(path.join(outputFolder, "watchtower-resources-mobile-320.png"), Buffer.from(result.data, "base64")));
+  const mobileViewTests = {};
+  const viewReady = {overview:"document.querySelectorAll('[data-world-card]').length===3",
+    worlds:"document.querySelector('[data-location-world]')!==null",activity:"document.querySelector('#events')!==null",
+    inbox:"document.querySelector('#mail-compose')!==null",notifications:"document.querySelectorAll('.notification-group').length===1",
+    resources:"document.querySelector('#content form')!==null",testlab:"[...document.querySelectorAll('#content button')].some(x=>x.textContent.trim()==='Start mock experiment')",
+    administration:"document.querySelectorAll('[data-lifecycle-action]').length===5"};
+  for (const [width,height] of [[390,844],[320,740]]) {
+    await cdp("Emulation.setDeviceMetricsOverride", {width,height,deviceScaleFactor:1,mobile:true});
+    mobileViewTests[`${width}x${height}`]={};
+    for (const view of Object.keys(viewReady)) {
+      await click(`[data-view=${view}]`, `Mobile ${width}px ${view}`);
+      await waitFor(viewReady[view], `mobile ${width}px ${view} view content`, 12000);
+      const metrics=await evaluate("({width:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth})");
+      mobileViewTests[`${width}x${height}`][view]=metrics;
+      if(metrics.scroll>metrics.width+1)throw new Error(`Mobile ${width}px ${view} view has horizontal overflow: ${JSON.stringify(metrics)}`);
+    }
+  }
   await cdp("Page.captureScreenshot", {format: "png", captureBeyondViewport: false}).then(result =>
     writeFile(path.join(outputFolder, "watchtower-concurrent-worlds.png"), Buffer.from(result.data, "base64")));
   const report = {browser: "Google Chrome headless via DevTools", viewport: "1280x900", mock_inference_only: true,
@@ -198,9 +215,9 @@ try {
       "world-default and resident-specific preferences rendered distinctly", "remote mock-only Test Lab rendered",
       "mock readiness and completion worked through browser UI", "completed run JSON export returned actual result data",
       "eligible disposable mock run was permanently deleted through browser UI",
-      "390px and 320px mobile resources views had no document-level horizontal overflow"],
+      "Overview, Worlds, Activity, Inbox, Notifications, Resources, Test Lab, and Administration each rendered with no page-level horizontal overflow at 390px and 320px"],
     resource_workspace_sample: resourceStatus, notification_aggregation: notificationAggregation,
-    mobile_viewports: {"390x844":mobileOverflow,"320x740":narrowOverflow},
+    mobile_viewports: {"390x844":mobileOverflow,"320x740":narrowOverflow}, mobile_view_tests: mobileViewTests,
     mock_run: {id: completedRun.id, state: completedRun.status?.state, accepted: completedRun.status?.completed,
       requested: completedRun.status?.requested, exported_bytes: exported.body.length, deleted_from_history: true},
     screenshots: ["watchtower-concurrent-worlds.png", "watchtower-resources-desktop.png",
