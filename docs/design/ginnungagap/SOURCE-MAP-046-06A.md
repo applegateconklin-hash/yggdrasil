@@ -15,7 +15,7 @@
 - `yggdrasil/world_manager.py`: type/preset creation selection, validation, description and fresh-world preservation.
 - `yggdrasil/welcome.py`: one-time versioned Ginnungagap welcome letter and copy variants.
 - `yggdrasil/world.py`, `perception.py`, `actions.py`, `simulation.py`: world-definition-backed movement, perception, choices, map data and action integration.
-- `yggdrasil/resident_computing.py`: simulation-derived principal, per-world persistent environment, narrow resident bridge and separately scoped mock owner gateway.
+- `yggdrasil/resident_computing.py`, `yggdrasil/process_world_workers.py`: simulation-derived principal, per-world persistent environment, narrow resident bridge and separately scoped mock owner gateway; authenticated process-worker pipe provisions digest-verified WASI assets and file-backed resource admission to explicitly enabled disposable laboratory worlds.
 - `tools/ginnungagap/`: genuine end-to-end demonstration, dependency-free debug viewer and static viewer validator.
 - `tests/test_ginnungagap.py`, updates to `tests/test_world_manager.py`, migration preservation tests, `tests/test_mimir_memory_gpu.py` and `tests/resident_compute/`: notebook behavior, preset, integrated Python, runtime-incarnation refusal, interrupted import, world separation, admission and snapshot failure qualification.
 

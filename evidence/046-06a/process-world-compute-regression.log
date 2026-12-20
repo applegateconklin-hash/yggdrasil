@@ -1,0 +1,18 @@
+test_owner_api_starts_and_controls_secondary_world_without_switching_primary (tests.test_world_workers.ConcurrentWorldWorkerTests.test_owner_api_starts_and_controls_secondary_world_without_switching_primary) ... ok
+test_process_worker_closes_cleanly_after_host_gateway_disappears (tests.test_world_workers.ConcurrentWorldWorkerTests.test_process_worker_closes_cleanly_after_host_gateway_disappears) ... ok
+test_process_worker_has_os_identity_and_restart_recovers_same_world (tests.test_world_workers.ConcurrentWorldWorkerTests.test_process_worker_has_os_identity_and_restart_recovers_same_world) ... ok
+test_process_workers_isolate_ginnungagap_programs_across_world_restart (tests.test_world_workers.ConcurrentWorldWorkerTests.test_process_workers_isolate_ginnungagap_programs_across_world_restart) ... ok
+test_process_world_clocks_pause_and_failure_recovery_are_independent (tests.test_world_workers.ConcurrentWorldWorkerTests.test_process_world_clocks_pause_and_failure_recovery_are_independent) ... ok
+test_process_world_records_mail_inventory_and_memory_stay_world_scoped (tests.test_world_workers.ConcurrentWorldWorkerTests.test_process_world_records_mail_inventory_and_memory_stay_world_scoped) ... ok
+test_two_registered_worlds_run_and_pause_independently (tests.test_world_workers.ConcurrentWorldWorkerTests.test_two_registered_worlds_run_and_pause_independently) ... ok
+test_computer_bridge_uses_store_identity_and_rejects_execution_without_lab_runtime (tests.test_ginnungagap.GinnungagapTests.test_computer_bridge_uses_store_identity_and_rejects_execution_without_lab_runtime) ... ok
+test_laboratory_action_engine_runs_and_debugs_real_python (tests.test_ginnungagap.GinnungagapTests.test_laboratory_action_engine_runs_and_debugs_real_python) ... ok
+test_notebook_reads_and_writes_private_persistent_entries (tests.test_ginnungagap.GinnungagapTests.test_notebook_reads_and_writes_private_persistent_entries) ... ok
+test_seeded_presets_have_non_overlapping_places_and_stable_features (tests.test_ginnungagap.GinnungagapTests.test_seeded_presets_have_non_overlapping_places_and_stable_features) ... ok
+test_three_synthetic_worlds_have_isolated_concurrent_programs_and_admission (tests.test_ginnungagap.GinnungagapTests.test_three_synthetic_worlds_have_isolated_concurrent_programs_and_admission) ... ok
+test_world_resource_limits_reach_private_wasi_runtime (tests.test_ginnungagap.GinnungagapTests.test_world_resource_limits_reach_private_wasi_runtime) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 49.243s
+
+OK

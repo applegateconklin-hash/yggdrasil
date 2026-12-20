@@ -329,11 +329,12 @@ test_world_settings_export_is_valid_disposable_test_lab_config (test_world_manag
 test_owner_api_starts_and_controls_secondary_world_without_switching_primary (test_world_workers.ConcurrentWorldWorkerTests.test_owner_api_starts_and_controls_secondary_world_without_switching_primary) ... ok
 test_process_worker_closes_cleanly_after_host_gateway_disappears (test_world_workers.ConcurrentWorldWorkerTests.test_process_worker_closes_cleanly_after_host_gateway_disappears) ... ok
 test_process_worker_has_os_identity_and_restart_recovers_same_world (test_world_workers.ConcurrentWorldWorkerTests.test_process_worker_has_os_identity_and_restart_recovers_same_world) ... ok
+test_process_workers_isolate_ginnungagap_programs_across_world_restart (test_world_workers.ConcurrentWorldWorkerTests.test_process_workers_isolate_ginnungagap_programs_across_world_restart) ... ok
 test_process_world_clocks_pause_and_failure_recovery_are_independent (test_world_workers.ConcurrentWorldWorkerTests.test_process_world_clocks_pause_and_failure_recovery_are_independent) ... ok
 test_process_world_records_mail_inventory_and_memory_stay_world_scoped (test_world_workers.ConcurrentWorldWorkerTests.test_process_world_records_mail_inventory_and_memory_stay_world_scoped) ... ok
 test_two_registered_worlds_run_and_pause_independently (test_world_workers.ConcurrentWorldWorkerTests.test_two_registered_worlds_run_and_pause_independently) ... ok
 
 ----------------------------------------------------------------------
-Ran 329 tests in 219.599s
+Ran 330 tests in 221.922s
 
 OK (skipped=2)

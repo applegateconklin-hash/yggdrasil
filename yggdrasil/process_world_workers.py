@@ -48,14 +48,37 @@ def _worker_main(path, world, installation, options, address, authkey, expected_
         from .knowledge import LocalArchive
         from .simulation import Simulation
         from .store import Store
+        from resident_compute.runtime import WasiRuntime
+        from resident_compute.admission import HostAdmission
         provider = _WorkerProvider(address, authkey, world, installation)
         store = Store(path, create=False, expected_world=world)
         controlled_clock = _QualificationClock() if options.get("controlled", False) else None
+        compute_runtime = None
+        runtime_options = options.get("compute_runtime")
+        if runtime_options is not None:
+            if (not isinstance(runtime_options, dict) or set(runtime_options) != {"python_wasm", "python_lib"}
+                    or not all(isinstance(runtime_options[key], str) and runtime_options[key]
+                               for key in runtime_options)):
+                raise ValueError("Computing runtime worker options are malformed.")
+            compute_runtime = WasiRuntime(None, runtime_options["python_wasm"], runtime_options["python_lib"])
+        compute_admission = None
+        admission_options = options.get("compute_admission")
+        if admission_options is not None:
+            required_admission = {"path", "host_programs", "per_world", "per_resident"}
+            if (not isinstance(admission_options, dict) or set(admission_options) != required_admission
+                    or not isinstance(admission_options["path"], str)
+                    or any(type(admission_options[key]) is not int or admission_options[key] < 1
+                           for key in ("host_programs", "per_world", "per_resident"))):
+                raise ValueError("Computing admission worker options are malformed.")
+            compute_admission = HostAdmission(admission_options["path"],
+                host_programs=admission_options["host_programs"],
+                per_world=admission_options["per_world"], per_resident=admission_options["per_resident"])
         simulation = Simulation(store, provider, LocalArchive(), held=True,
             sky_settings=options.get("sky_settings"),
             research_settings=options.get("research_settings"),
             clock=controlled_clock or time.monotonic, controlled=controlled_clock is not None,
-            installation_id=installation)
+            installation_id=installation, compute_runtime=compute_runtime,
+            compute_admission=compute_admission)
         provider.bind(simulation.resident_id, simulation.runtime_id)
         child_process = psutil.Process(os.getpid())
         control.send({"ready": True, "runtime": simulation.runtime_id,
@@ -96,6 +119,11 @@ def _worker_main(path, world, installation, options, address, authkey, expected_
                     result = simulation.snapshot(mode="admin", controller=None, owner_view=True)
                 elif operation == "admin":
                     result = simulation.admin(request["command"], request.get("data", {}))
+                elif operation == "computer":
+                    if simulation.computer is None:
+                        raise ValueError("This world has no computer capability.")
+                    result = simulation.computer.dispatch(request["computer_operation"],
+                        request.get("arguments", {}), request["request_id"])
                 elif operation == "controlled-decision":
                     if not simulation.controlled:
                         raise ValueError("Accelerated decisions require a controlled disposable worker.")
@@ -214,6 +242,15 @@ class _ProcessProxy:
 
     def admin(self, command, data):
         return self.call("admin", command=command, data=data)
+
+    def computer_action(self, operation, arguments, request_id):
+        """Perform a contract-v1 computer operation through this world's private worker pipe."""
+        if (not isinstance(operation, str) or not operation or len(operation) > 64
+                or not isinstance(arguments, dict) or not isinstance(request_id, str)
+                or not request_id or len(request_id) > 80):
+            raise ValueError("Computer worker request is malformed.")
+        return self.call("computer", computer_operation=operation, arguments=arguments,
+                         request_id=request_id)
 
 
 class ProcessWorldWorkers:

@@ -20,6 +20,7 @@ from yggdrasil.store import Store, utc
 from yggdrasil.world_manager import WorldManager, checked_path
 from yggdrasil.world_workers import WorldWorkers
 from yggdrasil.process_world_workers import ProcessWorldWorkers
+from resident_compute.runtime import WasiRuntime
 
 
 class ConcurrentWorldWorkerTests(unittest.TestCase):
@@ -27,6 +28,128 @@ class ConcurrentWorldWorkerTests(unittest.TestCase):
     def _capture_crash(proxy, errors):
         try: proxy.call('crash')
         except RuntimeError as exc: errors.append(str(exc))
+
+    def test_process_workers_isolate_ginnungagap_programs_across_world_restart(self):
+        assets = Path("resident_compute/.runtime")
+        runtime = WasiRuntime(None, assets / "python-wasi/python.wasm", assets / "python-wasi/lib")
+        if not runtime.available():
+            self.skipTest("Pinned CPython-WASI assets are not bootstrapped in this checkout")
+        with TemporaryDirectory() as folder:
+            base = Path(folder) / "root.sqlite3"
+            admission_path = Path(folder) / "compute-admission.sqlite3"
+            broker = InferenceBroker()
+            with closing(Store(base)) as store:
+                source = store.world_id
+                with store.transaction() as db:
+                    state = store.state(db)
+                    state["config"].update(paused=False, retries=0, interval=2)
+                    store.save(db, state)
+            manager = WorldManager(base, source)
+            primary_provider = MockProvider([{"choice": "awaken", "title": "World A",
+                                             "body": "Synthetic Midgard resident."}])
+            primary = manager.start(lambda store: Simulation(store, primary_provider, LocalArchive(),
+                inference_broker=broker, installation_id="process-compute-qualification"))
+            worlds = []
+            workers = None
+            admission = None
+            try:
+                for name, preset, seed in (("Process Void", "VOID", 701),
+                                           ("Process Frontier", "FRONTIER", 702)):
+                    definition = {"version": 1, "world_type": "GINNUNGAGAP",
+                        "environment_preset": preset, "seed": seed,
+                        "configuration": {"laboratory_mode": True, "computing_enabled": True}}
+                    item = manager.spawn({"confirm": True, "name": name, "terrain": "custom",
+                        "seed": seed, "welcome_letter": False, "classification": "test",
+                        "world_definition": definition}, manager.selection())
+                    with manager.update() as db:
+                        manager.insert(db, item)
+                    with closing(Store(checked_path(base, item), create=False, expected_world=item.id)) as store, store.transaction() as db:
+                        state = store.state(db)
+                        state["config"].update(paused=False, retries=0, interval=2)
+                        store.save(db, state)
+                    worlds.append(item.id)
+                admission = __import__("resident_compute.admission", fromlist=["HostAdmission"]).HostAdmission(
+                    admission_path, host_programs=3, per_world=2, per_resident=2)
+                providers = {}
+                def provider_factory(world):
+                    provider = MockProvider([{"choice": "awaken", "title": "Synthetic " + world[:6],
+                                              "body": "Independent process resident."}])
+                    providers[world] = provider
+                    return provider
+                workers = ProcessWorldWorkers(base, "process-compute-qualification",
+                    provider_factory=provider_factory, broker=broker,
+                    worker_options={"compute_runtime": {"python_wasm": str(runtime.python_wasm),
+                        "python_lib": str(runtime.python_lib)},
+                        "compute_admission": {"path": str(admission_path), "host_programs": 3,
+                            "per_world": 2, "per_resident": 2}})
+                started = [workers.start(world) for world in worlds]
+                self.assertTrue(all(item["execution"] == "isolated-process" for item in started))
+                self.assertNotEqual(started[0]["pid"], started[1]["pid"])
+                self.assertIsNone(primary.computer, "Midgard must not receive a resident computer.")
+                until(lambda: primary.snapshot().get("identity") is not None
+                      and all(workers.simulation(world).snapshot().get("identity") is not None for world in worlds), timeout=12)
+                self.assertTrue(primary_provider.calls, "World A must use synthetic inference.")
+                self.assertTrue(all(providers[world].calls for world in worlds),
+                                "Both process workers must use synthetic inference.")
+                self.assertEqual([workers.simulation(world).snapshot()["world_id"] for world in worlds], worlds)
+                void, frontier = [workers.simulation(world) for world in worlds]
+                self.assertTrue(void.snapshot()["identity"]["id"] != frontier.snapshot()["identity"]["id"])
+                def action(proxy, operation, arguments, label):
+                    return proxy.computer_action(operation, arguments, "process-fixture-" + label)
+                def start_program(proxy, name, code, label):
+                    created = action(proxy, "project_create", {"name": name}, label + "-project")
+                    project = created["result"]["project_id"]
+                    action(proxy, "file_create", {"project_id": project, "path": "main.py", "text": code},
+                           label + "-source")
+                    run = action(proxy, "program_run", {"project_id": project, "entry": "main.py"}, label + "-run")
+                    return project, run["result"]["execution_id"]
+                def wait_program(proxy, execution_id, expected, label):
+                    deadline = time.monotonic() + 15
+                    last = None
+                    sequence = 0
+                    while time.monotonic() < deadline:
+                        last = action(proxy, "program_status", {"execution_id": execution_id},
+                                      label + "-" + str(sequence))
+                        sequence += 1
+                        state = last.get("result", {}).get("state")
+                        if state == expected:
+                            return last["result"]
+                        if state in {"runtime_error", "failed", "sandbox_unavailable", "service_interruption"}:
+                            self.fail({"execution": execution_id, "expected": expected, "receipt": last})
+                        time.sleep(.1)
+                    output = action(proxy, "program_output", {"execution_id": execution_id, "after": 0,
+                                                                 "budget": 2048}, label + "-diagnostic-output")
+                    self.fail({"execution": execution_id, "expected": expected, "last": last,
+                               "output": output})
+                project_b, waiting_b = start_program(void, "shared-name", "input('World B> ')\n", "b-wait")
+                project_c, waiting_c = start_program(frontier, "shared-name", "input('World C> ')\n", "c-wait")
+                self.assertNotEqual(project_b, project_c)
+                wait_program(void, waiting_b, "waiting_for_input", "b-wait-status")
+                wait_program(frontier, waiting_c, "waiting_for_input", "c-wait-status")
+                self.assertEqual(admission.snapshot()["host_active"], 2)
+                _, failure = start_program(void, "failure", "raise RuntimeError('World B isolated failure')\n", "b-failure")
+                wait_program(void, failure, "runtime_error", "b-failure-status")
+                self.assertEqual(action(void, "program_status", {"execution_id": waiting_b}, "b-still-waiting")
+                                 ["result"]["state"], "waiting_for_input")
+                self.assertEqual(action(frontier, "program_status", {"execution_id": waiting_c}, "c-unaffected")
+                                 ["result"]["state"], "waiting_for_input")
+                prior_frontier_runtime = workers._record(worlds[1])["runtime"]
+                workers.operate(worlds[1], "restart")
+                frontier = workers.simulation(worlds[1])
+                self.assertNotEqual(workers._record(worlds[1])["runtime"], prior_frontier_runtime)
+                self.assertEqual(action(void, "program_status", {"execution_id": waiting_b}, "b-after-c-restart")
+                                 ["result"]["state"], "waiting_for_input")
+                self.assertEqual(action(frontier, "program_status", {"execution_id": waiting_c}, "c-interrupted")
+                                 ["result"]["state"], "service_interruption")
+                self.assertEqual(admission.snapshot()["host_active"], 1)
+                self.assertTrue(primary.worker.is_alive())
+            finally:
+                if workers:
+                    workers.close()
+                if primary:
+                    primary.stop()
+                manager.close()
+                broker.close()
 
     def test_process_worker_has_os_identity_and_restart_recovers_same_world(self):
         with TemporaryDirectory() as folder:
