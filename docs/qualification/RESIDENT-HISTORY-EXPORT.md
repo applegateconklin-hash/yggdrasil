@@ -14,6 +14,10 @@ The local Administrator view now has one **Export complete resident history (XLS
 - Installed Chrome headless rendered the Administrator button, clicked it once, and downloaded `yggdrasil-resident-history.xlsx`. The file was a valid workbook and the page reported no JavaScript errors.
 - Final source passed `py_compile` and `git diff --check`. No qualification listener remained running.
 
+## Staged release package
+
+The release builder change at `bc8472a80a0039acf1586914842e94da1db274b7` includes the export guide with the tested application source. The exact-commit ZIP is `evidence/runs/history-export/YGGDRASIL-046.07a-history.1.zip` (13,894,078 bytes; SHA-256 `e48f71d10c92626586bd6ddf035b9dd52a2e2a02f8946a07ba3cc98774e5e513`). Its manifest identifies that commit, excludes runtime databases, and lists the guide. An extracted copy started on an isolated paused world, served the workbook export, and stopped cleanly. This is a staged package; installed release selection was not changed.
+
 ## Limits and corrected attempts
 
 The export includes all database rows and all diagnostic records still retained by the optional MIMIR store, including records in its pending write queue. Older telemetry already expired or dropped is unavailable. Private model reasoning traces were never stored; available context summaries, outcomes, and token/timing metrics are included. The workbook names the source world ID so exports from different worlds can be compared without conflating overlapping event IDs.
