@@ -2,7 +2,7 @@
 
 ## Review target and status
 
-This packet prepares an **independent** containment review. It is not an approval. The current integrated application candidate read back from `codex/ygg-046-07a-unified-release` is `6114e50261c0c3e30919eb345a09d9f54738ab8a`; the 06C correction branch starts from accepted 06B `7ec4f83c1c2c909b7556e92cc0a6fa3f552af432`. Before review, bind the packet to the final 07A release commit and the exact 06C commits selected for integration. A source revision change requires rerunning the relevant tests and reviewing its diff.
+This packet prepares an **independent** containment review. It is not an approval. The current integrated application candidate read back from `codex/ygg-046-07a-unified-release` is `6114e50261c0c3e30919eb345a09d9f54738ab8a`. The 06C correction branch starts from accepted 06B `7ec4f83c1c2c909b7556e92cc0a6fa3f552af432`; its code and evidence candidate through `23eb995e1623ff83cd023596bfeb189451aaafdd` was independently read back from the remote. These are two separate source lines, not a merged release artifact. Before independent review, bind the packet to the final 07A release commit and the exact 06C commits selected for integration. A source revision change requires rerunning the relevant tests and reviewing its diff.
 
 Production resident execution remains disabled. The only enabling path is a service launch with `--enable-resident-computing-lab` and a disposable TEST Ginnungagap world whose `laboratory_mode` and `computing_enabled` values are both true. The installed application and resident Vesper are outside this review fixture.
 
