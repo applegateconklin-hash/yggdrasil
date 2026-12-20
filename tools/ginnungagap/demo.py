@@ -171,6 +171,9 @@ def main(destination: Path):
             personal_save = simulation.computer.adapter.read_file(
                 simulation.computer.adapter.context("read-personal-save", simulation.runtime_id), project, "save-resident.json")
             require('"score": 2' in personal_save["text"], "Resident game save was not persisted in its project.")
+            saved_progress = computer(simulation, "program_save", "record-game-save",
+                                      {"project_id": project, "path": "save-resident.json"})
+            require(saved_progress["ok"], f"Resident game progress was not recorded in project history: {saved_progress}")
             first_revision = computer(simulation, "revision_save", "save-first-revision",
                                       {"project_id": project, "label": "Playable game"})["result"]["revision_id"]
             report["steps"].append("wrote and debugged genuine Python; played multiple turns with invalid input; saved game state and revision")
@@ -186,6 +189,20 @@ def main(destination: Path):
             execute(simulation, "computer_open", "return-to-computer")
             reopened = computer(simulation, "project_open", "recover-project-before-restart", {"project_id": project})
             require(reopened["ok"], f"Project reopen failed before service restart: {reopened}")
+            with simulation.store.lock:
+                state = simulation.store.state(simulation.store.db)
+                choices = simulation.prepare_decision(simulation.store.db, state)[1]
+                continuity_observation = simulation.observation(simulation.store.db, state, choices)
+            continuity = json.loads(continuity_observation)["computer"]["project_continuity"]
+            require(continuity["active_project"]["id"] == project,
+                    "MIMIR observation did not recover the selected project after unrelated actions.")
+            require(continuity["active_project"]["authored_purpose"],
+                    "Resident-authored project purpose was absent from the bounded model observation.")
+            require(continuity["last_edited_file"] and continuity["current_revision_id"],
+                    "Bounded project observation omitted source or current revision facts.")
+            require(continuity["saved_progress"], "Bounded project observation omitted resident game saves.")
+            report["measurements"]["project_continuity_observation_bytes"] = len(
+                continuity_observation.encode("utf-8"))
             report["steps"].append("left the computer, explored, completed 100 unrelated simulation decisions, returned and recovered project")
 
             owner_root = Path(temporary) / "owner-game"

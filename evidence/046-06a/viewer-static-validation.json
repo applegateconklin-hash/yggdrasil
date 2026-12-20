@@ -4,6 +4,8 @@
   "synthetic": true,
   "static_html_parse": "passed",
   "responsive_viewport": true,
+  "shrinkable_grid_tracks": true,
+  "long_text_wrap": true,
   "accessible_map_label": "GINNUNGAGAP world map",
   "required_sections": 5,
   "external_resource_references": 0,

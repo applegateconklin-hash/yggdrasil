@@ -1,6 +1,7 @@
 """Focused end-to-end tests for selectable Ginnungagap worlds and the resident computer boundary."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import json
 import unittest
 import time
 
@@ -12,6 +13,7 @@ from yggdrasil.knowledge import LocalArchive
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
 from yggdrasil.world_types import from_configuration, normalize_configuration
+from tools.ginnungagap.validate_viewer import validate as validate_viewer
 
 
 def wait_for_execution(adapter, runtime_id, execution_id, prefix, states, timeout=30):
@@ -27,6 +29,12 @@ def wait_for_execution(adapter, runtime_id, execution_id, prefix, states, timeou
 
 
 class GinnungagapTests(unittest.TestCase):
+    def test_qualification_viewer_uses_responsive_non_overflowing_layout(self):
+        result = validate_viewer(Path("evidence/046-06a/end-to-end.html"))
+        self.assertTrue(result["responsive_viewport"])
+        self.assertTrue(result["shrinkable_grid_tracks"])
+        self.assertTrue(result["long_text_wrap"])
+
     def test_world_resource_limits_reach_private_wasi_runtime(self):
         assets = Path("resident_compute/.runtime")
         runtime = WasiRuntime(None, assets / "python-wasi/python.wasm", assets / "python-wasi/lib")
@@ -74,6 +82,85 @@ class GinnungagapTests(unittest.TestCase):
                     self.assertIn("Blue glass", opened.summary)
                     self.assertIn("I saw blue light.", opened.summary)
                     self.assertGreater(written.event, 0)
+            finally:
+                simulation.stop()
+
+    def test_bounded_project_continuity_reaches_resident_observation(self):
+        assets = Path("resident_compute/.runtime")
+        runtime = WasiRuntime(None, assets / "python-wasi/python.wasm", assets / "python-wasi/lib")
+        if not runtime.available():
+            self.skipTest("Pinned CPython-WASI assets are not bootstrapped in this checkout")
+        with TemporaryDirectory() as temporary:
+            config = normalize_configuration({"laboratory_mode": True, "computing_enabled": True},
+                                             world_type="GINNUNGAGAP", preset="VOID", seed=416)
+            store = Store(Path(temporary) / "world.sqlite3", terrain_seed=416, world_type="GINNUNGAGAP",
+                          environment_preset="VOID", world_configuration=config)
+            simulation = Simulation(store, MockProvider(), LocalArchive(), held=True, compute_runtime=runtime)
+            try:
+                with store.transaction() as db:
+                    state = store.state(db)
+                    simulation.actions.execute(db, state,
+                        {"choice": "awaken", "title": "Mira", "body": "I am learning."}, "continuity-awaken", {})
+                    created = simulation.computer.dispatch("project_create",
+                        {"name": "resident-project", "purpose": "Finish my small original game."}, "continuity-project")
+                    project = created["result"]["project_id"]
+                    first = simulation.computer.dispatch("file_create", {"project_id": project,
+                        "path": "main.py", "text": "raise ValueError('remember this error')\n"}, "continuity-source-error")
+                    digest = first["result"]["sha256"]
+                    simulation.computer.dispatch("revision_save", {"project_id": project, "label": "before fix"},
+                                                 "continuity-revision-before")
+                    failed = simulation.computer.dispatch("program_run", {"project_id": project, "entry": "main.py"},
+                                                          "continuity-run-error")
+                    failed_state = wait_for_execution(simulation.computer.adapter, simulation.runtime_id,
+                        failed["result"]["execution_id"], "continuity-error", {"runtime_error"})
+                    self.assertEqual(failed_state["state"], "runtime_error")
+                    edited = simulation.computer.dispatch("file_edit", {"project_id": project, "path": "main.py",
+                        "expected_sha256": digest, "start_line": 1, "end_line": 1,
+                        "replacement": "print('game is ready')\n"}, "continuity-source-fix")
+                    successful_revision = simulation.computer.dispatch("revision_save", {"project_id": project,
+                        "label": "working source"}, "continuity-revision-successful-source")
+                    passed = simulation.computer.dispatch("program_run", {"project_id": project, "entry": "main.py"},
+                                                          "continuity-run-success")
+                    passed_state = wait_for_execution(simulation.computer.adapter, simulation.runtime_id,
+                        passed["result"]["execution_id"], "continuity-success", {"completed"})
+                    self.assertEqual(passed_state["state"], "completed")
+                    simulation.computer.dispatch("file_create", {"project_id": project, "path": "save.json",
+                        "text": '{"level": 2, "score": 10}\n'}, "continuity-save-file")
+                    saved = simulation.computer.dispatch("program_save", {"project_id": project, "path": "save.json"},
+                                                         "continuity-program-save")
+                    revision = simulation.computer.dispatch("revision_save", {"project_id": project,
+                        "label": "working game"}, "continuity-revision-after")
+                    waiting_source = simulation.computer.dispatch("file_edit", {"project_id": project,
+                        "path": "main.py", "expected_sha256": edited["result"]["sha256"],
+                        "start_line": 1, "end_line": 1,
+                        "replacement": "choice = input('Which door? ')\nprint(choice)\n"},
+                        "continuity-source-interactive")
+                    waiting = simulation.computer.dispatch("program_run", {"project_id": project, "entry": "main.py"},
+                                                           "continuity-run-waiting")
+                    wait_for_execution(simulation.computer.adapter, simulation.runtime_id,
+                        waiting["result"]["execution_id"], "continuity-waiting", {"waiting_for_input"})
+                    abandoned = simulation.computer.dispatch("project_abandon", {"project_id": project},
+                                                             "continuity-abandon")
+                    self.assertTrue(abandoned["result"]["abandoned"])
+                    simulation.actions.execute(db, state, {"choice": "computer_open"}, "continuity-open", {})
+                    choices = simulation.prepare_decision(db, state)[1]
+                    observation = simulation.observation(db, state, choices)
+                projection = json.loads(observation)["computer"]["project_continuity"]
+                self.assertEqual(projection["contract"], "ProjectContinuityObservationV1")
+                self.assertEqual(projection["contract_version"], 1)
+                self.assertEqual(projection["active_project"]["id"], project)
+                self.assertEqual(projection["active_project"]["authored_purpose"], "Finish my small original game.")
+                self.assertEqual(projection["active_project"]["status"], "abandoned")
+                self.assertEqual(projection["last_edited_file"], "main.py")
+                self.assertEqual(projection["last_successful_revision_id"],
+                                 successful_revision["result"]["revision_id"])
+                self.assertEqual(projection["saved_progress"][-1]["revision_id"], saved["result"]["revision_id"])
+                self.assertEqual(projection["previous_revisions"][-1]["id"], revision["result"]["revision_id"])
+                self.assertTrue(projection["pending_input"], json.dumps(projection))
+                self.assertIn("Which door?", projection["pending_input"])
+                self.assertIn("remember this error", projection["relevant_error"]["excerpt"])
+                self.assertLessEqual(len(observation.encode("utf-8")),
+                                     store.state(db)["config"].get("observation_bytes", 7296))
             finally:
                 simulation.stop()
 

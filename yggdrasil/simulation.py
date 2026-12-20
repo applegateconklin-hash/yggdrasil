@@ -348,6 +348,7 @@ class Simulation:
         if self.computer:
             observation["computer"] = self.computer.summary()
             if state["activity"]["kind"] == "computing":
+                observation["computer"]["project_continuity"] = self.computer.continuity_observation()
                 last_receipt = state.get("computer_observation")
                 if isinstance(last_receipt, dict) and isinstance(last_receipt.get("available_actions"), list):
                     # `computer_open` performs a rich service inspection. Keep

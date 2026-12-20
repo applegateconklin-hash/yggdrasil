@@ -104,6 +104,78 @@ class GinnungagapComputerGatewayV1:
                 "programming_enabled": self.programming_enabled, "execution_enabled": self.execution_enabled,
                 "documentation_enabled": self.documentation_enabled, "project": None, "execution": None}
 
+    def continuity_observation(self):
+        """Return a compact factual project projection for a resident model frame."""
+        ctx = self.adapter.context("continuity-observation-" + uuid.uuid4().hex, self.runtime_incarnation)
+        bridge_state = self.bridge.observe()
+        with self.adapter.lock:
+            rows = [dict(row) for row in self.adapter.db.execute(
+                "SELECT * FROM projects ORDER BY created_utc DESC,id DESC LIMIT 3")]
+            purposes = {}
+            statuses = {}
+            for row in rows:
+                project_id = row["id"]
+                purpose_row = self.bridge._state.execute(
+                    "SELECT value FROM bridge_state WHERE key=?",
+                    (self.bridge._scope + "/purpose/" + project_id,)).fetchone()
+                purposes[project_id] = purpose_row[0][:180] if purpose_row else None
+                activity = self.adapter.db.execute(
+                    "SELECT kind FROM project_activity WHERE project_id=? ORDER BY recorded_utc DESC,event_id DESC LIMIT 1",
+                    (project_id,)).fetchone()
+                statuses[project_id] = "abandoned" if activity and activity["kind"] == "abandoned" else (
+                    "closed" if row["closed"] else "open")
+        recent_projects = [{"id": row["id"], "name": row["name"],
+                            "status": statuses[row["id"]], "authored_purpose": purposes[row["id"]]}
+                           for row in rows]
+        active_id = self.bridge.active_project
+        if not active_id:
+            return {"contract": "ProjectContinuityObservationV1", "contract_version": 1, "active_project": None,
+                    "recent_projects": recent_projects}
+        facts = self.bridge.project_state.read(ctx, active_id)
+        revisions = facts["revisions"]
+        current_revision = next((item["id"] for item in reversed(revisions)
+                                 if item["sha256"] == facts["source_project_sha256"]), None)
+        successful = facts["last_successful_execution"]
+        attempts = facts["execution_attempts"][-2:]
+        relevant_error = next(({"execution_id": item["execution_id"],
+                                "excerpt": item["error_excerpt"][-220:]}
+                               for item in reversed(facts["execution_attempts"])
+                               if item.get("error_excerpt")), None)
+        recent_attempts = [{"execution_id": item["execution_id"], "entry": item["entry"],
+                            "state": item["state"], "completed_successfully": item["completed_successfully"],
+                            **({"error_excerpt": item["error_excerpt"][-220:]}
+                               if item.get("error_excerpt") else {})} for item in attempts]
+        pending_input = bridge_state.get("pending_input_prompt")
+        waiting_attempt = next((item for item in reversed(facts["execution_attempts"])
+                                if item["state"] == "waiting_for_input"), None)
+        if waiting_attempt:
+            try:
+                execution_id = waiting_attempt["execution_id"]
+                run = self.adapter.inspect_execution(ctx, execution_id)
+                if run["state"] == "waiting_for_input":
+                    page = self.adapter.read_output(ctx, execution_id, after=0, budget=1024)
+                    stdout = "".join(event["text"] for event in page["events"]
+                                     if event["stream"] == "stdout")
+                    pending_input = (stdout or self.bridge.recent_stdout).rsplit("\n", 1)[-1][-120:]
+            except Exception:
+                pass
+        purpose = facts["resident_authored_purpose"]
+        return {"contract": "ProjectContinuityObservationV1", "contract_version": 1,
+            "active_project": {"id": facts["project"]["id"], "name": facts["project"]["name"],
+                "status": facts["project"]["status"],
+                "authored_purpose": purpose["text"][:180] if purpose else None},
+            "last_edited_file": (facts["last_edited_file"]["path"] if facts["last_edited_file"] else None),
+            "current_revision_id": current_revision,
+            "last_successful_revision_id": successful.get("matching_revision_id") if successful else None,
+            "recent_execution_results": recent_attempts,
+            "relevant_error": relevant_error,
+            "pending_input": pending_input,
+            "saved_progress": [{"path": item["path"], "revision_id": item["revision_id"]}
+                               for item in facts["game_authored_saves"][-2:]],
+            "previous_revisions": [{"id": item["id"], "label": item["label"], "sha256": item["sha256"][:16]}
+                                   for item in revisions[-2:]],
+            "recent_projects": recent_projects}
+
     def _allowed_operations(self):
         actions = set(ResidentComputeBridgeV1.ACTIONS)
         if not self.projects_enabled:

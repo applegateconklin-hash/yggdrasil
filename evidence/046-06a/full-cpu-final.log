@@ -54,9 +54,11 @@ test_irreducible_offer_list_fails_with_explicit_diagnostic (test_frame_bounds.Fr
 test_memory_cue_and_pending_visitor_survive_combined_budget (test_frame_bounds.FrameBoundTests.test_memory_cue_and_pending_visitor_survive_combined_budget) ... ok
 test_observation_trim_keeps_all_offers_pending_turn_and_basis (test_frame_bounds.FrameBoundTests.test_observation_trim_keeps_all_offers_pending_turn_and_basis) ... ok
 test_ordinary_scheduler_survives_preparation_overflow_and_recovers (test_frame_bounds.FrameBoundTests.test_ordinary_scheduler_survives_preparation_overflow_and_recovers) ... ok
+test_bounded_project_continuity_reaches_resident_observation (test_ginnungagap.GinnungagapTests.test_bounded_project_continuity_reaches_resident_observation) ... ok
 test_computer_bridge_uses_store_identity_and_rejects_execution_without_lab_runtime (test_ginnungagap.GinnungagapTests.test_computer_bridge_uses_store_identity_and_rejects_execution_without_lab_runtime) ... ok
 test_laboratory_action_engine_runs_and_debugs_real_python (test_ginnungagap.GinnungagapTests.test_laboratory_action_engine_runs_and_debugs_real_python) ... ok
 test_notebook_reads_and_writes_private_persistent_entries (test_ginnungagap.GinnungagapTests.test_notebook_reads_and_writes_private_persistent_entries) ... ok
+test_qualification_viewer_uses_responsive_non_overflowing_layout (test_ginnungagap.GinnungagapTests.test_qualification_viewer_uses_responsive_non_overflowing_layout) ... ok
 test_seeded_presets_have_non_overlapping_places_and_stable_features (test_ginnungagap.GinnungagapTests.test_seeded_presets_have_non_overlapping_places_and_stable_features) ... ok
 test_three_synthetic_worlds_have_isolated_concurrent_programs_and_admission (test_ginnungagap.GinnungagapTests.test_three_synthetic_worlds_have_isolated_concurrent_programs_and_admission) ... ok
 test_world_resource_limits_reach_private_wasi_runtime (test_ginnungagap.GinnungagapTests.test_world_resource_limits_reach_private_wasi_runtime) ... ok
@@ -335,6 +337,6 @@ test_process_world_records_mail_inventory_and_memory_stay_world_scoped (test_wor
 test_two_registered_worlds_run_and_pause_independently (test_world_workers.ConcurrentWorldWorkerTests.test_two_registered_worlds_run_and_pause_independently) ... ok
 
 ----------------------------------------------------------------------
-Ran 330 tests in 221.922s
+Ran 332 tests in 227.541s
 
 OK (skipped=2)

@@ -42,6 +42,11 @@ def validate(path: Path) -> dict:
         missing.append("HTML5 doctype")
     if "name=\"viewport\"" not in markup:
         missing.append("responsive viewport metadata")
+    css = markup.lower()
+    if "grid-template-columns:minmax(0,2fr) minmax(0,1fr)" not in css or "min-width:0" not in css:
+        missing.append("shrinkable responsive grid tracks")
+    if "white-space:pre-wrap" not in css or "overflow-wrap:anywhere" not in css:
+        missing.append("long capability text wrapping")
     if "<script" in markup.lower() or "<iframe" in markup.lower():
         missing.append("no script or iframe")
     if len(parser.svg_labels) != 1 or "GINNUNGAGAP world map" not in parser.svg_labels[0]:
@@ -52,6 +57,7 @@ def validate(path: Path) -> dict:
         raise ValueError("Viewer structural checks failed: " + ", ".join(missing))
     return {"schema": 1, "artifact": path.name, "synthetic": True,
             "static_html_parse": "passed", "responsive_viewport": True,
+            "shrinkable_grid_tracks": True, "long_text_wrap": True,
             "accessible_map_label": parser.svg_labels[0], "required_sections": 5,
             "external_resource_references": 0, "scripts": 0, "iframes": 0,
             "browser_rendered": False}
