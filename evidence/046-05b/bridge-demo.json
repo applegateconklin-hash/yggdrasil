@@ -16,12 +16,12 @@
         "result": {
           "contract_version": 1,
           "operation": "capabilities",
-          "operation_id": "3531f87b2e414d01bf9ecdaf24ee4afc",
+          "operation_id": "a7e0e74abf7f424f9beb42e0c590fa63",
           "request_id": "discover",
           "installation_id": "synthetic-install",
           "world_id": "synthetic-world",
           "resident_id": "resident-sol",
-          "environment_id": "eb303dfa64a95ad0982dfa566ae192e1",
+          "environment_id": "b0063ab76f265e2eb71efc8234164502",
           "runtime_incarnation": "runtime-incarnation-1",
           "runtime": "cpython-wasi/3.13.15",
           "sandbox_available": true,
@@ -36,6 +36,7 @@
             "storage_bytes": 2097152,
             "history_bytes": 8388608,
             "file_count": 64,
+            "directory_count": 128,
             "output_bytes": 16384,
             "console_bytes": 65536,
             "concurrent_programs": 2,
@@ -59,14 +60,14 @@
         "result": {
           "contract_version": 1,
           "operation": "create_project",
-          "operation_id": "0d78ceda539542cf9c5865e596c9d723",
+          "operation_id": "dda50df773ae428399673520a6c36695",
           "request_id": "project",
           "installation_id": "synthetic-install",
           "world_id": "synthetic-world",
           "resident_id": "resident-sol",
-          "environment_id": "eb303dfa64a95ad0982dfa566ae192e1",
+          "environment_id": "b0063ab76f265e2eb71efc8234164502",
           "runtime_incarnation": "runtime-incarnation-1",
-          "project_id": "d4ad74ba38c04330978869044236864d",
+          "project_id": "161e120390e54e45afb28c13f5eb671d",
           "name": "Lantern Quest"
         }
       }
@@ -83,9 +84,9 @@
     {
       "step": "resident_revisions",
       "revision_ids": [
-        "a4e7d0df69774bd7a169916bf1274345",
-        "187e2ff69fa74d459c0df48b43b7e83e",
-        "4de7ac6cd5574834b7caa17660107af9"
+        "d28b54855593443e8d56a1ed461ad93e",
+        "d1d98950af054483bee83b673e9b85ab",
+        "f999778971614618aa3f4c6728d60f6b"
       ]
     },
     {
@@ -97,10 +98,10 @@
       "save": {
         "saved": true,
         "path": "save.json",
-        "session_id": "2194f269220c43a1a3ef3c9035075bbd",
+        "session_id": "0dd65abd6d214be3a9ed3c8610955b84",
         "state": "completed",
         "kind": "game_authored_file",
-        "revision_id": "66815068397d4586b8bd10b27d083a93",
+        "revision_id": "c67113ed98fe452abfccf0f58838dec7",
         "project_hash": "e08885bc51593e6b456f5c6fdc06970e871516cb36ae5e88cb1c5aedd6d4863b"
       },
       "output": "LANTERN QUEST\nProgress restored. Type reset to replay.\n> "

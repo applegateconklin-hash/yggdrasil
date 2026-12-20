@@ -11,6 +11,8 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --no-deps -r tools\resident_compute\requirements-benchmark.txt
 .\.venv\Scripts\python.exe -m tools.resident_compute.bootstrap_runtime
 .\.venv\Scripts\python.exe -m unittest discover -s tests/resident_compute -v
+.\.venv\Scripts\python.exe -m tools.resident_compute.bridge_demo evidence\046-05b\bridge-demo.json
+.\.venv\Scripts\python.exe -m tools.resident_compute.benchmark evidence\046-05b\benchmark-final-quota-host.json
 .\.venv\Scripts\python.exe -m tools.resident_compute.demo evidence\046-05a\demo.json
 .\.venv\Scripts\python.exe -m tools.resident_compute.isolation_probe evidence\046-05a\isolation.json
 .\.venv\Scripts\python.exe -m tools.resident_compute.benchmark evidence\046-05a\benchmark.json
@@ -25,16 +27,16 @@ flowchart LR
   C[Future authenticated integration] --> A[ExecutionAdapterV1]
   A --> D[(Per-environment SQLite files and revisions)]
   A --> S[Supervisor and receipts]
-  S --> W[Wasmtime process]
+  S --> W[Embedded Wasmtime 46 quota host]
   W --> P[CPython 3.13 WASI]
-  P --> T[Disposable project tree]
+  P --> T[In-memory quota VFS and private snapshot]
 ```
 
-Each call checks synthetic installation/world/resident/environment identity and carries a request ID. A durable operation receipt detects retries and changed-payload conflicts. Each environment has its own SQLite database and OS file lease. SQLite transactions, WAL, full synchronous writes and file/revision SHA-256 checks support restart and interrupted-write recovery. A project has hierarchical virtual paths and named revisions. Execution copies its project into a fresh private staging tree; after termination, regular files are checked against quotas and atomically imported. The Python library is extracted from a pinned archive into that same disposable staging root. Neither source checkout nor owner data is preopened to WASI.
+Each call checks synthetic installation/world/resident/environment identity and carries a request ID. A durable operation receipt detects retries and changed-payload conflicts. Each environment has its own SQLite database and OS file lease. SQLite transactions, WAL, full synchronous writes and file/revision SHA-256 checks support restart and interrupted-write recovery. A project has hierarchical virtual paths and named revisions. Execution copies its project into a fresh private staging tree. Embedded Wasmtime mounts a custom in-memory VFS and checks each write, truncate and resize atomically against file, aggregate storage, file-count and directory-count limits. Closed writable files and directory mutations trigger an atomic private stage snapshot so save files survive worker interruption while waiting for input. Final import rechecks every file and the aggregate quota. The Python library is extracted from a pinned archive into that stage; neither source checkout nor owner data is preopened to WASI.
 
-The WASI guest receives `/sandbox` only. Wasmtime runs with no inherited host environment, network, TCP, UDP, HTTP or neural-network capability. Its linear memory is capped at 128 MiB and fuel at 10 billion units. The supervisor defaults to 120 seconds cumulative active execution, 3,600 seconds idle input, and 3,600 seconds overall session lifetime. On Windows, a per-worker Job Object caps native committed process memory at 512 MiB; the worker is created suspended and resumed only after assignment. The supervisor caps accumulated output at 64 KiB and each result at 16 KiB, checks files (64 total, 256 KiB each, 2 MiB live project), revision history (32 snapshots, 8 MiB total), two concurrent workers per runtime instance and one pending `input()` request. The live storage scan has measured overshoot (about 0.2–1.4 MiB in stress samples with a 4 KiB quota) and is not a strict hard quota. Do not use this boundary for adversarial or production storage guarantees.
+The WASI guest receives `/sandbox` only. The embedded Wasmtime host supplies an explicit guest environment with `PYTHONHOME` and no network capability. Linear memory is capped at 128 MiB and fuel at 10 billion units. The supervisor defaults to 120 seconds cumulative active execution, 3,600 seconds idle input and 3,600 seconds overall session lifetime. On Windows, a per-worker Job Object caps native committed process memory at 512 MiB; the worker is created suspended and resumed only after assignment. The supervisor caps accumulated output at 64 KiB and each result at 16 KiB, checks files (64 total, 256 KiB each, 2 MiB live project), revision history (32 snapshots, 8 MiB total), two concurrent workers per runtime instance and one pending `input()` request. Guest project writes are hard-bounded in memory before mutation. Atomic host snapshots may briefly use one additional project-sized staging tree; disk-full failure during snapshot replacement still needs qualification.
 
-`input()` is instrumented only to report `waiting_for_input`. This instrumentation is an observation aid, not a security boundary. A direct `sys.stdin.readline()` can still receive piped input but may be reported as `running`. Cancellation kills the Wasmtime worker independently of a resident model. A live stage scan stops oversize files, with final quota checks before import. A game can persist `save.json`; the adapter does not claim arbitrary Python heap snapshots. [046-05A qualification](QUALIFICATION-046-05A.md) records the initial prototype, and [046-05B qualification](QUALIFICATION-046-05B.md) records hardening evidence and remaining limitations.
+`input()` is instrumented only to report `waiting_for_input`. This instrumentation is an observation aid, not a security boundary. A direct `sys.stdin.readline()` can still receive piped input but may be reported as `running`. Cancellation kills the native quota-host worker independently of a resident model. A game can persist `save.json`; the adapter does not claim arbitrary Python heap snapshots. [046-05A qualification](QUALIFICATION-046-05A.md) records the initial prototype, and [046-05B qualification](QUALIFICATION-046-05B.md) records hardening evidence and remaining limitations.
 
 ## Synthetic action sequence
 
@@ -43,7 +45,7 @@ from pathlib import Path
 from resident_compute import ExecutionAdapterV1, WasiRuntime
 
 assets = Path("resident_compute/.runtime")
-runtime = WasiRuntime(assets / "wasmtime/wasmtime-v51.0.2-x86_64-windows/wasmtime.exe",
+runtime = WasiRuntime(None,
                       assets / "python-wasi/python.wasm", assets / "python-wasi/lib")
 adapter = ExecutionAdapterV1.create_environment(Path("<private synthetic root>"),
                                                  "mock-install", "mock-world", "mock-resident", runtime)
@@ -74,10 +76,11 @@ The future resident action layer should pass one bounded adapter operation per d
 
 | Item | Source and exact artifact | Validation | License |
 | --- | --- | --- | --- |
-| Wasmtime 51.0.2 Windows x64 | [Bytecode Alliance release](https://github.com/bytecodealliance/wasmtime/releases/tag/v51.0.2), `wasmtime-v51.0.2-x86_64-windows.zip` | Archive SHA-256 `a6f7ecb37e22c52475e2a42577cb3b6ddc6ed5e87647db59a871f18ecb5675bf`; executable `7442de3425eea8e3ddb037ab20a48cfe3934fa4e440bb77bb109228bf6353115` | Apache-2.0 with LLVM exception (see bundled `LICENSE`) |
+| Wasmtime 46.0.3 and wasi-common 46.0.3 | `tools/resident_compute/quota_wasi_host/Cargo.toml` / `Cargo.lock`; crates from crates.io | Exact versions and registry checksums pinned by `Cargo.lock`; native host built with the script below | Apache-2.0 WITH LLVM exception |
 | CPython 3.13.15 WASI SDK 24 | [Brett Cannon's CPython WASI build release](https://github.com/brettcannon/cpython-wasi-build/releases/tag/v3.13.15), `python-3.13.15-wasi_sdk-24.zip` | Archive SHA-256 `67e1c32a85d5e0600c0939f5fd4023ca0127f1a9e81f5499697467bda67af78d`; `python.wasm` `706dcc16b2eeb89628b774de9fb6841896aa11e2d20b1ec40d70e5e968a43157` | Python Software Foundation License; bundled `LICENSE`. This binary build is from a CPython core developer, not an official python.org binary. |
 | psutil 7.2.2 Windows x64 wheel | [PyPI project](https://pypi.org/project/psutil/7.2.2/) | Wheel SHA-256 `eb7e81434c8d223ec4a219b5fc1c47d0417b12be7ea866e24fb5ad6e84b3d988` from PyPI metadata; project-local `.venv` only | BSD-3-Clause |
-| Host CPython 3.12.10 | Existing workstation interpreter, used for adapter control and tests | Version observed by `.venv/Scripts/python.exe --version` | Python Software Foundation License |
+| Rust 1.100.1 x86_64-pc-windows-msvc | Official static.rust-lang.org rustup bootstrap, project-local `.toolchain` | rustup-init SHA-256 pinned in `build_quota_wasi_host.py`; exact rustc version checked before build | MIT / Apache-2.0 |
+| Host Python | Existing workstation interpreter for adapter control and tests | Project-local Python environment; no resident program is run by host CPython | Python Software Foundation License |
 
 The reference library contains original short examples and descriptions written for this prototype. The existing YGGDRASIL 100-book collection was neither read nor changed.
 

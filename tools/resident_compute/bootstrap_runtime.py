@@ -9,9 +9,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2] / "resident_compute" / ".runtime"
 ASSETS = (
-    ("wasmtime.zip", "https://github.com/bytecodealliance/wasmtime/releases/download/v51.0.2/"
-     "wasmtime-v51.0.2-x86_64-windows.zip",
-     "a6f7ecb37e22c52475e2a42577cb3b6ddc6ed5e87647db59a871f18ecb5675bf", "wasmtime"),
     ("python-wasi.zip", "https://github.com/brettcannon/cpython-wasi-build/releases/download/v3.13.15/"
      "python-3.13.15-wasi_sdk-24.zip",
      "67e1c32a85d5e0600c0939f5fd4023ca0127f1a9e81f5499697467bda67af78d", "python-wasi"),
@@ -61,3 +58,7 @@ def bootstrap(root=ROOT):
 
 if __name__ == "__main__":
     bootstrap()
+    import sys
+    sys.path.insert(0, str(ROOT.parents[1]))
+    from tools.resident_compute.build_quota_wasi_host import build
+    build()

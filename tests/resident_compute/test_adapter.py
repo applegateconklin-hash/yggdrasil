@@ -293,6 +293,18 @@ class GenuineWasiTests(AdapterFixture):
         wait_for(self.adapter, cancelled, "waiting_for_input")
         self.assertEqual(self.adapter.terminate(self.adapter.context(), cancelled)["state"], "user_cancelled")
 
+    def test_closed_game_save_survives_interrupted_worker_and_service_restart(self):
+        self.write("from pathlib import Path\nPath('save.json').write_text('{\\\"turn\\\":7}')\ninput('next turn? ')\n")
+        eid = self.adapter.execute(self.adapter.context(), self.project, "main.py")["execution_id"]
+        self.assertEqual(wait_for(self.adapter, eid, "waiting_for_input"), "waiting_for_input")
+        self.assertEqual(self.adapter.terminate(self.adapter.context(), eid)["state"], "user_cancelled")
+        env_id = self.adapter.meta["environment_id"]
+        self.adapter.close_environment()
+        self.adapter = ExecutionAdapterV1.open_environment(self.root, env_id,
+            "install-A", "world-A", "resident-A", RUNTIME)
+        saved = self.adapter.read_file(self.adapter.context(), self.project, "save.json")["text"]
+        self.assertEqual(saved, '{"turn":7}')
+
     def test_timeout_memory_output_storage_and_host_isolation(self):
         state, _ = self.run_program("while True:\n    pass\n")
         self.assertEqual(state, "execution_timeout")
@@ -339,6 +351,26 @@ class GenuineWasiTests(AdapterFixture):
             cursor = page["next"]
         self.assertEqual("".join(parts), "X" * 3000 + "\n")
 
+    def test_wasi_storage_boundary_is_hard_and_aggregate(self):
+        source = "for i in range(8):\n    with open(f'blob-{i}.bin', 'wb') as f:\n        f.write(b'x' * (256 * 1024))\n"
+        self.write(source)
+        execution_id = self.adapter.execute(self.adapter.context(), self.project, "main.py")["execution_id"]
+        state = wait_for(self.adapter, execution_id)
+        output(self.adapter, execution_id)
+        self.assertEqual(state, "storage_limit")
+        files = self.adapter.list_files(self.adapter.context(), self.project)["files"]
+        total = sum(item["bytes"] for item in files)
+        self.assertLessEqual(total, RUNTIME.limits.storage_bytes)
+        self.assertLessEqual(max((item["bytes"] for item in files), default=0), RUNTIME.limits.file_bytes)
+        usage = self.adapter.inspect_execution(self.adapter.context(), execution_id)["usage"]
+        evidence = ROOT / "evidence/046-05b/storage-aggregate.json"
+        evidence.write_text(json.dumps({"schema": 1, "synthetic": True,
+            "operation": "eight sequential individually legal 256 KiB file writes",
+            "configured_storage_bytes": RUNTIME.limits.storage_bytes,
+            "configured_file_bytes": RUNTIME.limits.file_bytes,
+            "termination": state, "persisted_project_bytes": total,
+            "persisted_file_count": len(files), "usage": usage}, indent=2) + "\n", encoding="utf8")
+
     def test_storage_overshoot_measurement_under_rapid_writes(self):
         limits = Limits(storage_bytes=4096, file_bytes=4096,
                         history_bytes=8 * 1024 * 1024)
@@ -362,12 +394,15 @@ class GenuineWasiTests(AdapterFixture):
                 raise AssertionError(f"rapid write did not stop: {details}")
             self.assertEqual(state,"storage_limit")
             usage=adapter.resource_usage(adapter.context(),eid)["usage"]
-            self.assertGreater(usage["max_scanned_project_bytes"],0)
-            self.assertLessEqual(usage["observed_storage_overshoot_bytes"],4 * 1024 * 1024,usage)
-            evidence=ROOT/"evidence/046-05b/storage-qualification.json"
+            files=adapter.list_files(adapter.context(),project)["files"]
+            total=sum(item["bytes"] for item in files)
+            self.assertLessEqual(total,limits.storage_bytes)
+            self.assertEqual(usage["observed_storage_overshoot_bytes"],0,usage)
+            evidence=ROOT/"evidence/046-05b/storage-hard-boundary-qualification.json"
             evidence.parent.mkdir(parents=True,exist_ok=True)
             evidence.write_text(json.dumps({"schema":1,"synthetic":True,"quota_bytes":4096,
-                "scan_interval_ms":10,"termination":state,"usage":usage},indent=2)+"\n",encoding="utf8")
+                "enforcement":"in-memory WASI filesystem, per-write atomic check",
+                "termination":state,"persisted_project_bytes":total,"usage":usage},indent=2)+"\n",encoding="utf8")
         finally:adapter.destroy_disposable_environment()
 
     def test_separate_active_residents(self):

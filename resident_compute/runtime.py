@@ -27,7 +27,6 @@ class RuntimeBusy(RuntimeError):
     pass
 
 
-WASMTIME_SHA256 = "7442de3425eea8e3ddb037ab20a48cfe3934fa4e440bb77bb109228bf6353115"
 PYTHON_WASM_SHA256 = "706dcc16b2eeb89628b774de9fb6841896aa11e2d20b1ec40d70e5e968a43157"
 PYTHON_ARCHIVE_SHA256 = "67e1c32a85d5e0600c0939f5fd4023ca0127f1a9e81f5499697467bda67af78d"
 
@@ -52,6 +51,7 @@ class Limits:
     storage_bytes: int = 2 * 1024 * 1024
     history_bytes: int = 8 * 1024 * 1024
     file_count: int = 64
+    directory_count: int = 128
     output_bytes: int = 16 * 1024
     console_bytes: int = 64 * 1024
     concurrent_programs: int = 2
@@ -66,7 +66,8 @@ def _validate_limits(limits: Limits) -> None:
             and 5 <= limits.session_seconds <= 86400
             and 1024 <= limits.file_bytes <= limits.storage_bytes <= 32 * 1024 * 1024
             and limits.storage_bytes <= limits.history_bytes <= 128 * 1024 * 1024
-            and 1 <= limits.file_count <= 1024 and 256 <= limits.output_bytes <= 256 * 1024
+            and 1 <= limits.file_count <= 1024 and 1 <= limits.directory_count <= 4096
+            and 256 <= limits.output_bytes <= 256 * 1024
             and limits.output_bytes <= limits.console_bytes <= 1024 * 1024
             and 1 <= limits.concurrent_programs <= 8 and limits.pending_inputs == 1):
         raise ValueError("Unsupported resource limits")
@@ -135,21 +136,30 @@ runpy.run_path(sys.argv[0], run_name='__main__')
 class WasiRuntime:
     """CPython-WASI assets are immutable inputs; each run sees only private copies."""
 
-    def __init__(self, wasmtime: Path, python_wasm: Path, python_lib: Path, limits: Limits = Limits()):
+    def __init__(self, wasmtime: Path | None, python_wasm: Path, python_lib: Path, limits: Limits = Limits()):
         _validate_limits(limits)
-        self.wasmtime = Path(wasmtime).resolve()
+        # Keep the historical argument for caller compatibility; execution is embedded in the quota host.
+        self.wasmtime = Path(wasmtime).resolve() if wasmtime else None
         self.python_wasm = Path(python_wasm).resolve()
         self.python_lib = Path(python_lib).resolve()
         self.python_archive = self.python_lib.parent.parent / "python-wasi.zip"
+        self.quota_host = self.python_wasm.parent / "ygg-quota-wasi-host.exe"
+        self.python_compiled = self.python_wasm.with_suffix(".cwasm")
+        self.python_compiled_hash = self.python_wasm.with_suffix(".cwasm.sha256")
         self.limits = limits
         self._lock = threading.RLock()
         self._active = 0
 
     def available(self) -> bool:
-        return (self.wasmtime.is_file() and self.python_wasm.is_file() and self.python_archive.is_file()
-                and _sha(self.wasmtime) == WASMTIME_SHA256
-                and _sha(self.python_wasm) == PYTHON_WASM_SHA256
-                and _sha(self.python_archive) == PYTHON_ARCHIVE_SHA256)
+        try:
+            return (self.python_wasm.is_file() and self.python_archive.is_file()
+                    and self.quota_host.is_file() and self.python_compiled.is_file()
+                    and self.python_compiled_hash.is_file()
+                    and _sha(self.python_wasm) == PYTHON_WASM_SHA256
+                    and _sha(self.python_archive) == PYTHON_ARCHIVE_SHA256
+                    and _sha(self.python_compiled) == self.python_compiled_hash.read_text(encoding="ascii").strip())
+        except (OSError, UnicodeError):
+            return False
 
     def start(self, files: dict[str, bytes], entry: str, execution_id: str) -> "RunningProgram":
         if not self.available():
@@ -186,16 +196,10 @@ class WasiRuntime:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(body)
             token = uuid.uuid4().hex
-            command = [str(self.wasmtime), "run",
-                       "-W", f"max-memory-size={self.limits.wasm_memory_bytes}",
-                       "-W", f"fuel={self.limits.fuel}",
-                       "-W", f"timeout={int(self.limits.session_seconds * 1000)}ms",
-                       "-W", "max-instances=1", "-W", "max-memories=1",
-                       "-S", "inherit-env=n", "-S", "inherit-network=n",
-                       "-S", "tcp=n", "-S", "udp=n", "-S", "http=n",
-                       "-S", "nn=n", "-S", "max-io-size=4096",
-                       "-S", "cwd=/sandbox/work", "--dir", f"{stage}::/sandbox",
-                       "--env", "PYTHONHOME=/sandbox", str(self.python_wasm),
+            command = [str(self.quota_host), str(self.python_wasm), str(stage),
+                       str(self.limits.storage_bytes), str(self.limits.file_bytes),
+                       str(self.limits.file_count), str(self.limits.directory_count),
+                       str(self.limits.wasm_memory_bytes), str(self.limits.fuel),
                        "-u", "-c", _BOOT, f"/sandbox/work/{entry}", token]
             # The trusted native runtime receives only a small, explicit environment.
             env = {"SystemRoot": os.environ.get("SystemRoot", r"C:\Windows"),
@@ -280,11 +284,8 @@ class RunningProgram:
         try:
             while not self.closed and self.process.poll() is None:
                 self.watchdog_scans += 1
-                if self._stage_storage_exceeded():
-                    self.terminate("storage_limit")
-                    return
                 self.poll()
-                # Small scan period bounds ordinary overshoot; it is not a hard quota.
+                # The embedded WASI filesystem enforces quota before every write.
                 time.sleep(.01)
         except BaseException as exc:
             # Keep supervisor failures observable and fail closed on a live guest.
@@ -424,6 +425,12 @@ class RunningProgram:
                     return self.termination
                 if code == 0:
                     return "completed"
+                if code == 71:
+                    return "execution_timeout"
+                if code == 72:
+                    return "memory_limit"
+                if code == 73:
+                    return "storage_limit"
                 stderr = "".join(event["text"] for event in self.events if event["stream"] == "stderr")
                 if "all fuel consumed" in stderr or "epoch deadline" in stderr:
                     return "execution_timeout"

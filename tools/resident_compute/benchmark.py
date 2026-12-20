@@ -1,6 +1,7 @@
 """Disposable, repeatable CPU-only computing measurements."""
 
 import json
+import math
 import statistics
 import sys
 import tempfile
@@ -28,7 +29,7 @@ def wait_for(adapter, execution_id, target=None):
 
 
 def run(output_path):
-    runtime = WasiRuntime(ASSETS / "wasmtime/wasmtime-v51.0.2-x86_64-windows/wasmtime.exe",
+    runtime = WasiRuntime(None,
                           ASSETS / "python-wasi/python.wasm", ASSETS / "python-wasi/lib")
     if not runtime.available():
         raise RuntimeError("Bootstrap the pinned runtime first")
@@ -41,7 +42,7 @@ def run(output_path):
             project = adapter.create_project(adapter.context(), "measure")["project_id"]
             adapter.write_file(adapter.context(), project, "main.py", "print(2 + 2)\n")
             execution_latencies = []
-            for _ in range(3):
+            for _ in range(10):
                 started = time.perf_counter()
                 eid = adapter.execute(adapter.context(), project, "main.py")["execution_id"]
                 state = wait_for(adapter, eid)
@@ -98,11 +99,14 @@ def run(output_path):
                 raise RuntimeError("Persistent file recovery failed")
             report = {
                 "schema": 1, "synthetic": True, "gpu_used": False, "model_used": False,
-                "runtime": "CPython 3.13.15 WASI + Wasmtime 51.0.2",
+                "runtime": "CPython 3.13.15 WASI + embedded Wasmtime 46.0.3 quota host",
                 "measurement": {
                     "first_fresh_interpreter_ms": execution_latencies[0],
                     "subsequent_fresh_interpreter_ms": execution_latencies[1:],
+                    "basic_execution_samples_ms": execution_latencies,
                     "basic_execution_median_ms": round(statistics.median(execution_latencies), 2),
+                    "basic_execution_p95_ms": sorted(execution_latencies)[math.ceil(.95 * len(execution_latencies)) - 1],
+                    "basic_execution_max_ms": max(execution_latencies),
                     "prompt_ready_ms": prompt_ms, "interactive_response_to_exit_ms": response_ms,
                     "idle_cpu_seconds_over_0_5s": idle_cpu_seconds,
                     "observed_single_runtime_peak_or_sample_rss_bytes": peak_memory,

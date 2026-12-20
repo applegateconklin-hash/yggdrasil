@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from resident_compute import ExecutionAdapterV1, Identity, WasiRuntime, OwnerGameBridgeV1, MockPlayerAuthorization, AdapterError
 ROOT=Path(__file__).resolve().parents[2]
-ASSETS=Path(r"C:/Users/d1g1t/.codex/worktrees/ygg-046-05a-python-sandbox/resident_compute/.runtime")
+ASSETS=ROOT/"resident_compute"/".runtime"
 RUNTIME=WasiRuntime(ASSETS/"wasmtime/wasmtime-v51.0.2-x86_64-windows/wasmtime.exe",ASSETS/"python-wasi/python.wasm",ASSETS/"python-wasi/lib")
 def wait(adapter,eid,state=None,timeout=12):
  end=time.monotonic()+timeout

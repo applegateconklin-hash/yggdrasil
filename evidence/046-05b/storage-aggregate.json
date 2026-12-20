@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "synthetic": true,
+  "operation": "eight sequential individually legal 256 KiB file writes",
+  "configured_storage_bytes": 2097152,
+  "configured_file_bytes": 262144,
+  "termination": "storage_limit",
+  "persisted_project_bytes": 99,
+  "persisted_file_count": 1,
+  "usage": {
+    "active_seconds": 0.406,
+    "current_working_set_bytes": 32768,
+    "elapsed_seconds": 2.969,
+    "exit_to_cleanup_seconds": 0.054765,
+    "fuel_limit": 10000000000,
+    "host_process_limit_bytes": 536870912,
+    "input_to_output_seconds": null,
+    "interpreter_startup_seconds": 2.563,
+    "lifecycle_timing_seconds": {
+      "cleanup_finished": 2.970906,
+      "first_stderr": 2.862523,
+      "interpreter_ready": 2.568911,
+      "job_assigned": 0.006217,
+      "launch_requested": 0.0,
+      "process_exit_observed": 2.916141,
+      "supervisor_ready": 0.00628,
+      "worker_spawned": 0.006191
+    },
+    "max_scanned_project_bytes": 0,
+    "observed_storage_overshoot_bytes": 0,
+    "output_bytes": 491,
+    "peak_working_set_bytes": 72253440,
+    "process_cpu_seconds": 0.2969,
+    "session_limit_seconds": 3600.0,
+    "storage_quota_bytes": 2097152,
+    "waiting_seconds": 0,
+    "wasm_memory_limit_bytes": 134217728,
+    "watchdog_error": null,
+    "watchdog_scans": 283
+  }
+}

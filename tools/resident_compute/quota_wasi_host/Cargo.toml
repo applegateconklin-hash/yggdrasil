@@ -1,0 +1,16 @@
+[package]
+name = "ygg-quota-wasi-host"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+async-trait = "0.1.89"
+wasmtime = { version = "46.0.3", default-features = false, features = ["cranelift", "runtime", "std"] }
+wasi-common = "46.0.3"
+sha2 = "0.10.9"
+
+[profile.release]
+strip = true
+lto = "thin"
+codegen-units = 1

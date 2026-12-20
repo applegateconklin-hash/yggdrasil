@@ -653,7 +653,7 @@ class ExecutionAdapterV1:
             program.drain()
             state = program.poll()
             try:
-                if state != "output_limit":
+                if state not in {"output_limit", "storage_limit"}:
                     files = program.files()
                     self._replace_files(row["project_id"], files)
             except (ValueError, AdapterError):
