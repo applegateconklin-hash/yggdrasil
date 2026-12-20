@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "contract": "YGG-046-06B-MODEL-CONTEXT-TOKENS-001",
+  "synthetic": true,
+  "model": {
+    "model": "qwen3.8:27b",
+    "model_layer_sha256": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
+    "model_layer_size_bytes": 16810714464,
+    "model_file_sha256_verified": "f5f1dd8920d417aac2718b0bda3403da274301efdd6760b4f0f4b864ff2ad57d",
+    "model_blob_sha256_seconds": 10.543,
+    "gguf_tokenizer_model": "gpt2",
+    "gguf_pretokenizer": "qwen35",
+    "vocabulary_size": 248320,
+    "merge_count": 247587,
+    "bos_token_id": 248044,
+    "add_bos_token": false
+  },
+  "tokenizer_implementation": {
+    "crate": "splintr",
+    "version": "0.22.2",
+    "source": "crates.io",
+    "license": "MIT",
+    "input": "exact tokenizer.ggml.* GGUF metadata",
+    "GGUF_reader": "gguf==0.19.0 (PyPI)",
+    "backend": "BPE",
+    "vocabulary_size": 248320,
+    "merge_count": 247587,
+    "add_bos_token": false
+  },
+  "configured_profile": {
+    "context_tokens": 4096,
+    "output_tokens": 640,
+    "existing_unmeasured_prompt_reserve_tokens": 1024
+  },
+  "observations": [
+    {
+      "name": "initial_computer_capabilities",
+      "utf8_bytes": 6183,
+      "sha256": "edd3f81408b179989d021c7ee65820b362f8f14b75efa81fd13969528439b242",
+      "qwen_token_count": 1576,
+      "plus_configured_output_tokens": 2216,
+      "plus_output_fits_configured_context": true,
+      "plus_existing_1024_token_prompt_reserve_fits_context": true
+    },
+    {
+      "name": "project_continuity_after_unrelated_activity",
+      "utf8_bytes": 7180,
+      "sha256": "9903b8a573f3e50be2090dadb46f6aff26a237ce4f2b85deb5a66691090e1404",
+      "qwen_token_count": 2098,
+      "plus_configured_output_tokens": 2738,
+      "plus_output_fits_configured_context": true,
+      "plus_existing_1024_token_prompt_reserve_fits_context": true
+    }
+  ],
+  "limits": [
+    "Counts cover serialized observation JSON, including the model's tokenizer policy.",
+    "Counts exclude the model system prompt, action schema and Ollama chat template.",
+    "This is exact tokenization only; no Ollama process, weight load, inference or GPU was used.",
+    "It is not actual model qualification or a claim that the entire request fits the context."
+  ]
+}

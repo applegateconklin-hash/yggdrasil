@@ -1,0 +1,31 @@
+{
+  "application_process_starts": 2,
+  "contract": "ResidentComputeProcessRestartQualificationV1",
+  "desktop_ui": false,
+  "environment_preset": "VOID",
+  "genuine_wasi": true,
+  "gpu": false,
+  "log_bytes": 594,
+  "model_inference": false,
+  "ollama_contact": false,
+  "project_id": "a72a0239330142858420f9da2bc3ceae",
+  "ready_seconds_after_first_start": 0.969,
+  "ready_seconds_after_second_start": 0.906,
+  "records": [
+    {
+      "phase": "first-process",
+      "project_id": "a72a0239330142858420f9da2bc3ceae",
+      "revision_count": 1
+    },
+    {
+      "phase": "second-process",
+      "project_id": "a72a0239330142858420f9da2bc3ceae",
+      "revision_count": 1
+    }
+  ],
+  "resident_id": "resident-14b831d850d54b22b1c78ff77fc03259",
+  "revision_id": "3470e0accf914d35b20071d2c2eb4a0c",
+  "synthetic": true,
+  "world_id": "9b13447537184aa9937ea4b63d290f80",
+  "world_type": "GINNUNGAGAP"
+}
