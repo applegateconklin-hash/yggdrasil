@@ -75,6 +75,46 @@ class NotificationTests(unittest.TestCase):
         self.assertTrue(next(item for item in values if item["resident"] is None)["enabled"])
         self.assertFalse(next(item for item in values if item["resident"] == self.resident)["enabled"])
 
+    def test_runtime_stall_requires_busy_timeout_window_and_persists_deduplication(self):
+        with closing(Store(self.base, expected_world=self.world)) as store, store.transaction() as db:
+            state = store.state(db)
+            state["config"].update(timeout=5, retries=0)
+            store.save(db, state)
+        now = [datetime(2026, 12, 20, 12, tzinfo=timezone.utc).timestamp()]
+        center = NotificationCenter(self.center.path,
+            clock=lambda: datetime.fromtimestamp(now[0], timezone.utc).isoformat())
+        sample = {"state": "inference_in_progress", "instance": "runtime-one",
+                  "status": {"busy": True, "paused": False, "worker_alive": True}}
+        runtime = lambda _: sample
+        center.ingest(self.catalog, [self.world], runtime)
+        now[0] += 34
+        center.ingest(self.catalog, [self.world], runtime)
+        self.assertFalse(any(item["category"] == "runtime_stalled" for item in center.list()))
+        now[0] += 1
+        center.ingest(self.catalog, [self.world], runtime)
+        alerts = [item for item in center.list() if item["category"] == "runtime_stalled"]
+        self.assertEqual(len(alerts), 1)
+        self.assertIn("timeout and retry window", alerts[0]["summary"])
+        reopened = NotificationCenter(self.center.path,
+            clock=lambda: datetime.fromtimestamp(now[0], timezone.utc).isoformat())
+        reopened.ingest(self.catalog, [self.world], runtime)
+        self.assertEqual(len([item for item in reopened.list() if item["category"] == "runtime_stalled"]), 1)
+        sample["status"]["busy"] = False
+        reopened.ingest(self.catalog, [self.world], runtime)
+        now[0] += 1
+        sample["status"]["busy"] = True
+        reopened.ingest(self.catalog, [self.world], runtime)
+        self.assertEqual(len([item for item in reopened.list() if item["category"] == "runtime_stalled"]), 1)
+        sample["status"]["paused"] = True
+        now[0] += 40
+        reopened.ingest(self.catalog, [self.world], runtime)
+        self.assertEqual(len([item for item in reopened.list() if item["category"] == "runtime_stalled"]), 1)
+        sample["status"]["paused"] = False
+        reopened.ingest(self.catalog, [self.world], runtime)
+        now[0] += 35
+        reopened.ingest(self.catalog, [self.world], runtime)
+        self.assertEqual(len([item for item in reopened.list() if item["category"] == "runtime_stalled"]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

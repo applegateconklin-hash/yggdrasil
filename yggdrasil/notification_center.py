@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS notifications(
  source_event INTEGER, created_utc TEXT NOT NULL, unread INTEGER NOT NULL DEFAULT 1,
  priority TEXT NOT NULL, delivery TEXT NOT NULL DEFAULT 'internal');
 CREATE TABLE IF NOT EXISTS runtime_state(world TEXT PRIMARY KEY,state TEXT NOT NULL,updated_utc TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS runtime_stall_watch(
+ world TEXT PRIMARY KEY, instance TEXT NOT NULL, busy_since REAL NOT NULL, notified INTEGER NOT NULL DEFAULT 0);
 """
 
 EVENT_CATEGORY = {
@@ -131,8 +133,12 @@ class NotificationCenter:
         created = 0
         with closing(self.connect()) as db:
             for world in worlds:
+                config = {}
                 try:
                     with catalog.open(world) as (source, _item, resident):
+                        stored = source.execute("SELECT state FROM world WHERE id=1").fetchone()
+                        world_state = json.loads(stored[0]) if stored else {}
+                        config = world_state.get("config", {})
                         row = db.execute("SELECT event FROM source_cursor WHERE world=?", (world,)).fetchone()
                         cursor = row[0] if row else 0
                         for raw in source.execute("SELECT id,utc,kind,summary,details,origin FROM events WHERE id>? ORDER BY id", (cursor,)):
@@ -153,7 +159,9 @@ class NotificationCenter:
                 except (OSError, RuntimeError, ValueError, sqlite3.Error):
                     continue
                 if runtime is not None:
-                    state = runtime(world).get("state", "unknown")
+                    sample = runtime(world)
+                    state = sample.get("state", "unknown") if isinstance(sample, dict) else "unknown"
+                    created += self._observe_busy_runtime(db, world, sample, config)
                     old = db.execute("SELECT state FROM runtime_state WHERE world=?", (world,)).fetchone()
                     if old and old[0] not in {"stopped", "failure"} and state in {"stopped", "failure"}:
                         category = "world_stopped"
@@ -181,3 +189,56 @@ class NotificationCenter:
         with closing(self.connect()) as db, db:
             db.executemany("UPDATE notifications SET unread=0 WHERE id=?", ((i,) for i in set(identifiers)))
         return {"marked_read": len(set(identifiers))}
+
+    @staticmethod
+    def _clock_seconds(value):
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return float(value)
+        if not isinstance(value, str):
+            return None
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                parsed = parsed.replace(tzinfo=timezone.utc)
+            return parsed.timestamp()
+        except ValueError:
+            return None
+
+    def _observe_busy_runtime(self, db, world, sample, config):
+        """Notify only after an authoritative busy inference exceeds its configured retry window."""
+        status = sample.get("status") if isinstance(sample, dict) else None
+        instance = sample.get("instance") if isinstance(sample, dict) else None
+        if (not isinstance(status, dict) or status.get("busy") is not True
+                or status.get("paused") is True or status.get("worker_alive") is False
+                or not isinstance(instance, str) or not instance):
+            db.execute("DELETE FROM runtime_stall_watch WHERE world=?", (world,))
+            return 0
+        now = self._clock_seconds(self.clock())
+        if now is None:
+            return 0
+        row = db.execute("SELECT instance,busy_since,notified FROM runtime_stall_watch WHERE world=?",
+                         (world,)).fetchone()
+        if row is None or row["instance"] != instance:
+            db.execute("INSERT INTO runtime_stall_watch VALUES(?,?,?,0) ON CONFLICT(world) DO UPDATE SET "
+                       "instance=excluded.instance,busy_since=excluded.busy_since,notified=0",
+                       (world, instance, now))
+            return 0
+        timeout = config.get("timeout", 120) if isinstance(config, dict) else 120
+        retries = config.get("retries", 1) if isinstance(config, dict) else 1
+        if (type(timeout) is not int or not 1 <= timeout <= 86400
+                or type(retries) is not int or not 0 <= retries <= 10):
+            return 0
+        threshold = timeout * (retries + 1) + 30  # allow a bounded worker scheduling margin
+        if now - row["busy_since"] < threshold or row["notified"]:
+            return 0
+        source_key = f"runtime-stalled:{world}:{instance}:{row['busy_since']:.6f}"
+        pref = self._preference(db, world, None, "runtime_stalled")
+        created = 0
+        if pref["enabled"]:
+            cursor = db.execute("INSERT OR IGNORE INTO notifications(source_key,world,category,title,summary,created_utc,priority) "
+                                "VALUES(?,?,?,?,?,?,?)", (source_key, world, "runtime_stalled", "Resident runtime may be stalled",
+                           "The resident inference worker remained busy beyond its configured timeout and retry window. "
+                           "Check the local model service and host diagnostics.", self.clock(), pref["priority"]))
+            created = cursor.rowcount
+        db.execute("UPDATE runtime_stall_watch SET notified=1 WHERE world=?", (world,))
+        return created
