@@ -57,6 +57,20 @@ class ModelContextBudgetTests(unittest.TestCase):
                                   {"type": "object"}, config)
         self.assertEqual(request.call_count, 2)
 
+    def test_provider_refuses_failed_tokenizer_before_chat(self):
+        model = "test:local"
+        metadata = {"model_info": {"fixture": True},
+                    "modelfile": "FROM C:/fixture/blobs/sha256-" + "a" * 64}
+        def failed_counter(_text):
+            raise OSError("tokenizer process exited")
+        provider = Ollama(context_counter=failed_counter)
+        config = {"model": model, "context": 4096, "tokens": 100, "timeout": 120}
+        observation = payload()["messages"][1]["content"]
+        with patch.object(provider, "request", side_effect=[{"models": [{"name": model}]}, metadata]) as request:
+            with self.assertRaisesRegex(InferenceError, "tokenizer is unavailable"):
+                provider.complete("instructions", observation, {"type": "object"}, config)
+        self.assertEqual(request.call_count, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

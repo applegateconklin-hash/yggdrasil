@@ -169,6 +169,8 @@ class Ollama:
                                          template_reserve=self.template_reserve_tokens)
             except (ContextBudgetExceeded, ValueError) as exc:
                 raise InferenceError(f"Model request cannot fit its context: {exc}") from exc
+            except Exception as exc:
+                raise InferenceError("Model tokenizer is unavailable; chat request was not sent.") from exc
         result = self.request("/api/chat", payload, timeout=config["timeout"], inference=True)
         if not isinstance(result, dict) or not result.get("done"):
             raise MalformedOutput("Ollama returned an incomplete chat response.")
