@@ -1,0 +1,54 @@
+{
+  "browser": "Google Chrome headless, GPU disabled",
+  "origin": "http://127.0.0.1:49621",
+  "initial": {
+    "title": "YGGDRASIL · Midgard",
+    "connection": "Local world online",
+    "mode": "observer",
+    "feed": [
+      "Events",
+      "Journal",
+      "Decisions"
+    ],
+    "inspector": [
+      "Resident",
+      "Place",
+      "Sky"
+    ],
+    "map": true,
+    "resident": true
+  },
+  "responsive": [
+    {
+      "viewport": 1440,
+      "document": 1440,
+      "modeButtons": 5,
+      "feedTabs": 3
+    },
+    {
+      "viewport": 1366,
+      "document": 1351,
+      "modeButtons": 5,
+      "feedTabs": 3
+    },
+    {
+      "viewport": 390,
+      "document": 390,
+      "modeButtons": 5,
+      "feedTabs": 3
+    },
+    {
+      "viewport": 320,
+      "document": 320,
+      "modeButtons": 5,
+      "feedTabs": 3
+    }
+  ],
+  "checks": [
+    "paused disposable mock world connected",
+    "Events/Journal/Decisions feed rendered",
+    "Resident/Place/Sky inspector rendered",
+    "map and resident panels rendered",
+    "no page-level horizontal overflow at all four viewports"
+  ]
+}
