@@ -111,10 +111,11 @@ SHA-256 `eb640a362d8b9129586b12f4bd2101846286fe316cdfdd1c952ff98ff6d78f68`.
 
 The integrated source and packaged empty-world/browser checks pass, and the
 existing 046-04 authenticated administration/browser evidence remains part of
-the source history. Remaining release gates are the exact installed-044
-upgrade/rollback rehearsal, independent verification of the installed paused
-resident state through an authenticated application session, and remote
-branch publication/read-back.
+the source history. The integration branch has since been pushed and
+independently read back at `f8bc9c9db799208dba8eec1bb5aa85d40a8c5bd6`.
+Remaining release gates are the exact installed-044 upgrade/rollback
+rehearsal and independent verification of the installed paused resident state
+through an authenticated application session.
 
 ### Release-switch evidence and blocker
 
