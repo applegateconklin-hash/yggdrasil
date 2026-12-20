@@ -31,10 +31,13 @@ For the tokenizer probe, the initial computer-capability observation was 6,183 U
 
 The synthetic end-to-end report separately measured 2.5 seconds cold interpreter startup, 0.0088 seconds to first interactive response and 0.1012 seconds for in-process service recovery in that run. The real app-process run measured 0.906 seconds from launch until API readiness after restart. These are single-run fixture measurements, not a concurrency capacity guarantee.
 
+The 046-05B embedded-runtime benchmark provides ten-run distributions for this same pinned quota-host architecture: fresh Python execution median 2.576 s and p95 2.784 s; prompt readiness median 2.460 s and p95 2.645 s; input-to-first-output median 0.150 ms and p95 0.199 ms; cancellation median 74.74 ms and p95 84.57 ms. Two waiting workers used 110,182,400 bytes combined and sampled idle CPU was 0.0 seconds over 0.5 seconds. A benchmark workload with 32 execution attempts and one revision produced 21,012,057 bytes of SQLite files, which is not a steady-state storage estimate. See [046-05B qualification](../../resident-compute/QUALIFICATION-046-05B.md) and its referenced benchmark artifacts. Given the workstation's 128 GB RAM, four active program slots are a conservative lab configuration estimate, not measured four-worker capacity; CPU fairness under CPU-bound concurrency is unqualified. Keep the service admission setting configurable and do not infer GPU capacity.
+
 ## Enforcement and limits
 
 - The WASI runtime and supervisor enforce module imports, private project preopens, memory/fuel/session/output limits, cancellation and worker resource accounting. Runtime assets and resident files are checksum verified.
 - The service-level `HostAdmission` ledger enforces shared concurrent reservations with process-safe persistence and stale-incarnation recovery. It is admission accounting, not a CPU scheduler.
+- Virtual project storage exhaustion, atomic file replacement, cancellation, bounded output, and stale service reservations are covered by disposable qualification fixtures. Host-wide disk-full failure during a multi-file snapshot swap and CPU scheduling fairness among CPU-bound guests remain unqualified.
 - HTTP authorization and the private worker pipe enforce application identity. Projects and player sessions are separately stored and attributed.
 - Qualification uses synthetic worlds, mock model providers, disposable directories and genuine CPython-WASI execution. The installed model's tokenizer was measured from its verified GGUF vocabulary without inference; live model behavior and complete chat-request token use remain unqualified. It does not prove production-grade containment against runtime or kernel vulnerabilities.
 - Real world mutation, unrestricted host integrations, production activation, owner data, GPU and Vesper are outside this assignment. `yggworld` remains a future broker contract with no live mutation capability.
@@ -48,8 +51,8 @@ The synthetic end-to-end report separately measured 2.5 seconds cold interpreter
 | Genuine Python execution | Qualified using pinned CPython-WASI runtime |
 | Interactive programs | Qualified with a synthetic multi-turn game and owner player session |
 | Persistence and revisions | Qualified by end-to-end save, restart, recovery, compare and restore flow |
-| Resource enforcement | Functionality qualified; measured results remain laboratory-only |
-| Isolation | Synthetic multi-environment and worker isolation passed; production security review remains outstanding |
+| Resource enforcement | Virtual quotas, runtime limits and cancellation qualified; measured results remain laboratory-only; host disk-full snapshot recovery and CPU fairness remain open |
+| Isolation | Synthetic multi-environment and worker isolation passed; independent containment review remains outstanding |
 | Multi-resident separation | Qualified for synthetic world and owner environments |
 | Application integration | Independently reviewable route/page and worker seam; shared navigation integration remains outstanding |
 | Production readiness | Not qualified or activated |
