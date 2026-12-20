@@ -151,13 +151,19 @@ try {
     writeFile(path.join(outputFolder, "watchtower-notifications-desktop.png"), Buffer.from(result.data, "base64")));
   await click('[data-view=testlab]', "Test Lab");
   await waitFor("document.body.innerText.includes('WATCHTOWER Test Lab')", "remote Test Lab workspace");
-  const testLabHasMockOnlyDisclosure = await evaluate("document.querySelector('#content')?.innerText.includes('Only disposable fixtures with deterministic mock inference')");
-  if (!testLabHasMockOnlyDisclosure) throw new Error("Remote Test Lab did not disclose mock-only isolation.");
+  const testLabDisclosure = await evaluate("document.querySelector('#content')?.innerText.includes('mock inference or an installed local CPU model')");
+  if (!testLabDisclosure) throw new Error("Remote Test Lab did not disclose supported mock and CPU execution modes.");
+  const configuredCpu = await evaluate("(() => {const selects=[...document.querySelectorAll('#content select')];const execution=selects.find(x=>[...x.options].some(o=>o.value==='cpu'));if(!execution)return false;execution.value='cpu';execution.dispatchEvent(new Event('change',{bubbles:true}));return [...document.querySelectorAll('#content select')].some(x=>[...x.options].some(o=>o.value==='qwen3.8:27b'))})()");
+  if (!configuredCpu) throw new Error("Installed CPU model profile was not available in the Test Lab editor.");
+  await clickByText("Save configuration", "save CPU inference profile");
+  await waitFor("fetch('api/test-lab/configs').then(r=>r.json()).then(o=>o.configs.some(x=>x.device==='cpu'&&x.model==='qwen3.8:27b'))", "saved CPU profile without inference");
+  const noCpuRun = await evaluate("fetch('api/test-lab/runs').then(r=>r.json()).then(o=>o.runs.length===0)");
+  if (!noCpuRun) throw new Error("Saving a CPU profile unexpectedly created a run.");
   await cdp("Page.captureScreenshot", {format: "png", captureBeyondViewport: false}).then(result =>
     writeFile(path.join(outputFolder, "watchtower-testlab-desktop.png"), Buffer.from(result.data, "base64")));
   await clickByText("Check readiness", "mock readiness");
   await waitFor("document.body.innerText.includes('Readiness READY')", "mock readiness result");
-  await clickByText("Start mock experiment", "start mock experiment");
+  await clickByText("Start experiment", "start mock experiment");
   await waitFor("fetch('api/test-lab/runs').then(r=>r.json()).then(o=>o.runs.some(x=>['complete','completed','finished'].includes(String(x.status?.state||'').toLowerCase())))", "mock run completion", 30000);
   await click('[data-view=testlab]', "return Test Lab navigation");
   await waitFor("document.body.innerText.includes('Recorded runs')", "recorded mock run");
@@ -188,7 +194,7 @@ try {
   const viewReady = {overview:"document.querySelectorAll('[data-world-card]').length===3",
     worlds:"document.querySelector('[data-location-world]')!==null",activity:"document.querySelector('#events')!==null",
     inbox:"document.querySelector('#mail-compose')!==null",notifications:"document.querySelectorAll('.notification-group').length===1",
-    resources:"document.querySelector('#content form')!==null",testlab:"[...document.querySelectorAll('#content button')].some(x=>x.textContent.trim()==='Start mock experiment')",
+    resources:"document.querySelector('#content form')!==null",testlab:"[...document.querySelectorAll('#content button')].some(x=>x.textContent.trim()==='Start experiment')",
     administration:"document.querySelectorAll('[data-lifecycle-action]').length===5"};
   for (const [width,height] of [[390,844],[320,740]]) {
     await cdp("Emulation.setDeviceMetricsOverride", {width,height,deviceScaleFactor:1,mobile:true});
@@ -212,8 +218,8 @@ try {
       "overview reconnect preserved all cards", "resource governance rendered in authenticated browser",
       "notifications rendered in authenticated browser",
       "three same-world notifications aggregated while individual records remained visible",
-      "world-default and resident-specific preferences rendered distinctly", "remote mock-only Test Lab rendered",
-      "mock readiness and completion worked through browser UI", "completed run JSON export returned actual result data",
+      "world-default and resident-specific preferences rendered distinctly", "remote mock/CPU Test Lab rendered",
+      "CPU inference profile was saved without inference", "mock readiness and completion worked through browser UI", "completed run JSON export returned actual result data",
       "eligible disposable mock run was permanently deleted through browser UI",
       "Overview, Worlds, Activity, Inbox, Notifications, Resources, Test Lab, and Administration each rendered with no page-level horizontal overflow at 390px and 320px"],
     resource_workspace_sample: resourceStatus, notification_aggregation: notificationAggregation,

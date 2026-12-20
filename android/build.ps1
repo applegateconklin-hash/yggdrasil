@@ -34,7 +34,11 @@ if (-not $BuildToolsVersion) {
 if ($CompileSdk -le 0) {
     $CompileSdk = (Get-ChildItem -LiteralPath (Join-Path $Sdk 'platforms') -Directory |
         Where-Object Name -Match '^android-\d+(?:\.\d+)?$' |
-        Sort-Object { [version]($_.Name.Substring(8)) } -Descending |
+        Sort-Object {
+            $platformVersion = $_.Name.Substring(8)
+            if ($platformVersion -notmatch '\.') { $platformVersion += '.0' }
+            [version]$platformVersion
+        } -Descending |
         Select-Object -First 1 -ExpandProperty Name).Substring(8)
     $CompileSdk = [int][math]::Floor([double]$CompileSdk)
 }

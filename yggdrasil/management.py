@@ -465,14 +465,12 @@ class ManagementHandler(HostControlHandler):
         elif not post and path.startswith("/api/test-lab/"):
             section = path.removeprefix("/api/test-lab/")
             if section == "capabilities":
-                self.response(200, {"fixtures": list(__import__("yggdrasil.test_lab", fromlist=["FIXTURES"]).FIXTURES),
-                    "features": {"memory": True, "working": True, "procedural": True, "curiosity": True,
-                                 "interests": True, "intentions": True, "learning": True,
-                                 "opportunities": True, "habituation": False},
-                    "device": "mock", "decision_limit_per_arm": 1000, "total_decision_limit": 2000,
+                self.response(200, service.lab.capabilities(owner_gpu=False) | {
+                    "remote_devices": ["mock", "cpu"], "gpu_available_remotely": False,
+                    "decision_limit_per_arm": 1000, "total_decision_limit": 2000,
                     "worlds": "Disposable fixture worlds only; no permanent world is read or mutated."})
             elif section == "configs":
-                configs = [item for item in service.lab.configs() if item.get("device") == "mock"]
+                configs = [item for item in service.lab.configs() if item.get("device") in {"mock", "cpu"}]
                 self.response(200, {"configs": configs})
             elif section == "runs":
                 self.response(200, {"runs": service.lab.runs()})
@@ -504,29 +502,29 @@ class ManagementHandler(HostControlHandler):
             lab = service.lab
             if section == "config/save":
                 config = data.get("config") if isinstance(data, dict) else None
-                if not isinstance(config, dict) or config.get("device") != "mock":
-                    raise RequestDenied(403, "Remote experiment configurations must use deterministic mock inference.")
+                if not isinstance(config, dict) or config.get("device") not in {"mock", "cpu"}:
+                    raise RequestDenied(403, "Remote configurations support mock or CPU execution. GPU remains local-only.")
                 result = lab.save(data)
             elif section == "config/duplicate":
                 config_id = data.get("id") if isinstance(data, dict) else None
-                if lab.config_device(config_id) != "mock":
-                    raise RequestDenied(403, "Only mock inference configurations can be duplicated remotely.")
+                if lab.config_device(config_id) not in {"mock", "cpu"}:
+                    raise RequestDenied(403, "GPU configurations cannot be duplicated remotely.")
                 result = lab.duplicate(data)
             elif section == "config/delete":
                 config_id = data.get("id") if isinstance(data, dict) else None
-                if lab.config_device(config_id) != "mock":
-                    raise RequestDenied(403, "Only mock inference configurations can be deleted remotely.")
+                if lab.config_device(config_id) not in {"mock", "cpu"}:
+                    raise RequestDenied(403, "GPU configurations cannot be deleted remotely.")
                 result = lab.delete_config(config_id)
             elif section == "readiness":
                 config = data.get("config") if isinstance(data, dict) else None
-                if not isinstance(config, dict) or config.get("device") != "mock":
-                    raise RequestDenied(403, "Remote readiness is restricted to deterministic mock inference.")
+                if not isinstance(config, dict) or config.get("device") not in {"mock", "cpu"}:
+                    raise RequestDenied(403, "Remote readiness supports mock or CPU execution. GPU remains local-only.")
                 self.response(200, lab.readiness(data))
                 return
             elif section == "run/start":
                 config_id = data.get("config_id") if isinstance(data, dict) else None
-                if lab.config_device(config_id) != "mock":
-                    raise RequestDenied(403, "Remote runs require a saved mock-inference configuration.")
+                if lab.config_device(config_id) not in {"mock", "cpu"}:
+                    raise RequestDenied(403, "Remote runs support saved mock or CPU configurations. GPU remains local-only.")
                 try:
                     result = lab.start(data)
                 except ResourceAdmissionError as exc:

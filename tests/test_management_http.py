@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 import unittest
 from uuid import uuid4
+from unittest.mock import patch
 
 from tests.test_management import SyntheticBridge
 from yggdrasil.management import COOKIE, ROLES, Management, ManagementServer
@@ -93,7 +94,7 @@ class ManagementHTTPTests(unittest.TestCase):
         self.assertEqual(self.request('/api/resources',headers=phone)[0],403)
 
 
-    def test_remote_testlab_is_mock_only_and_runs_remain_deletable(self):
+    def test_remote_testlab_cpu_profiles_and_mock_runs_remain_isolated(self):
         from tests.test_test_lab import config
         from time import monotonic, sleep
         observer,_=self.pair(['observe'])
@@ -103,9 +104,24 @@ class ManagementHTTPTests(unittest.TestCase):
         control,_=self.pair(['control'])
         self.assertEqual(self.request('/api/test-lab/capabilities',headers=control)[0],403)
         lab_grant,_=self.pair(['lab'])
-        self.assertEqual(self.request('/api/test-lab/capabilities',headers=lab_grant)[0],200)
-        bad=config();bad['device']='cpu';bad['model']='qwen3.8:27b'
-        self.assertEqual(self.request('/api/test-lab/config/save',{'config':bad},lab_grant)[0],403)
+        with patch('yggdrasil.test_lab.Ollama.status', return_value={
+                'models':['qwen3.8:27b'], 'reachable':True}):
+            status,caps,_=self.request('/api/test-lab/capabilities',headers=lab_grant)
+        self.assertEqual(status,200)
+        self.assertEqual(caps['remote_devices'],['mock','cpu'])
+        self.assertFalse(caps['gpu_available_remotely'])
+        cpu=config();cpu['device']='cpu';cpu['model']='qwen3.8:27b'
+        status,cpu_saved,_=self.request('/api/test-lab/config/save',{'config':cpu},lab_grant)
+        self.assertEqual(status,200,cpu_saved)
+        self.assertEqual(cpu_saved['config']['device'],'cpu')
+        with patch('yggdrasil.test_lab.Ollama.status', return_value={
+                'models':['qwen3.8:27b'], 'reachable':True}):
+            status,cpu_ready,_=self.request('/api/test-lab/readiness',{'config':cpu},lab_grant)
+        self.assertEqual(status,200,cpu_ready)
+        self.assertEqual(cpu_ready['state'],'READY')
+        self.assertFalse(self.service.lab.worker_busy(), 'saving a CPU profile must not start inference')
+        gpu=config();gpu['device']='gpu';gpu['model']='qwen3.8:27b'
+        self.assertEqual(self.request('/api/test-lab/config/save',{'config':gpu},lab_grant)[0],403)
         status,saved,_=self.request('/api/test-lab/config/save',body,lab_grant)
         self.assertEqual(status,200)
         status,ready,_=self.request('/api/test-lab/readiness',body,lab_grant)

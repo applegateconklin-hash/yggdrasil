@@ -72,6 +72,19 @@ def main():
         app_thread.start()
         bridge=RuntimeBridge(Settings(port=app.server_port,world=base,world_id=first))
         service = Management(base, root / "management", bridge, first)
+        # The browser fixture exposes a synthetic installed-model list. It must
+        # not query the host Ollama service or submit real inference during UI
+        # qualification.
+        service.lab.capabilities = lambda owner_gpu=False: {
+            "fixtures": ["fresh"], "features": {"memory": True, "working": True,
+                "procedural": True, "curiosity": True, "interests": True,
+                "intentions": True, "learning": True, "opportunities": True,
+                "habituation": False}, "models": ["qwen3.8:27b"],
+            "ollama_reachable": True, "mock_available": True,
+            "gpu_calendar_bridge": False, "can_start_gpu": False,
+            "remote_devices": ["mock", "cpu"], "gpu_available_remotely": False,
+            "limits": {"arms": 4, "decisions": 1000, "total_decisions": 2000,
+                       "context": 32768, "tokens": 4096}}
         notification_world = worlds[2]
         notification_resident = service.catalog.observe(notification_world, summary=True)["resident_id"]
         for index in range(3):
