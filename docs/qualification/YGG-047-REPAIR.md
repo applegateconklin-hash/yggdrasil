@@ -11,3 +11,5 @@ The new matched run uses the same eight scenarios, five trials per scenario per 
 The repaired run completed all 15 material-arrival arms, including the specific B/C trial slots that failed the `.3` byte cap. It also completed the Foundry retry-sensitive set without an audit uniqueness error. These are live-model observations under the original 4,096/640 production profile; the remaining scenarios and 200-decision arms are still running.
 
 All **120 scenario arms** have now completed: five trials for each of eight scenarios in each of A, B and C. There were zero hard failures in this scenario phase, compared with the `.3` run's 11 observation cap errors and one audit uniqueness error. The three 200-decision unscripted arms are running; this scenario result alone is not the final readiness gate.
+
+The unscripted A and B arms each completed 200 accepted decisions. B crossed the `.3` failure point at 160 and continued to 200 without a context-fit error under the same 4,096-token context and legal offers. The C arm is running; final metrics and recommendation await its checkpoint.
