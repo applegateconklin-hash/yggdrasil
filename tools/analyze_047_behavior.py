@@ -23,6 +23,7 @@ def summarize(root):
                                   "journal_exposures": 0, "prospective_exposures": 0,
                                   "prospective_creations": 0, "prospective_revisions": 0,
                                   "retrieval_rows": 0, "included_retrievals": 0,
+                                  "repeat_exposures": 0,
                                   "truncated_responses": 0})
     for result in status["results"]:
         key = (result["scenario"], result["arm"])
@@ -48,6 +49,10 @@ def summarize(root):
                                    "FROM prospective_retrievals WHERE event_id>=?", (first,)).fetchone()
                 group["retrieval_rows"] += audit[0]
                 group["included_retrievals"] += audit[1]
+                group["repeat_exposures"] += db.execute(
+                    "SELECT coalesce(sum(n-1),0) FROM (SELECT count(*) AS n "
+                    "FROM prospective_retrievals WHERE event_id>=? AND included=1 "
+                    "GROUP BY intention_id HAVING n>1)", (first,)).fetchone()[0]
         for event in trace:
             details = json.loads(event["details"])
             group["journal_exposures"] += "immediate_journal_source_event" in details
@@ -73,7 +78,8 @@ def summarize(root):
             **{key: group[key] for key in ("trials", "complete_trials", "decisions", "errors",
                                              "journal_exposures", "prospective_exposures",
                                              "prospective_creations", "prospective_revisions",
-                                             "retrieval_rows", "included_retrievals", "truncated_responses")},
+                                             "retrieval_rows", "included_retrievals", "repeat_exposures",
+                                             "truncated_responses")},
             "actions": dict(group["actions"]),
             "action_diversity": len(group["actions"]),
             "prompt_tokens_mean": mean(group["prompt_tokens"]) if group["prompt_tokens"] else None,
