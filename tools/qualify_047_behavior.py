@@ -217,7 +217,8 @@ def main():
                     source_hash = hashlib.sha256(seed.read_bytes()).hexdigest()
                     for arm in ARMS:
                         if any(r.get("scenario") == scenario and r.get("trial") == trial
-                               and r.get("arm") == arm and r.get("complete") for r in report["results"]):
+                               and r.get("arm") == arm and (r.get("complete") or r.get("failure"))
+                               for r in report["results"]):
                             continue
                         if time.time() >= cutoff.timestamp()-10:
                             report["status"] = "cutoff"
