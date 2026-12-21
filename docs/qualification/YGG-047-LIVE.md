@@ -1,6 +1,6 @@
 # YGG-047 live behavioral qualification
 
-Status: **running**. This report is incomplete until all attempted arms and the unscripted periods have been inspected. Candidate `.3` has not been installed or enabled in a live resident world.
+Status: **qualification finished; candidate `.3` is not production ready**. Candidate `.3` has not been installed or enabled in a live resident world.
 
 ## Protocol
 
@@ -41,3 +41,31 @@ No-intentions seeds contained zero prospective records. A and C completed 5/5 tr
 The unscripted A arm completed 200 accepted decisions. It selected `read_unread` 148 times, 74.5% of decisions were reading actions, and its longest consecutive run of one action kind was 29. It also selected `reflect` 38 times and several other action kinds. Mean actual `prompt_eval_count` was 2,377.875, maximum 2,447; median recorded request latency was 1.932 seconds. No response reached the 640-token allowance. This is baseline repetition before comparing the B and C arms, not evidence that the added memory caused repetition.
 
 The unscripted B arm stopped at 160 accepted decisions, before the required 200, with `ObservationBudgetExceeded: Observation is 6451 UTF-8 bytes, above the 5815-byte cap with 54 legal offers and 0 pending messages`. Choices occupied 3,677 bytes of that frame. Its raw 160-action trace, prompt wire and database are retained. The 200-decision B target was attempted but failed under candidate `.3`; extending or restarting from the same state would reproduce the context-fit failure unless the implementation or legal offers changed. This is a production readiness blocker, not evidence of a resident preference.
+
+## Final comparison and recommendation
+
+All **123 planned arms were attempted**: 5 trials × 8 scenarios × 3 arms, plus one unscripted arm per treatment. **111 completed**. Twelve stopped with a recorded hard failure: 11 `ObservationBudgetExceeded` and one `IntegrityError` in the prospective retrieval audit after an application rejection and retry. The initial and resumed harness episodes, warmups, model digest, source revisions, sealed seed hashes, exact model requests, accepted events and failures are preserved in the raw evidence. The isolated qualification process exited with code 0; the primary Ollama endpoint shows no loaded model. Sable, Vesper, the installed application and resident computing were untouched.
+
+| Unscripted measure | A: baseline mode | B: journal only | C: journal and prospective |
+| --- | ---: | ---: | ---: |
+| Accepted decisions | 200 | **160 / 200** | 200 |
+| Mean actual prompt tokens | 2,377.875 | 2,037.725 | 2,097.062 |
+| Maximum actual prompt tokens | 2,447 | 2,077 | 2,166 |
+| Median request latency | 1.932 s | 1.695 s | 1.729 s |
+| Mean response tokens | 42.95 | 31.075 | 32.810 |
+| Responses reaching 640-token allowance | 0 | 0 | 0 |
+| Distinct action kinds | 9 | 7 | 11 |
+| Reading action share | 74.5% | 88.75% | 42.5% |
+| Longest same-kind action streak | 29 | 32 | 23 |
+| Immediate journal exposures | 0 | 13 | 38 |
+| Prospective exposures / creations | 0 / 0 | 0 / 0 | 0 / 0 |
+
+At the common **first 160 decisions**, `read_unread` counts were A 117, B 139 and C 84. C also chose inspection, companion interaction, reflection, idle and movement more often than A or B. The C unscripted world formed **no prospective intention** and had **no prospective exposure**. Therefore its different behavior cannot be attributed to remembering a structured intention; prompt/schema differences, stochastic model decisions and divergent world histories remain possible explanations. B's higher reading share shows immediate journal exposure did not compel stopping reading. The sample contains one naturalistic run per arm and is inadequate for a causal behavioral claim. No output allowance saturation was observed; the failures came from the application's serialized observation byte budget, not Ollama's measured prompt token count.
+
+Across all scenario and unscripted traces, the analysis found **153 immediate-journal exposures** and **10 serialized prospective exposures**. All prospective exposures occurred in the Foundry and materials scenarios; no intention was exposed twice within a trial, so the measured repeated-reminder count was zero. No trial created a new prospective intention, including the curiosity and no-intentions cases. No explicit structured revise, defer or abandon operation occurred. Those zero counts cannot establish how the model would behave after a resident-authored live revision. Full action histories and request payloads permit review of every exposure against its subsequent accepted event; availability alone does not prove attention or influence.
+
+**Recommendation: do not install or activate candidate `.3` for production.** First fix the retrieval audit's retry uniqueness handling and make observation fitting robust when legal offers grow, while preserving all offered choices. Then repeat the failed material and long unscripted gates with the production inference profile and a stronger reconsideration fixture whose cue actually retrieves the original intention. A true installed-baseline binary comparison and a reading-progress fixture are also needed before claiming release-level or immediate book-closure effects. The B arm's 200-decision target remains unmet in this qualification. No amount of intention completion is used as a pass criterion.
+
+## Evidence package
+
+The raw evidence archive is `evidence/runs/YGG-047-live-03-evidence.zip` (4,920,712 bytes, SHA-256 `12eb36cbd1600280ab7ff361804484abb7fe0c24604dadcf05756827b2791c8e`). It contains 580 evidence files and `sha256.json`; ZIP integrity and all listed file hashes passed. Recalculate the comparison with `python -m tools.analyze_047_behavior evidence/runs/ygg-047-live-03`. The archive includes `status.json`, `analysis.json`, source revision identifiers, per-arm SQLite databases, action traces, exact request records and isolated Ollama logs. The two discarded setup pilots remain under `ygg-047-live-01` and `ygg-047-live-02` for audit but are excluded from reported comparisons.
