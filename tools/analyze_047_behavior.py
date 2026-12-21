@@ -29,25 +29,29 @@ def summarize(root):
     for result in status["results"]:
         key = (result["scenario"], result["arm"])
         group = groups[key]
+        stem = f"{result['scenario']}-{result['trial']}-{result['arm']}"
+        database = Path(result.get("database", root / f"{stem}.sqlite3"))
+        trace_path = Path(result.get("trace", root / f"{stem}.jsonl"))
+        wire_path = Path(result.get("wire", root / f"{stem}-wire.jsonl"))
         group["trials"] += 1
         group["complete_trials"] += bool(result.get("complete"))
         if result.get("failure"):
             group["errors"].append({"trial": result["trial"], "error": result["failure"]})
-        elif not result.get("complete") and result.get("database"):
-            with sqlite3.connect(result["database"]) as db:
+        elif not result.get("complete") and database.exists():
+            with sqlite3.connect(database) as db:
                 last_error = db.execute("SELECT kind,summary FROM events WHERE origin='system' "
                                         "AND kind IN ('rejected','inference_error','malformed') "
                                         "ORDER BY id DESC LIMIT 1").fetchone()
             group["errors"].append({"trial": result["trial"], "error":
                                      ": ".join(last_error) if last_error else "incomplete without system error"})
-        if not result.get("trace"):
+        if not trace_path.exists():
             continue
-        trace = rows(Path(result["trace"]))
-        wire = rows(Path(result["wire"]))
+        trace = rows(trace_path)
+        wire = rows(wire_path)
         group["decisions"] += len(trace)
         group["actions"].update(event["kind"] for event in trace)
         if trace:
-            with sqlite3.connect(result["database"]) as db:
+            with sqlite3.connect(database) as db:
                 first = trace[0]["id"]
                 for operation, count in db.execute(
                     "SELECT operation,count(*) FROM prospective_revisions WHERE event_id>=? "
