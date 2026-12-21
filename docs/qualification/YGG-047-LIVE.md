@@ -1,6 +1,6 @@
 # YGG-047 live behavioral qualification
 
-Status: **qualification finished; candidate `.3` is not production ready**. Candidate `.3` has not been installed or enabled in a live resident world.
+Overall candidate `.3` qualification verdict: **FAIL**. Candidate `.3` has not been installed or enabled in a live resident world.
 
 ## Protocol
 

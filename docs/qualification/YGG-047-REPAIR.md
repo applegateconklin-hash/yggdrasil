@@ -1,6 +1,6 @@
 # YGG-047 candidate .4 repair qualification
 
-Status: **complete for disposable qualification**. This qualification follows the [candidate .3 behavioral report](YGG-047-LIVE.md), which remains sealed and concluded **not production ready**.
+Overall disposable qualification verdict: **PASS**. Production activation verdict: **BLOCKED** pending the behavioral questions below. This qualification follows the [candidate .3 behavioral report](YGG-047-LIVE.md), whose reliability gate **FAIL** remains sealed.
 
 Candidate `.4` is source `e11062441649c3b2c844b2e8d7c980f983bc1769`, packaged as `evidence/runs/YGGDRASIL-047.0-prospective-candidate.4.zip` (13,918,053 bytes, SHA-256 `6b00f4b4b6b6d3521294d396f172fc20ab14d17d2ee5828c945e17114c1acb10`). The repair shortens offer descriptions further when needed while retaining every legal offer. It also updates the durable prospective retrieval audit row when a normal retry uses the same decision ID, so a rejection followed by another attempt cannot violate the unique constraint. The earlier rejected event and exact wire requests remain available for attempt review.
 
@@ -41,3 +41,5 @@ A and B showed similarly high reading shares. C showed a different action mix, w
 ## Sealed raw evidence
 
 `evidence/runs/YGG-047-live-04-evidence.zip` is 5,022,372 bytes with SHA-256 `8d617befc831afe125436c69362737930b0bde8723dffb08fb93ef80f5707e48`. It contains 578 hashed evidence files plus `sha256.json`; ZIP integrity and every listed file hash passed. It includes all sealed seeds, three-arm cloned SQLite databases, exact model request and response metrics, action JSONL, status, analysis, model logs and source/model identifiers. Recalculate metrics with `python -m tools.analyze_047_behavior evidence/runs/ygg-047-live-04`. The earlier `.3` archive and report remain independent and unchanged.
+
+Raw prompts and databases remain in the local private evidence archive. The sanitized hash manifest is published as [YGG-047-live-04-sha256.json](YGG-047-live-04-sha256.json) on the development branch so the local archive can be checked without publishing raw resident text. The matching `.3` hash manifest is published beside it.
