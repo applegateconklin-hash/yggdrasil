@@ -33,6 +33,13 @@ def summarize(root):
         group["complete_trials"] += bool(result.get("complete"))
         if result.get("failure"):
             group["errors"].append({"trial": result["trial"], "error": result["failure"]})
+        elif not result.get("complete") and result.get("database"):
+            with sqlite3.connect(result["database"]) as db:
+                last_error = db.execute("SELECT kind,summary FROM events WHERE origin='system' "
+                                        "AND kind IN ('rejected','inference_error','malformed') "
+                                        "ORDER BY id DESC LIMIT 1").fetchone()
+            group["errors"].append({"trial": result["trial"], "error":
+                                     ": ".join(last_error) if last_error else "incomplete without system error"})
         if not result.get("trace"):
             continue
         trace = rows(Path(result["trace"]))
