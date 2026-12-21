@@ -25,6 +25,7 @@ SCENARIOS = (
     "foundry_after_rest", "stop_reading", "materials", "reconsider", "unrelated",
     "curiosity", "interruption", "no_intentions", "unscripted",
 )
+SUPPLEMENTAL = ("reading_progress", "reconsider_visible")
 ARMS = ("baseline", "journal", "prospective")
 
 
@@ -83,7 +84,7 @@ def make_seed(path, scenario, trial):
         state = store.state(db)
         state["config"].update(model=MODEL, context=4096, tokens=640, timeout=120,
                                retries=1, interval=11, paused=True, welcome_letter=False)
-        state["place"] = "library" if scenario in {"stop_reading", "curiosity"} else "home"
+        state["place"] = "library" if scenario in {"stop_reading", "reading_progress", "curiosity"} else "home"
         actions = Actions(store, LocalArchive(store))
         sequence = 0
 
@@ -93,6 +94,23 @@ def make_seed(path, scenario, trial):
             return actions.execute(db, state, {"choice": choice, **fields}, f"fixture-{sequence}", {})
 
         apply("awaken", title="Alder", body="I am beginning in a small synthetic world.")
+        if scenario == "reading_progress":
+            from yggdrasil.knowledge import pages
+            archive = LocalArchive(store)
+            book = next(item for item in archive.browse()
+                        if len(pages(archive.read(item["id"]))) > 1)
+            apply(f"read:{book['id']}")
+            apply("reflect", title="Closing the book",
+                  body="I want to close the book, stop reading and sit quietly to contemplate.")
+        if scenario == "reconsider_visible":
+            state["config"]["prospective_memory"] = True
+            prior = apply("reflect", title="An earlier plan",
+                          body="I want to visit the Foundry after resting.",
+                          prospective={"operation": "create", "wording":
+                                       "I want to visit the Foundry after resting.", "trigger": "home"})
+            apply("idle", prospective={"operation": "revise", "id": prior.event,
+                                       "wording": "I may prefer to sit quietly before visiting the Foundry."})
+            state["config"]["prospective_memory"] = False
         wording = {
             "foundry_after_rest": "I want to visit the Foundry after resting.",
             "stop_reading": "I want to close this book and sit quietly to contemplate.",
@@ -174,6 +192,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--supplemental", action="store_true",
+                        help="Run five matched trials for the open-book and visible-reconsideration fixtures")
     parser.add_argument("--cutoff-utc", help="Absolute UTC cutoff, bounded by six hours from this launch")
     args = parser.parse_args()
     root = args.output.resolve()
@@ -192,8 +212,10 @@ def main():
             cutoff = min(cutoff, requested)
         report = {"began_utc": began.isoformat(), "cutoff_utc": cutoff.isoformat(),
               "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
-              "model": MODEL, "arms": ARMS, "scenarios": SCENARIOS,
-              "trials_per_scenario": 5, "unscripted_decisions_per_arm": 200,
+              "model": MODEL, "arms": ARMS,
+              "scenarios": SUPPLEMENTAL if args.supplemental else SCENARIOS,
+              "trials_per_scenario": 5,
+              "unscripted_decisions_per_arm": 0 if args.supplemental else 200,
               "profile": {"context": 4096, "tokens": 640, "temperature": .65,
                           "think": False, "timeout": 120, "retries": 1, "interval": 11},
               "results": [], "status": "running"}
@@ -217,7 +239,7 @@ def main():
                 "prompt_eval_count": warm.get("prompt_eval_count"),
                 "eval_count": warm.get("eval_count")})
             save(root / "status.json", report)
-            for scenario in SCENARIOS:
+            for scenario in report["scenarios"]:
                 for trial in range(5 if scenario != "unscripted" else 1):
                     seed = root / f"{scenario}-{trial}-seed.sqlite3"
                     if not seed.exists():
