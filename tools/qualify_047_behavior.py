@@ -139,6 +139,7 @@ def run_arm(seed, target, arm, scenario, trial, client, cutoff, root):
             sim = cls(store, provider, LocalArchive(store),
                       clock=VirtualClock(store.state(store.db)["tick"]), controlled=True)
             try:
+                no_action_cycles = 0
                 while done < target and time.time() < cutoff - 10:
                     if scenario == "materials" and done == 1:
                         with store.transaction() as db:
@@ -159,7 +160,8 @@ def run_arm(seed, target, arm, scenario, trial, client, cutoff, root):
                         output.write(json.dumps(dict(row), ensure_ascii=False) + "\n")
                         output.flush()
                         done += 1
-                    if not rows:
+                    no_action_cycles = 0 if rows else no_action_cycles + 1
+                    if no_action_cycles >= 10:
                         break
             finally:
                 sim.stop()
@@ -196,17 +198,17 @@ def main():
     with QualificationJob(cpu_limit_percent=None) as job:
         with isolated_ollama(job, service_root, port(), cpu_only=False) as (client, service, version):
             report["ollama_version"] = version
-            if not args.resume:
-                warm_started = time.perf_counter()
-                warm = client.request("/api/chat", {
-                    "model": MODEL, "messages": [{"role": "user", "content": "Reply ready."}],
-                    "stream": False, "think": False,
-                    "options": {"num_ctx": 4096, "num_predict": 16, "temperature": .65}},
-                    timeout=min(600, max(30, cutoff.timestamp()-time.time()-30)), inference=True)
-                report["warmup"] = {"utc": utc(), "seconds": round(time.perf_counter()-warm_started, 3),
-                                    "prompt_eval_count": warm.get("prompt_eval_count"),
-                                    "eval_count": warm.get("eval_count")}
-                save(root / "status.json", report)
+            warm_started = time.perf_counter()
+            warm = client.request("/api/chat", {
+                "model": MODEL, "messages": [{"role": "user", "content": "Reply ready."}],
+                "stream": False, "think": False,
+                "options": {"num_ctx": 4096, "num_predict": 16, "temperature": .65}},
+                timeout=min(600, max(30, cutoff.timestamp()-time.time()-30)), inference=True)
+            report.setdefault("warmups", []).append({
+                "utc": utc(), "seconds": round(time.perf_counter()-warm_started, 3),
+                "prompt_eval_count": warm.get("prompt_eval_count"),
+                "eval_count": warm.get("eval_count")})
+            save(root / "status.json", report)
             for scenario in SCENARIOS:
                 for trial in range(5 if scenario != "unscripted" else 1):
                     seed = root / f"{scenario}-{trial}-seed.sqlite3"
