@@ -196,6 +196,17 @@ def main():
     with QualificationJob(cpu_limit_percent=None) as job:
         with isolated_ollama(job, service_root, port(), cpu_only=False) as (client, service, version):
             report["ollama_version"] = version
+            if not args.resume:
+                warm_started = time.perf_counter()
+                warm = client.request("/api/chat", {
+                    "model": MODEL, "messages": [{"role": "user", "content": "Reply ready."}],
+                    "stream": False, "think": False,
+                    "options": {"num_ctx": 4096, "num_predict": 16, "temperature": .65}},
+                    timeout=min(600, max(30, cutoff.timestamp()-time.time()-30)), inference=True)
+                report["warmup"] = {"utc": utc(), "seconds": round(time.perf_counter()-warm_started, 3),
+                                    "prompt_eval_count": warm.get("prompt_eval_count"),
+                                    "eval_count": warm.get("eval_count")}
+                save(root / "status.json", report)
             for scenario in SCENARIOS:
                 for trial in range(5 if scenario != "unscripted" else 1):
                     seed = root / f"{scenario}-{trial}-seed.sqlite3"
