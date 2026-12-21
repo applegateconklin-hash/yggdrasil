@@ -54,7 +54,9 @@ For profile or remember use an event_id from observed events or memory; distingu
 PROSPECTIVE_GUIDANCE = (" A prospective_memory item is an attributed earlier intention for your consideration, "
                         "not an obligation. You may ignore, revise, defer, abandon, or act on it. When prospective "
                         "memory is enabled, you may optionally author one prospective operation alongside an "
-                        "ordinary choice. Do not turn curiosity or imagination into a commitment.")
+                        "ordinary choice. An immediate_journal is your preceding authored prose, which may be "
+                        "reflection rather than an intention. You may reconsider it or choose freely. "
+                        "Do not turn curiosity or imagination into a commitment.")
 
 RANGES = {"reply_grace": (10, 300), "interval": (2, 600), "timeout": (5, 300), "retries": (0, 2),
           "context": (4096, 8192), "tokens": (192, 1600), "inference_priority": (-1000, 1000)}
@@ -361,6 +363,19 @@ class Simulation:
         }
         if prospective.enabled(state["config"]):
             observation["prospective_memory"] = prospective_memory
+            prior = db.execute(
+                "SELECT e.id,e.utc,e.tick,e.kind FROM events e JOIN event_witnesses w "
+                "ON w.event_id=e.id WHERE w.actor=? AND e.origin='inhabitant' "
+                "ORDER BY e.id DESC LIMIT 1", (actor,)).fetchone()
+            if prior and prior["kind"] == "reflect":
+                journal = db.execute(
+                    "SELECT title,body FROM artifact_versions WHERE event_id=? AND author=? "
+                    "AND kind='reflect' LIMIT 1", (prior["id"], actor)).fetchone()
+                if journal:
+                    observation["immediate_journal"] = {
+                        "source_event": prior["id"], "utc": prior["utc"], "tick": prior["tick"],
+                        "basis": "resident-authored journal", "title": journal["title"],
+                        "body": journal["body"]}
         if self.computer:
             observation["computer"] = self.computer.summary()
             if state["activity"]["kind"] == "computing":
@@ -477,6 +492,18 @@ class Simulation:
         while len(encoded.encode()) > budget and observation.get("prospective_memory"):
             observation["prospective_memory"].pop()
             encoded = encode()
+        journal = observation.get("immediate_journal")
+        if journal and len(encoded.encode()) > budget:
+            original = journal["body"]
+            for limit in (1200, 600, 240):
+                if len(encoded.encode()) <= budget:
+                    break
+                journal["body"] = original[:limit]
+                journal["body_truncated"] = len(journal["body"]) < len(original)
+                encoded = encode()
+            if len(encoded.encode()) > budget:
+                observation.pop("immediate_journal")
+                encoded = encode()
         actual = len(encoded.encode("utf-8"))
         if actual > budget:
             pending = sum(bool(message.get("pending")) for message in observation["messages"])
@@ -659,6 +686,7 @@ class Simulation:
                                       "selected": item["selected"], "included": item["id"] in included}
                                      for item in prospective_audit]
         visible = json.loads(observation)
+        immediate_journal = visible.get("immediate_journal")
         cognitive = visible.get("cognitive") or {}
         sources = []
         for section in (visible.get("recalled_memory", ()), cognitive.get("episodic_memory", ()),
@@ -669,11 +697,22 @@ class Simulation:
                     sources.append(source)
         if record is not None:
             record["memory_source_events_in_serialized_request"] = sources.copy()
+            if immediate_journal:
+                record["immediate_journal"] = {
+                    "source_event": immediate_journal["source_event"],
+                    "body_chars": len(immediate_journal["body"]),
+                    "truncated": immediate_journal.get("body_truncated", False)}
 
         def record_retrievals(db, event):
             if sources:
                 db.execute("UPDATE events SET details=json_set(details,'$.recalled_source_events',json(?)) "
                            "WHERE id=?", (json.dumps(sources), event))
+            if immediate_journal:
+                db.execute("UPDATE events SET details=json_set(details,"
+                           "'$.immediate_journal_source_event',?,'$.immediate_journal_body_chars',?,"
+                           "'$.immediate_journal_truncated',?) WHERE id=?",
+                           (immediate_journal["source_event"], len(immediate_journal["body"]),
+                            int(immediate_journal.get("body_truncated", False)), event))
 
         retries = 0 if config.get("quiet") else config["retries"]
         for attempt in range(retries + 1):

@@ -42,6 +42,41 @@ class ProspectiveTests(unittest.TestCase):
         return self.drive("reflect", title="A note", body=wording,
                           prospective={"operation": "create", "wording": wording, "trigger": trigger})["id"]
 
+    def test_immediate_plain_journal_is_visible_and_reading_remains_voluntary(self):
+        body = "I want to close the book, stop reading, and sit quietly to consider making something."
+        journal = self.drive("reflect", title="A thought", body=body)["id"]
+        with self.store.lock:
+            state = self.sim.world(self.store.db)
+            choices = offer(state, self.store.db, self.store, self.sim.archive, self.sim.habitat,
+                            self.sim.presence, self.sim.research, self.sim.ecology.animals,
+                            self.sim.world_definition)
+        self.assertIn("idle", choices)
+        reading = next(choice for choice in choices if choice.startswith("read:"))
+        selected = self.drive(reading)["id"]
+        frame = self.provider.calls[-1]
+        self.assertEqual(frame["immediate_journal"]["source_event"], journal)
+        self.assertEqual(frame["immediate_journal"]["body"], body)
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM prospective_intentions").fetchone()[0], 0)
+        details = json.loads(self.store.db.execute("SELECT details FROM events WHERE id=?", (selected,)).fetchone()[0])
+        self.assertEqual(details["immediate_journal_source_event"], journal)
+        self.drive("idle")
+        self.assertNotIn("immediate_journal", self.provider.calls[-1])
+
+    def test_immediate_structured_intention_can_be_explicitly_reconsidered(self):
+        body = "I want to close the book and sit quietly."
+        journal = self.author(body, "after reading")
+        self.drive("idle", prospective={"operation": "abandon", "id": journal})
+        self.assertEqual(self.provider.calls[-1]["immediate_journal"]["body"], body)
+        self.assertEqual(self.store.db.execute("SELECT status FROM intentions WHERE id=?", (journal,)).fetchone()[0],
+                         "abandoned")
+
+    def test_reflective_prose_is_not_automatically_an_intention(self):
+        journal = self.drive("reflect", title="A possibility",
+                             body="Perhaps I might make something someday, or perhaps not.")["id"]
+        self.drive("idle")
+        self.assertEqual(self.provider.calls[-1]["immediate_journal"]["source_event"], journal)
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM prospective_intentions").fetchone()[0], 0)
+
     def test_a_e_p_journal_rest_recall_and_voluntary_unrelated_choice(self):
         intention = self.author()
         self.drive("rest")
