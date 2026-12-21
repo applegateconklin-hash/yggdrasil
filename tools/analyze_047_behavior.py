@@ -22,6 +22,7 @@ def summarize(root):
                                   "latency_seconds": [], "actions": Counter(),
                                   "journal_exposures": 0, "prospective_exposures": 0,
                                   "prospective_creations": 0, "prospective_revisions": 0,
+                                  "revision_operations": Counter(),
                                   "retrieval_rows": 0, "included_retrievals": 0,
                                   "repeat_exposures": 0,
                                   "truncated_responses": 0})
@@ -45,6 +46,7 @@ def summarize(root):
                     "SELECT operation,count(*) FROM prospective_revisions WHERE event_id>=? "
                     "GROUP BY operation", (first,)):
                     group["prospective_creations" if operation == "create" else "prospective_revisions"] += count
+                    group["revision_operations"][operation] += count
                 audit = db.execute("SELECT count(*),coalesce(sum(included),0) "
                                    "FROM prospective_retrievals WHERE event_id>=?", (first,)).fetchone()
                 group["retrieval_rows"] += audit[0]
@@ -81,6 +83,7 @@ def summarize(root):
                                              "retrieval_rows", "included_retrievals", "repeat_exposures",
                                              "truncated_responses")},
             "actions": dict(group["actions"]),
+            "revision_operations": dict(group["revision_operations"]),
             "action_diversity": len(group["actions"]),
             "prompt_tokens_mean": mean(group["prompt_tokens"]) if group["prompt_tokens"] else None,
             "prompt_tokens_max": max(group["prompt_tokens"], default=None),
