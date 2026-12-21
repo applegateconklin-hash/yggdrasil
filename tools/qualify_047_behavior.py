@@ -129,6 +129,7 @@ def run_arm(seed, target, arm, scenario, trial, client, cutoff, root):
         with store.transaction() as db:
             state = store.state(db)
             state["config"]["prospective_memory"] = arm == "prospective"
+            state["config"]["paused"] = False
             store.save(db, state)
         last = store.db.execute("SELECT coalesce(max(id),0) FROM events").fetchone()[0]
         with wire_path.open("a", encoding="utf-8") as wire, trace.open("a", encoding="utf-8") as output:
@@ -177,8 +178,10 @@ def main():
     primary = Ollama()
     if primary.request("/api/ps", timeout=3)["models"]:
         raise RuntimeError("Primary Ollama endpoint is occupied; exclusive GPU not established.")
+    service_root = root / f"service-{len(list(root.glob('service-*'))):03d}"
+    service_root.mkdir()
     with QualificationJob(cpu_limit_percent=None) as job:
-        with isolated_ollama(job, root, port(), cpu_only=False) as (client, service, version):
+        with isolated_ollama(job, service_root, port(), cpu_only=False) as (client, service, version):
             report["ollama_version"] = version
             for scenario in SCENARIOS:
                 for trial in range(5 if scenario != "unscripted" else 1):
@@ -204,6 +207,8 @@ def main():
                             result = {"scenario": scenario, "trial": trial, "arm": arm,
                                       "seed_sha256": source_hash,
                                       "failure": f"{type(exc).__name__}: {exc}"}
+                        report["results"] = [r for r in report["results"] if not (
+                            r.get("scenario") == scenario and r.get("trial") == trial and r.get("arm") == arm)]
                         report["results"].append(result)
                         save(root / "status.json", report)
             report["status"] = "complete"
