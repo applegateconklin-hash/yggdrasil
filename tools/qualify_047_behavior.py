@@ -16,6 +16,7 @@ from tools.release_switch_qualify import port
 from yggdrasil.actions import Actions
 from yggdrasil.inference import Ollama
 from yggdrasil.knowledge import LocalArchive
+from yggdrasil import making
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
 
@@ -79,8 +80,8 @@ class CapturingOllama(Ollama):
 def make_seed(path, scenario, trial):
     with closing(Store(path, terrain_seed=47000+trial)) as store, store.transaction() as db:
         state = store.state(db)
-        state["config"].update(model=MODEL, context=4096, tokens=640, timeout=180,
-                               retries=0, interval=11, paused=True, welcome_letter=False)
+        state["config"].update(model=MODEL, context=4096, tokens=640, timeout=120,
+                               retries=1, interval=11, paused=True, welcome_letter=False)
         state["place"] = "library" if scenario in {"stop_reading", "curiosity"} else "home"
         actions = Actions(store, LocalArchive(store))
         sequence = 0
@@ -139,6 +140,16 @@ def run_arm(seed, target, arm, scenario, trial, client, cutoff, root):
                       clock=VirtualClock(store.state(store.db)["tick"]), controlled=True)
             try:
                 while done < target and time.time() < cutoff - 10:
+                    if scenario == "materials" and done == 1:
+                        with store.transaction() as db:
+                            state = store.state(db)
+                            exists = db.execute("SELECT count(*) FROM events WHERE kind='synthetic_material_arrival'").fetchone()[0]
+                            if not exists:
+                                making.increment(db, store.resident_id, "wood", 3)
+                                store.event(db, state, "world", "synthetic_material_arrival",
+                                            "Wood became available in the synthetic fixture.",
+                                            witness=store.resident_id)
+                                store.save(db, state)
                     sim.advance_to_ready()
                     sim.controlled_decision()
                     rows = store.db.execute("SELECT id,utc,tick,kind,summary,details FROM events "
@@ -165,6 +176,7 @@ def main():
     if args.resume:
         report = json.loads((root / "status.json").read_text(encoding="utf-8"))
         cutoff = datetime.fromisoformat(report["cutoff_utc"])
+        report["status"] = "running"
     else:
         root.mkdir(parents=True, exist_ok=False)
         began = datetime.now(timezone.utc)
@@ -172,7 +184,8 @@ def main():
         report = {"began_utc": began.isoformat(), "cutoff_utc": cutoff.isoformat(),
               "model": MODEL, "arms": ARMS, "scenarios": SCENARIOS,
               "trials_per_scenario": 5, "unscripted_decisions_per_arm": 200,
-              "profile": {"context": 4096, "tokens": 640, "temperature": .65, "think": False},
+              "profile": {"context": 4096, "tokens": 640, "temperature": .65,
+                          "think": False, "timeout": 120, "retries": 1, "interval": 11},
               "results": [], "status": "running"}
     save(root / "status.json", report)
     primary = Ollama()
