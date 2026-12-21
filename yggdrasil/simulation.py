@@ -489,6 +489,13 @@ class Simulation:
             if len(encoded.encode()) > budget:
                 observation.pop("opportunities")
                 encoded = encode()
+        # Large legal offer sets may still exceed the model frame after optional
+        # evidence yields. Preserve every choice key while shortening its label.
+        for limit in (40, 28, 18):
+            if len(encoded.encode()) <= budget:
+                break
+            observation["choices"] = {key: label[:limit] for key, label in observation["choices"].items()}
+            encoded = encode()
         while len(encoded.encode()) > budget and observation.get("prospective_memory"):
             observation["prospective_memory"].pop()
             encoded = encode()

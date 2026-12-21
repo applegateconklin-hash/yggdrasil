@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import time
 
 from tools.mimir_accelerated import VirtualClock
@@ -173,6 +174,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--cutoff-utc", help="Absolute UTC cutoff, bounded by six hours from this launch")
     args = parser.parse_args()
     root = args.output.resolve()
     if args.resume:
@@ -183,7 +185,13 @@ def main():
         root.mkdir(parents=True, exist_ok=False)
         began = datetime.now(timezone.utc)
         cutoff = began + timedelta(hours=6)
+        if args.cutoff_utc:
+            requested = datetime.fromisoformat(args.cutoff_utc.replace("Z", "+00:00"))
+            if requested.utcoffset() != timedelta(0) or requested <= began:
+                parser.error("--cutoff-utc must be a future UTC timestamp")
+            cutoff = min(cutoff, requested)
         report = {"began_utc": began.isoformat(), "cutoff_utc": cutoff.isoformat(),
+              "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
               "model": MODEL, "arms": ARMS, "scenarios": SCENARIOS,
               "trials_per_scenario": 5, "unscripted_decisions_per_arm": 200,
               "profile": {"context": 4096, "tokens": 640, "temperature": .65,

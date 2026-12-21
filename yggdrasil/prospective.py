@@ -234,7 +234,11 @@ def record_retrievals(db, store, state, decision, event, audit, included_ids, se
     for item in audit:
         included = item["id"] in included_ids
         reason = item["reason"] if not item["selected"] else ("included" if included else "context_budget")
-        db.execute("INSERT INTO prospective_retrievals(intention_id,event_id,decision_id,world_id,actor,utc,tick,eligible,selected,included,score,reason,trigger_match,selected_action) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        db.execute("INSERT INTO prospective_retrievals(intention_id,event_id,decision_id,world_id,actor,utc,tick,eligible,selected,included,score,reason,trigger_match,selected_action) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
+                   "ON CONFLICT(intention_id,decision_id) DO UPDATE SET event_id=excluded.event_id, "
+                   "utc=excluded.utc,tick=excluded.tick,eligible=excluded.eligible,selected=excluded.selected, "
+                   "included=excluded.included,score=excluded.score,reason=excluded.reason, "
+                   "trigger_match=excluded.trigger_match,selected_action=excluded.selected_action",
                    (item["id"], event, decision, store.world_id, store.resident_id, row["utc"], row["tick"],
                     int(item["eligible"]), int(item["selected"]), int(included), item["score"], reason,
                     item["trigger_match"], selected_action))
