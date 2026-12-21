@@ -4,6 +4,7 @@ import argparse
 from collections import Counter, defaultdict
 import json
 from pathlib import Path
+import sqlite3
 from statistics import mean, median
 
 
@@ -21,6 +22,7 @@ def summarize(root):
                                   "latency_seconds": [], "actions": Counter(),
                                   "journal_exposures": 0, "prospective_exposures": 0,
                                   "prospective_creations": 0, "prospective_revisions": 0,
+                                  "retrieval_rows": 0, "included_retrievals": 0,
                                   "truncated_responses": 0})
     for result in status["results"]:
         key = (result["scenario"], result["arm"])
@@ -35,12 +37,20 @@ def summarize(root):
         wire = rows(Path(result["wire"]))
         group["decisions"] += len(trace)
         group["actions"].update(event["kind"] for event in trace)
+        if trace:
+            with sqlite3.connect(result["database"]) as db:
+                first = trace[0]["id"]
+                for operation, count in db.execute(
+                    "SELECT operation,count(*) FROM prospective_revisions WHERE event_id>=? "
+                    "GROUP BY operation", (first,)):
+                    group["prospective_creations" if operation == "create" else "prospective_revisions"] += count
+                audit = db.execute("SELECT count(*),coalesce(sum(included),0) "
+                                   "FROM prospective_retrievals WHERE event_id>=?", (first,)).fetchone()
+                group["retrieval_rows"] += audit[0]
+                group["included_retrievals"] += audit[1]
         for event in trace:
             details = json.loads(event["details"])
             group["journal_exposures"] += "immediate_journal_source_event" in details
-            group["prospective_creations"] += bool(details.get("prospective_operation") == "create")
-            group["prospective_revisions"] += details.get("prospective_operation") in {
-                "revise", "defer", "abandon", "replace", "resume"}
         for request in wire:
             if request.get("failure"):
                 group["errors"].append({"trial": result["trial"], "error": request["failure"]})
@@ -62,7 +72,8 @@ def summarize(root):
         result["groups"][f"{scenario}/{arm}"] = {
             **{key: group[key] for key in ("trials", "complete_trials", "decisions", "errors",
                                              "journal_exposures", "prospective_exposures",
-                                             "prospective_creations", "prospective_revisions", "truncated_responses")},
+                                             "prospective_creations", "prospective_revisions",
+                                             "retrieval_rows", "included_retrievals", "truncated_responses")},
             "actions": dict(group["actions"]),
             "action_diversity": len(group["actions"]),
             "prompt_tokens_mean": mean(group["prompt_tokens"]) if group["prompt_tokens"] else None,
