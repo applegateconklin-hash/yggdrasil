@@ -1,19 +1,21 @@
 {
   "assignment": "YGG-048",
   "candidate": ".2",
-  "source_commit": "85ef2a90bb5c4318bd2172f7b1e79a6ca082ab4c",
+  "source_commit": "0e50868a7cd39bc82a6f874b31ef06fd714801d1",
   "prior_smoke_source_commit": "35f6647ddd1f652bebe6941e089ae1a356193731",
   "prior_smoke_arm_a": "installed response form on candidate runtime; superseded by true installed-source child in current package",
   "package": {
-    "name": "YGGDRASIL-048.0-associative-candidate.2-control.zip",
-    "bytes": 13981970,
-    "sha256": "533c1fca602af8450ff4fa8178849ca7dac1e883b9c4226c55a399b11d8211cb"
+    "name": "YGGDRASIL-048.0-associative-candidate.2-matched.zip",
+    "bytes": 13982982,
+    "sha256": "72f30045d12328bb14a7a0eede4ed09fc009309c22bf3a66d0fee5781c02d9f0"
   },
   "private_evidence": {
     "ygg-048-candidate2-recovery-01/result.json": "218517bd29b46c94cf339fa65e0fdfa1e6c9789b8cb3c21806c8d3d0300ba0a4",
-    "ygg-048-candidate2-confounds-preflight-02/preflight.json": "295bc734e50354d4e93af2b9d62c0e1805d7fd5400d7ac3d9b99877488a9ae95",
-    "ygg-048-candidate2-migration-control-01/summary.json": "0c6c40ee8a904aa6e72512f907cde80b9dd555109552aef5f09e3cd01ddb1cf2",
-    "ygg-048-candidate2-switch-control-01/qualification.json": "bbb78c6eb717cabdd5751261bf5863bc8296138caabcc32a853fb65a31fefb00",
+    "ygg-048-candidate2-confounds-installed-05/preflight.json": "4ec0cee398db6c5060c8a6714b6c62ffb125ca7d951481c05b36620cb6f7a081",
+    "ygg-048-candidate2-confounds-installed-05/legacy-choice-differences.json": "a5338d955b09046ec0b16f3a9625b7955c763aae07dc722e474e6078745f932f",
+    "ygg-048-candidate2-confounds-installed-05/legacy-observation-differences.json": "a5338d955b09046ec0b16f3a9625b7955c763aae07dc722e474e6078745f932f",
+    "ygg-048-candidate2-migration-matched-01/summary.json": "9872046b80de015e9b486a9ed90a5f47388bec9049af0982f93ff77dd310afc1",
+    "ygg-048-candidate2-switch-matched-01/qualification.json": "312e64488810064f3307a8e9aad5f9c5b00383fd523bd997a9edbe8498d10e61",
     "ygg-048-candidate2-ah-smoke-01/status.json": "a48baa1569dafc2f20f5a9f3795f06a196746a35949d307803d201dcaf7e90ae",
     "ygg-048-candidate2-ah-smoke-01/analysis.json": "0cec71a6ee2f9ff4bdddcc5d1ebf702c41975458bbbb4a4c9990dcc6a775c808"
   },
