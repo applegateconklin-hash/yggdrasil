@@ -1,21 +1,21 @@
 {
   "assignment": "YGG-048",
   "candidate": ".2",
-  "source_commit": "b22545cc8f9cf087734ffa3dbd29f5a5f3532241",
+  "source_commit": "648ccd1866a28da275c987ac4df4866b1b566051",
   "prior_smoke_source_commit": "35f6647ddd1f652bebe6941e089ae1a356193731",
   "prior_smoke_arm_a": "installed response form on candidate runtime; superseded by true installed-source child in current package",
   "package": {
-    "name": "YGGDRASIL-048.0-associative-candidate.2-reliability.zip",
-    "bytes": 13985254,
-    "sha256": "8435264ef9c09c3a8908c0740c5924d9bbe84545b9c2422c93b4fd61d0c535ce"
+    "name": "YGGDRASIL-048.0-associative-candidate.2-state.zip",
+    "bytes": 13980008,
+    "sha256": "3e526749e996cabdd30c1d7c5e326ba6e7bdd07ad3a3bd2641fc268967beafc8"
   },
   "private_evidence": {
     "ygg-048-candidate2-recovery-01/result.json": "218517bd29b46c94cf339fa65e0fdfa1e6c9789b8cb3c21806c8d3d0300ba0a4",
-    "ygg-048-candidate2-confounds-reliability-01/preflight.json": "5c704fd46e57713c388333d84d42f47bc775bc3d34192da0d3af88d700253284",
-    "ygg-048-candidate2-confounds-reliability-01/legacy-choice-differences.json": "a5338d955b09046ec0b16f3a9625b7955c763aae07dc722e474e6078745f932f",
-    "ygg-048-candidate2-confounds-reliability-01/legacy-observation-differences.json": "a5338d955b09046ec0b16f3a9625b7955c763aae07dc722e474e6078745f932f",
-    "ygg-048-candidate2-migration-reliability-01/summary.json": "332073109be9554bd6275cf7a39997cac79de6c61516702869b705e3bb4d22bb",
-    "ygg-048-candidate2-switch-reliability-01/qualification.json": "b15c998e999fc8db071eddbbec263a7bd3faaa494882998229a08f60208faa5f",
+    "ygg-048-candidate2-confounds-state-01/preflight.json": "60669fbe13764797279d83b7938c772296afff5dbf682d48e457fc897e1b6002",
+    "ygg-048-candidate2-confounds-state-01/legacy-choice-differences.json": "a5338d955b09046ec0b16f3a9625b7955c763aae07dc722e474e6078745f932f",
+    "ygg-048-candidate2-confounds-state-01/legacy-observation-differences.json": "a5338d955b09046ec0b16f3a9625b7955c763aae07dc722e474e6078745f932f",
+    "ygg-048-candidate2-migration-state-01/summary.json": "51ccc2142539e91382ecc0473ef0b36f2cb74cebe8a01df4ab2fecf9fd31d082",
+    "ygg-048-candidate2-switch-state-01/qualification.json": "67f0829a2b3d84f4c4e373727ccd2607a78f26cebd02a72268310f4636bbd79a",
     "ygg-048-candidate2-ah-smoke-01/status.json": "a48baa1569dafc2f20f5a9f3795f06a196746a35949d307803d201dcaf7e90ae",
     "ygg-048-candidate2-ah-smoke-01/analysis.json": "0cec71a6ee2f9ff4bdddcc5d1ebf702c41975458bbbb4a4c9990dcc6a775c808"
   },
