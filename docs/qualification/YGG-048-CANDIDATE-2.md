@@ -1,6 +1,6 @@
 # YGG-048 candidate .2 reliability investigation
 
-Status: development-branch correction in progress; no production activation. Candidate .1 remains **FAIL** for release. Source-bound context measurement is complete under [YGG-048A-CONTEXT.md](YGG-048A-CONTEXT.md); candidate .2 matched behavioral qualification remains pending.
+Status: candidate .2 offline correction and release rehearsal complete; long-run matched behavioral qualification pending; production **NO-GO**. Candidate .1 remains **FAIL** for release. Source-bound context measurement is complete under [YGG-048A-CONTEXT.md](YGG-048A-CONTEXT.md).
 
 ## Preserved failure and cause
 
