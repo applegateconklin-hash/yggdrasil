@@ -517,7 +517,7 @@ class Simulation:
                 encoded = encode()
         # Large legal offer sets may still exceed the model frame after optional
         # evidence yields. Preserve every choice key while shortening its label.
-        for limit in (40, 28, 18):
+        for limit in (40, 28, 18, 12, 8, 4, 0):
             if len(encoded.encode()) <= budget:
                 break
             observation["choices"] = {key: label[:limit] for key, label in observation["choices"].items()}
@@ -731,6 +731,19 @@ class Simulation:
                                       for item in associative_audit]
         visible = json.loads(observation)
         immediate_journal = visible.get("immediate_journal")
+        offered_prospective_ids = set(included)
+        offered_association_ids = set(associative_included)
+        candidate_intentions = {item.get("id") for item in visible.get("intentions", ())
+                                if type(item.get("id")) is int}
+        if immediate_journal and type(immediate_journal.get("source_event")) is int:
+            candidate_intentions.add(immediate_journal["source_event"])
+        if candidate_intentions and prospective.enabled(config):
+            with self.store.lock:
+                for identifier in candidate_intentions:
+                    if self.store.db.execute(
+                            "SELECT 1 FROM prospective_intentions WHERE id=? AND actor=?",
+                            (identifier, self.store.resident_id)).fetchone():
+                        offered_prospective_ids.add(identifier)
         cognitive = visible.get("cognitive") or {}
         sources = []
         for section in (visible.get("recalled_memory", ()), cognitive.get("episodic_memory", ()),
@@ -770,7 +783,8 @@ class Simulation:
                     (ASSOCIATIVE_GUIDANCE if associative.enabled(config) else "") +
                     (" The prior response was unusable. Choose one listed action using its exact form."
                      if attempt else ""), observation,
-                    schema(choices, prospective.enabled(config), associative.enabled(config)), config)
+                    schema(choices, prospective.enabled(config), associative.enabled(config),
+                           offered_prospective_ids, offered_association_ids), config)
                 if self.inference_broker:
                     proposal, metrics = self.inference_broker.complete(
                         self.installation_id, self.store.world_id, self.store.resident_id, self.runtime_id,
@@ -827,6 +841,8 @@ class Simulation:
                             if self.pet:
                                 companion.save(db, self.pet)
                             outcome = self.actions.execute(db, state, proposal, decision, metrics)
+                            if record is not None and outcome.optional_memory_rejections:
+                                sample["optional_memory_rejections"] = list(outcome.optional_memory_rejections)
                             record_retrievals(db, outcome.event)
                             if prospective_audit:
                                 prospective.record_retrievals(db, self.store, state, decision, outcome.event,

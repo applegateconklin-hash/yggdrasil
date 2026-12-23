@@ -284,7 +284,8 @@ ASSOCIATIVE_COMPANIONS = PROSPECTIVE_COMPANIONS | {
 }
 
 
-def schema(choices, prospective_enabled=False, associative_enabled=False):
+def schema(choices, prospective_enabled=False, associative_enabled=False,
+           prospective_ids=None, association_ids=None):
     # Group identical forms so the constrained decoder can offer both simple and authored actions.
     groups = {}
     for choice in choices:
@@ -294,12 +295,17 @@ def schema(choices, prospective_enabled=False, associative_enabled=False):
                           ({"prospective"} if prospective_enabled and kind in PROSPECTIVE_COMPANIONS else set()) |
                           ({"association"} if associative_enabled and kind in ASSOCIATIVE_COMPANIONS else set()))
         groups.setdefault((tuple(fields), tuple(optional)), []).append(choice)
+    field_schemas = FIELDS.copy()
+    if prospective_enabled and prospective_ids is not None:
+        field_schemas["prospective"] = prospective.offered_schema(prospective_ids)
+    if associative_enabled and association_ids is not None:
+        field_schemas["association"] = associative.offered_schema(association_ids)
     return {"anyOf": [
         {"type": "object", "properties": {
             "choice": {"type": "string", "enum": options},
-            **{field: FIELDS[field] for field in (*fields, *optional)},
-        }, "required": ["choice", *fields], "additionalProperties": False}
-        for (fields, optional), options in groups.items()
+            **{field: field_schemas[field] for field in (*required, *optional)},
+        }, "required": ["choice", *required], "additionalProperties": False}
+        for (required, optional), options in groups.items()
     ]}
 
 
@@ -307,6 +313,7 @@ def schema(choices, prospective_enabled=False, associative_enabled=False):
 class Outcome:
     event: int
     summary: str
+    optional_memory_rejections: tuple = ()
 
 
 class Actions:
@@ -357,19 +364,20 @@ class Actions:
         body = text(data, "body", 600 if kind in {"awaken", "profile", "remember", "speak", "reply", "farewell"} else 2400,
                     "body" in required)
         structured_intention = None
+        optional_memory_rejections = []
         if "prospective" in data:
             try:
                 structured_intention = prospective.validate(db, self.store.resident_id, data["prospective"],
                                                             action=kind, body=body, tick=state["tick"])
             except ValueError as exc:
-                raise Rejected(str(exc)) from exc
+                optional_memory_rejections.append({"field": "prospective", "reason": str(exc)})
         structured_association = None
         if "association" in data:
             try:
                 structured_association = associative.validate(db, self.store.resident_id, data["association"],
                                                               action=kind, body=body)
             except ValueError as exc:
-                raise Rejected(str(exc)) from exc
+                optional_memory_rejections.append({"field": "association", "reason": str(exc)})
         folder = text(data, "folder", 50, "folder" in data)
         evidence = data.get("evidence")
         if "evidence" in required:
@@ -379,6 +387,8 @@ class Actions:
                 raise Rejected("Evidence must identify an observed event.")
         event_details = {"choice": choice, "decision": decision, "model": state["config"]["model"],
                          "metrics": metrics}
+        if optional_memory_rejections:
+            event_details["optional_memory_rejections"] = optional_memory_rejections
         reading_link = (state["activity"].get("resource"), state["activity"].get("page"))
         intent = None
         prospective_update = None
@@ -653,7 +663,7 @@ class Actions:
                 entries = [item for item in identity[category] if item["title"].casefold() != name.casefold()]
                 identity[category] = [entry, *entries[:15]]
         self.store.save(db, state)
-        return Outcome(event, summary)
+        return Outcome(event, summary, tuple(optional_memory_rejections))
 
     def prepare_intention(self, db, target, data, title, body, offered):
         actor = self.store.resident_id

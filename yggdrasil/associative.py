@@ -73,6 +73,23 @@ def output_schema():
     }, "required": ["operation"], "additionalProperties": False}
 
 
+def offered_schema(visible_ids):
+    """Offer creation and only revisions of associations exposed this turn."""
+    ids = sorted({item for item in visible_ids if type(item) is int and item > 0})
+    properties = output_schema()["properties"]
+    create = {"type": "object", "properties": {key: value for key, value in properties.items()
+              if key != "id"}, "required": ["operation", "subject_type", "subject_id", "wording"],
+              "additionalProperties": False}
+    create["properties"]["operation"] = {"enum": ["create"]}
+    if not ids:
+        return create
+    existing = {"type": "object", "properties": {**properties,
+                "operation": {"enum": sorted(OPERATIONS - {"create"})},
+                "id": {"type": "integer", "enum": ids}},
+                "required": ["operation", "id"], "additionalProperties": False}
+    return {"anyOf": [create, existing]}
+
+
 def _written(value, label, limit, required=False):
     if not isinstance(value, str) or len(value) > limit or (required and not value.strip()):
         raise ValueError(f"{label} must be resident-authored text of at most {limit} characters.")

@@ -12,6 +12,7 @@ from types import SimpleNamespace
 from tests.support import MockProvider
 from tools.mimir_accelerated import VirtualClock
 from yggdrasil import associative, migrations
+from yggdrasil.actions import schema
 from yggdrasil.history_export import write_workbook
 from yggdrasil.knowledge import LocalArchive
 from yggdrasil.simulation import Simulation
@@ -77,6 +78,33 @@ class AssociativeTests(unittest.TestCase):
         self.assertEqual(self.provider.calls[-1]["associative_memory"], [])
         self.assertFalse(associative.enabled({}))
         self.assertEqual(migrations.version(self.store.db), 20)
+
+    def test_invalid_optional_memory_does_not_discard_ordinary_action(self):
+        with self.store.transaction() as db:
+            state = self.store.state(db)
+            state["config"]["prospective_memory"] = True
+            self.store.save(db, state)
+        before = self.store.db.execute("SELECT count(*) FROM events WHERE origin='inhabitant'").fetchone()[0]
+        event = self.drive("idle", prospective={"operation": "revise", "id": 999999},
+                           association={"operation": "release", "id": 999999})
+        self.assertEqual(self.store.db.execute(
+            "SELECT count(*) FROM events WHERE origin='inhabitant'").fetchone()[0], before + 1)
+        row = self.store.db.execute("SELECT kind,details FROM events WHERE id=?", (event,)).fetchone()
+        self.assertEqual(row["kind"], "idle")
+        rejected = json.loads(row["details"])["optional_memory_rejections"]
+        self.assertEqual({item["field"] for item in rejected}, {"prospective", "association"})
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM associations").fetchone()[0], 0)
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM prospective_intentions").fetchone()[0], 0)
+
+    def test_unavailable_memory_ids_are_not_offered_to_the_model(self):
+        fields = schema(["idle"], True, True, set(), set())["anyOf"][0]["properties"]
+        self.assertEqual(fields["prospective"]["properties"]["operation"]["enum"], ["create"])
+        self.assertNotIn("id", fields["prospective"]["properties"])
+        self.assertEqual(fields["association"]["properties"]["operation"]["enum"], ["create"])
+        self.assertNotIn("id", fields["association"]["properties"])
+        fields = schema(["idle"], True, True, {11}, {22})["anyOf"][0]["properties"]
+        self.assertEqual(fields["prospective"]["anyOf"][1]["properties"]["id"]["enum"], [11])
+        self.assertEqual(fields["association"]["anyOf"][1]["properties"]["id"]["enum"], [22])
 
     def test_actor_isolation_and_reflection_does_not_imply_significance(self):
         self.drive("reflect", title="A possibility", body="This object might matter one day, or might not.")

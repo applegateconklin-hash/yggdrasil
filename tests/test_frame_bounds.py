@@ -229,6 +229,20 @@ class FrameBoundTests(unittest.TestCase):
         self.assertEqual(set(observed["choices"]), set(choices))
         self.assertEqual(observed["messages"][0]["body"], "Please discuss the lantern.")
 
+    def test_crowded_combined_offer_labels_do_not_block_a_turn(self):
+        choices = {f"read_unread:{index}": "Read next available passage in the current book"
+                   for index in range(54)}
+        observed = {"messages": [], "recent_events": [], "recent_outcomes": [],
+                    "recalled_memory": [], "current_reading_or_document": {"body": "A synthetic page."},
+                    "intentions": [], "choices": choices, "fixture_context": "x" * 3500}
+        encoded = Simulation.encode_observation(observed, {"context": 4096, "tokens": 640,
+                                                          "prospective_memory": True,
+                                                          "associative_memory": True})
+        frame = json.loads(encoded)
+        self.assertLessEqual(len(encoded.encode("utf-8")), 5417)
+        self.assertEqual(set(frame["choices"]), set(choices))
+        self.assertEqual(max(map(len, frame["choices"].values())), 12)
+
 
 if __name__ == "__main__":
     unittest.main()

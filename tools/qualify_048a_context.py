@@ -151,7 +151,7 @@ def stream_chat(listen_port, payload, timeout):
 
 def latest_cache(log_path):
     text = log_path.read_text(encoding="utf-8", errors="replace")
-    caches = re.findall(r"llama_kv_cache: size =\s+([\d.]+) MiB.*?\((\d+) cells,\s+(\d+) layers", text)
+    caches = re.findall(r"llama_kv_cache: size =\s+([\d.]+) MiB.*?\(\s*(\d+) cells,\s+(\d+) layers", text)
     recurrent = re.findall(r"llama_memory_recurrent: size =\s+([\d.]+) MiB", text)
     return {"kv_mib": float(caches[-2][0]) if len(caches) >= 2 else None,
             "draft_kv_mib": float(caches[-1][0]) if caches else None,

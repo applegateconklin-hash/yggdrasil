@@ -67,6 +67,26 @@ def output_schema():
     }, "required": ["operation"], "additionalProperties": False}
 
 
+def offered_schema(visible_ids):
+    """Offer creation and only revisions of IDs actually exposed this turn."""
+    ids = sorted({item for item in visible_ids if type(item) is int and item > 0})
+    create = {"type": "object", "properties": {
+        "operation": {"enum": ["create"]}, "wording": {"type": "string"},
+        "trigger": {"type": "string"}},
+        "required": ["operation", "wording"], "additionalProperties": False}
+    if not ids:
+        return create
+    existing = {"type": "object", "properties": {
+        **output_schema()["properties"], "operation": {"enum": sorted(OPERATIONS - {"create", "replace"})},
+        "id": {"type": "integer", "enum": ids}},
+        "required": ["operation", "id"], "additionalProperties": False}
+    replace = {"type": "object", "properties": {
+        "operation": {"enum": ["replace"]}, "related_id": {"type": "integer", "enum": ids},
+        "wording": {"type": "string"}, "trigger": {"type": "string"}},
+        "required": ["operation", "related_id", "wording"], "additionalProperties": False}
+    return {"anyOf": [create, existing, replace]}
+
+
 def _written(value, label, *, required=False, limit=400):
     if not isinstance(value, str) or (required and not value.strip()) or len(value) > limit:
         raise ValueError(f"{label} must be resident-authored text of at most {limit} characters.")
