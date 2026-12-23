@@ -22,6 +22,7 @@ def main():
     parser.add_argument("capacity_run", type=Path)
     parser.add_argument("offer_run", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--cache-type", choices=("f16", "q8_0", "q4_0"), default="q8_0")
     args = parser.parse_args()
     capacity = json.loads((args.capacity_run / "plan.json").read_text(encoding="utf-8"))
     cutoff = datetime.fromisoformat(capacity["cutoff_utc"])
@@ -35,6 +36,7 @@ def main():
     plan = {"began_utc": datetime.now(timezone.utc).isoformat(), "cutoff_utc": cutoff.isoformat(),
             "capacity_run": str(args.capacity_run.resolve()),
             "offer_run": str(args.offer_run.resolve()), "cases": CASES, "baseline_gpu": baseline,
+            "cache_type": args.cache_type,
             "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()}
     write(root / "plan.json", plan)
     status = {"state": "running", "rows": []}
@@ -43,7 +45,8 @@ def main():
         with QualificationJob(cpu_limit_percent=None) as job:
             service_root = root / "service"
             service_root.mkdir()
-            with isolated_ollama(job, service_root, port(), cpu_only=False) as (client, service, version):
+            with isolated_ollama(job, service_root, port(), cpu_only=False,
+                                 env_overrides={"OLLAMA_KV_CACHE_TYPE": args.cache_type}) as (client, service, version):
                 status["ollama_version"] = version
                 with (root / "wire.jsonl").open("w", encoding="utf-8") as wire:
                     for count, context in CASES:
