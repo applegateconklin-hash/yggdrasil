@@ -77,6 +77,21 @@ class ProspectiveTests(unittest.TestCase):
         self.assertEqual(self.provider.calls[-1]["immediate_journal"]["source_event"], journal)
         self.assertEqual(self.store.db.execute("SELECT count(*) FROM prospective_intentions").fetchone()[0], 0)
 
+    def test_invalid_optional_creation_preserves_journal_and_next_turn(self):
+        body = "I want to close the book and sit quietly."
+        event = self.drive("reflect", title="A pause", body=body,
+                           prospective={"operation": "create", "id": 999999,
+                                        "wording": body})["id"]
+        self.assertEqual(self.store.db.execute(
+            "SELECT body FROM artifact_versions WHERE event_id=? AND kind='reflect'",
+            (event,)).fetchone()[0], body)
+        details = json.loads(self.store.db.execute(
+            "SELECT details FROM events WHERE id=?", (event,)).fetchone()[0])
+        self.assertEqual(details["optional_memory_rejections"][0]["field"], "prospective")
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM prospective_intentions").fetchone()[0], 0)
+        self.drive("idle")
+        self.assertEqual(self.provider.calls[-1]["immediate_journal"]["body"], body)
+
     def test_a_e_p_journal_rest_recall_and_voluntary_unrelated_choice(self):
         intention = self.author()
         self.drive("rest")

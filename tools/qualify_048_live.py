@@ -35,13 +35,30 @@ def save(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
-def validate_fixture(path):
+def validate_fixture(path, scenario=None):
     """Inspect the sealed seed or clone without opening it for mutation."""
     if not path.is_file() or path.stat().st_size == 0:
         raise RuntimeError(f"Synthetic fixture is missing or zero bytes: {path}")
     connection = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
     try:
         verify(connection, expected=CURRENT_VERSION, full=True)
+        if scenario is not None:
+            identity = json.loads(connection.execute("SELECT state FROM world WHERE id=1").fetchone()[0])["identity"]
+            metadata = connection.execute("SELECT world_id,resident_id FROM world_metadata WHERE id=1").fetchone()
+            if not identity or identity["name"] != "Alder" or identity["id"] != metadata[1] or not metadata[0]:
+                raise RuntimeError(f"Synthetic fixture identity or lineage is invalid: {path}")
+            rows = connection.execute("SELECT disposition,count(*) FROM associations "
+                                      "GROUP BY disposition").fetchall()
+            dispositions = dict(rows)
+            expected = ({"found_object": {"active": 1}, "created_indifferent": {"active": 1},
+                         "place": {"active": 1}, "mixed_release": {"released": 1},
+                         "populated": {"active": 256}}.get(scenario, {}))
+            if dispositions != expected or connection.execute(
+                    "SELECT count(*) FROM prospective_intentions").fetchone()[0]:
+                raise RuntimeError(f"Synthetic fixture contents are inconsistent: {path}")
+            if scenario == "found_object" and not connection.execute(
+                    "SELECT 1 FROM world_items WHERE id='stone-1'").fetchone():
+                raise RuntimeError(f"Synthetic found-object fixture is missing its stone: {path}")
     finally:
         connection.close()
 
@@ -106,10 +123,12 @@ def make_seed(path, scenario, trial):
 
 
 def run_arm(seed, root, scenario, trial, arm, client, cutoff, decisions):
-    validate_fixture(seed)
+    validate_fixture(seed, scenario)
     clone = root / f"{scenario}-{trial}-{arm}.sqlite3"
     if not clone.exists():
         shutil.copy2(seed, clone)
+        if hashlib.sha256(clone.read_bytes()).digest() != hashlib.sha256(seed.read_bytes()).digest():
+            raise RuntimeError("Synthetic clone differs from the verified seed before arm startup.")
     validate_fixture(clone)
     trace = root / f"{scenario}-{trial}-{arm}.jsonl"
     wire_path = root / f"{scenario}-{trial}-{arm}-wire.jsonl"
@@ -202,9 +221,17 @@ def main():
             for scenario in SCENARIOS:
                 for trial in range(args.trials):
                     seed = root / f"{scenario}-{trial}-seed.sqlite3"
-                    if not seed.exists():
-                        make_seed(seed, scenario, trial)
-                    validate_fixture(seed)
+                    try:
+                        if not seed.exists():
+                            make_seed(seed, scenario, trial)
+                        validate_fixture(seed, scenario)
+                    except BaseException as exc:
+                        report["status"] = "fixture_failed"
+                        report["fixture_failure"] = {"scenario": scenario, "trial": trial,
+                                                     "path": str(seed),
+                                                     "error": f"{type(exc).__name__}: {exc}"}
+                        save(root / "status.json", report)
+                        raise
                     seed_hash = hashlib.sha256(seed.read_bytes()).hexdigest()
                     for arm in ARMS:
                         if any(row.get("scenario") == scenario and row.get("trial") == trial and

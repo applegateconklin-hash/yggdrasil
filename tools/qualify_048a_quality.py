@@ -4,6 +4,7 @@ This supplements the YGG-048A capacity sweep. It never reads a resident world.
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import json
 from pathlib import Path
@@ -68,6 +69,8 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--contexts", default="4096,8192,16384,32768")
     parser.add_argument("--seeds", type=int, default=2)
+    parser.add_argument("--cache-type", choices=("f16", "q8_0", "q4_0"), default="f16")
+    parser.add_argument("--flash-attention", choices=("auto", "on", "off"), default="auto")
     args = parser.parse_args()
     capacity = json.loads((args.capacity_run / "plan.json").read_text(encoding="utf-8"))
     cutoff = datetime.fromisoformat(capacity["cutoff_utc"])
@@ -86,6 +89,7 @@ def main():
     plan = {"capacity_run": str(args.capacity_run.resolve()), "cutoff_utc": cutoff.isoformat(),
             "began_utc": datetime.now(timezone.utc).isoformat(), "contexts": contexts,
             "cases": CASES, "positions": POSITIONS, "seeds": args.seeds,
+            "cache_type": args.cache_type, "flash_attention": args.flash_attention,
             "baseline_gpu": baseline,
             "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()}
     write(root / "plan.json", plan)
@@ -100,7 +104,11 @@ def main():
         with QualificationJob(cpu_limit_percent=None) as job:
             service_root = root / "service"
             service_root.mkdir()
-            with isolated_ollama(job, service_root, port(), cpu_only=False) as (client, service, version):
+            env = {"OLLAMA_KV_CACHE_TYPE": args.cache_type}
+            if args.flash_attention != "auto":
+                env["OLLAMA_FLASH_ATTENTION"] = "1" if args.flash_attention == "on" else "0"
+            with isolated_ollama(job, service_root, port(), cpu_only=False,
+                                 env_overrides=env) as (client, service, version):
                 status["ollama_version"] = version
                 with (root / "wire.jsonl").open("w", encoding="utf-8") as wire:
                     for context in contexts:
@@ -140,6 +148,35 @@ def main():
                                     wire.flush()
                                     status["rows"].append(row)
                                     write(root / "status.json", status)
+                status["concurrency"] = []
+                for context in contexts:
+                    remaining = cutoff.timestamp() - time.time()
+                    if remaining < 300:
+                        status["state"] = "cutoff"
+                        write(root / "status.json", status)
+                        return
+                    target_bytes = base_bytes + max(0, round((.5 * (context - 256) - base_count) / rate))
+                    requests = [probe(base, target_bytes, "fact", "middle", seed)[0]
+                                for seed in (0, 1)]
+                    for payload in requests:
+                        payload["options"].update(num_ctx=context, num_predict=256, temperature=0)
+                    began = time.perf_counter()
+                    with ThreadPoolExecutor(max_workers=2) as pool:
+                        futures = [pool.submit(stream_chat, client.port, payload, min(120, remaining - 60))
+                                   for payload in requests]
+                        results = []
+                        for future in futures:
+                            try:
+                                results.append(future.result())
+                            except Exception as exc:
+                                results.append({"failure": f"{type(exc).__name__}: {exc}"})
+                    status["concurrency"].append({
+                        "context": context, "pair_elapsed_seconds": time.perf_counter() - began,
+                        "requests": [{"latency_seconds": item.get("elapsed_seconds"),
+                                      "prompt_tokens": item.get("metrics", {}).get("prompt_eval_count"),
+                                      "failure": item.get("failure")}
+                                     for item in results]})
+                    write(root / "status.json", status)
                 status["state"] = "complete"
                 write(root / "status.json", status)
     except BaseException as exc:
