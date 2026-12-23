@@ -253,7 +253,7 @@ class ProspectiveTests(unittest.TestCase):
         self.assertEqual(json.loads(encoded)["prospective_memory"], [])
 
     def test_versioned_migration_has_no_retrospective_commitments(self):
-        self.assertEqual(migrations.version(self.store.db), 19)
+        self.assertEqual(migrations.version(self.store.db), 20)
         self.assertEqual(self.store.db.execute("SELECT count(*) FROM prospective_intentions").fetchone()[0], 0)
 
     def test_schema18_snapshot_upgrade_and_rollback_preserve_existing_intentions(self):
@@ -268,6 +268,11 @@ class ProspectiveTests(unittest.TestCase):
             old.db.execute("DROP TABLE prospective_retrievals")
             old.db.execute("DROP TABLE prospective_revisions")
             old.db.execute("DROP TABLE prospective_intentions")
+            old.db.execute("DROP TABLE association_retrievals")
+            old.db.execute("DROP TABLE association_links")
+            old.db.execute("DROP TABLE association_revisions")
+            old.db.execute("DROP TABLE associations")
+            old.db.execute("DELETE FROM schema_migrations WHERE version=20")
             old.db.execute("DELETE FROM schema_migrations WHERE version=19")
             old.db.execute("PRAGMA user_version=18")
             old.db.commit()
@@ -281,7 +286,7 @@ class ProspectiveTests(unittest.TestCase):
         capture(baseline / "world.sqlite3", upgraded, operation="upgrade")
         capture(baseline / "world.sqlite3", rollback, operation="rollback")
         with closing(__import__("sqlite3").connect(upgraded / "world.sqlite3")) as db:
-            self.assertEqual(migrations.version(db), 19)
+            self.assertEqual(migrations.version(db), 20)
             self.assertEqual(db.execute("SELECT count(*) FROM intentions").fetchone()[0], 1)
             self.assertEqual(db.execute("SELECT count(*) FROM prospective_intentions").fetchone()[0], 0)
         with closing(__import__("sqlite3").connect(rollback / "world.sqlite3")) as db:

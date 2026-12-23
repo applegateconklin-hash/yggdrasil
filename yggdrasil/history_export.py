@@ -20,6 +20,10 @@ SHEETS = {
     "prospective_intentions": "Prospective Intention Records",
     "prospective_revisions": "Prospective Revision Records",
     "prospective_retrievals": "Prospective Retrieval Records",
+    "associations": "Personal Significance Records",
+    "association_revisions": "Association Revision Records",
+    "association_links": "Association Relationship Records",
+    "association_retrievals": "Association Retrieval Records",
 }
 
 EVENT_KEYS = {
@@ -38,11 +42,48 @@ EVENT_KEYS = {
     "proposals": "review_event", "visits": "entered_event",
     "prospective_intentions": "source_event", "prospective_revisions": "event_id",
     "prospective_retrievals": "event_id",
+    "associations": "source_event", "association_revisions": "event_id",
+    "association_links": "source_event", "association_retrievals": "event_id",
 }
 
 EVENT_HEAD = "e.id AS event_id, d.id AS decision_id, e.utc AS utc, e.tick AS tick, (SELECT world_id FROM world_metadata WHERE id=1) AS world_id, "
 EVENT_JOIN = " FROM events e LEFT JOIN decisions d ON d.event_id=e.id "
 FOCUSED = [
+    ("Personal Significance", "SELECT " + EVENT_HEAD +
+     "a.id AS association_id,a.actor,a.subject_type,a.subject_id,a.source_kind,a.original_wording,"
+     "a.current_wording,a.current_reason,a.uncertain,a.disposition,a.created_utc,a.created_tick "
+     "FROM associations a JOIN events e ON e.id=a.source_event LEFT JOIN decisions d ON d.event_id=e.id ORDER BY a.id"),
+    ("Association Revisions", "SELECT " + EVENT_HEAD +
+     "r.association_id,r.operation,r.wording,r.reason,r.uncertain,r.disposition,r.source_kind "
+     "FROM association_revisions r JOIN events e ON e.id=r.event_id "
+     "LEFT JOIN decisions d ON d.event_id=e.id ORDER BY r.id"),
+    ("Association Relationships", "SELECT " + EVENT_HEAD +
+     "l.association_id,l.related_type,l.related_id,l.active,l.retired_event "
+     "FROM association_links l JOIN events e ON e.id=l.source_event "
+     "LEFT JOIN decisions d ON d.event_id=e.id ORDER BY l.association_id,l.related_type,l.related_id"),
+    ("Association Retrievals", "SELECT " + EVENT_HEAD +
+     "r.association_id,r.cue,r.score,r.reason,r.selected,r.included,r.selected_action "
+     "FROM association_retrievals r JOIN events e ON e.id=r.event_id "
+     "LEFT JOIN decisions d ON d.event_id=e.id ORDER BY r.id"),
+    ("Association Exposures", "SELECT " + EVENT_HEAD +
+     "r.association_id,r.cue,r.score,r.selected_action "
+     "FROM association_retrievals r JOIN events e ON e.id=r.event_id "
+     "LEFT JOIN decisions d ON d.event_id=e.id WHERE r.included=1 ORDER BY r.id"),
+    ("Released Associations", "SELECT " + EVENT_HEAD +
+     "r.association_id,r.wording,r.reason,r.uncertain,r.disposition "
+     "FROM association_revisions r JOIN events e ON e.id=r.event_id "
+     "LEFT JOIN decisions d ON d.event_id=e.id WHERE r.operation='release' ORDER BY r.id"),
+    ("Object Provenance", "SELECT " + EVENT_HEAD +
+     "w.id AS object_id,w.actor AS recorded_actor,w.kind,w.asset,w.title,w.text,w.x,w.y,"
+     "w.event_id AS creation_event_id,w.updated_event "
+     "FROM world_items w JOIN events e ON e.id=w.event_id "
+     "LEFT JOIN decisions d ON d.event_id=e.id ORDER BY w.event_id,w.id"),
+    ("Related Intentions", "SELECT " + EVENT_HEAD +
+     "l.association_id,l.related_id AS intention_id,p.current_wording,i.status,l.active "
+     "FROM association_links l JOIN prospective_intentions p ON l.related_type='project' "
+     "AND l.related_id=CAST(p.id AS TEXT) JOIN intentions i ON i.id=p.id "
+     "JOIN events e ON e.id=l.source_event LEFT JOIN decisions d ON d.event_id=e.id "
+     "ORDER BY l.association_id,p.id"),
     ("Intentions", "SELECT " + EVENT_HEAD +
      "p.id AS intention_id,p.actor,p.source_kind,p.original_wording,p.current_wording,p.trigger_text,"
      "i.status,p.created_utc,p.created_tick,p.related_intention "

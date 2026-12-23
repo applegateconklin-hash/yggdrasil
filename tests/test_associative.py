@@ -1,0 +1,172 @@
+"""Synthetic resident-authored significance and privacy qualification."""
+
+import json
+from contextlib import closing
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import unittest
+from zipfile import ZipFile
+import sqlite3
+
+from tests.support import MockProvider
+from tools.mimir_accelerated import VirtualClock
+from yggdrasil import associative, migrations
+from yggdrasil.history_export import write_workbook
+from yggdrasil.knowledge import LocalArchive
+from yggdrasil.simulation import Simulation
+from yggdrasil.store import Store
+
+
+class AssociativeTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.path = Path(self.temp.name) / "world.sqlite3"
+        self.store = Store(self.path)
+        self.provider = MockProvider()
+        self.sim = Simulation(self.store, self.provider, LocalArchive(), clock=VirtualClock(), controlled=True)
+        self.addCleanup(self.sim.stop)
+        self.drive("awaken", title="Alder", body="I am beginning.")
+        with self.store.transaction() as db:
+            state = self.store.state(db)
+            state["config"].update(associative_memory=True, retries=0, interval=2)
+            self.store.save(db, state)
+
+    def drive(self, choice, **fields):
+        self.provider.outputs.append({"choice": choice, **fields})
+        self.sim.advance_to_ready()
+        self.sim.controlled_decision()
+        return self.store.db.execute("SELECT id FROM events WHERE origin='inhabitant' ORDER BY id DESC LIMIT 1").fetchone()[0]
+
+    def test_found_stone_indifference_revision_release_and_restart(self):
+        wording = "This ordinary stone reminds me of the first morning outside."
+        event = self.drive("reflect", title="Stone", body=wording,
+                           association={"operation": "create", "subject_type": "object",
+                                        "subject_id": "stone-1", "wording": wording,
+                                        "reason": "It recalls that morning.",
+                                        "related": [{"type": "experience", "id": "first morning"}]})
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM associations").fetchone()[0], 1)
+        state = self.store.state(self.store.db)
+        shown, audit = associative.retrieve(self.store.db, state, self.store.resident_id,
+                                            self.store.world_id, "I saw the stone-1 this morning")
+        self.assertEqual(shown[0]["association_id"], event)
+        self.assertTrue(audit[0]["selected"])
+        self.drive("idle", association={"operation": "revise", "id": event,
+                                         "wording": "The stone matters less now.",
+                                         "reason": "The memory is still mine.", "uncertain": True,
+                                         "related": []})
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM association_revisions").fetchone()[0], 2)
+        self.assertEqual(self.store.db.execute("SELECT active,retired_event FROM association_links").fetchone()[0], 0)
+        self.drive("rest", association={"operation": "release", "id": event,
+                                         "wording": "I no longer want this association."})
+        shown, _ = associative.retrieve(self.store.db, self.store.state(self.store.db), self.store.resident_id,
+                                        self.store.world_id, "stone-1 first morning")
+        self.assertEqual(shown, [])
+        self.sim.stop()
+        self.store.close()
+        with closing(Store(self.path)) as reopened:
+            self.assertEqual(reopened.db.execute("SELECT disposition FROM associations WHERE id=?", (event,)).fetchone()[0],
+                             "released")
+            self.assertEqual(reopened.db.execute("SELECT count(*) FROM association_revisions").fetchone()[0], 3)
+
+    def test_no_automatic_attachment_and_private_context(self):
+        self.drive("idle")
+        self.drive("rest")
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM associations").fetchone()[0], 0)
+        self.assertEqual(self.provider.calls[-1]["associative_memory"], [])
+        self.assertFalse(associative.enabled({}))
+        self.assertEqual(migrations.version(self.store.db), 20)
+
+    def test_actor_isolation_and_reflection_does_not_imply_significance(self):
+        self.drive("reflect", title="A possibility", body="This object might matter one day, or might not.")
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM associations").fetchone()[0], 0)
+        event = self.drive("idle", association={"operation": "create", "subject_type": "idea",
+                                         "subject_id": "rain", "wording": "Rain feels familiar.",
+                                         "reason": "I recall an earlier walk."})
+        shown, _ = associative.retrieve(self.store.db, self.store.state(self.store.db),
+                                        "another-resident", self.store.world_id, "rain familiar walk")
+        self.assertEqual(shown, [])
+        with self.assertRaises(ValueError):
+            associative.validate(self.store.db, "another-resident", {"operation": "release", "id": event},
+                                 action="idle", body="")
+
+    def test_competing_context_and_exposure_audit(self):
+        for index in range(4):
+            self.drive("idle", association={"operation": "create", "subject_type": "idea",
+                                             "subject_id": "home",
+                                             "wording": f"Home {index} reminds me of a day.",
+                                             "reason": "I remember it."})
+        self.sim.advance_controlled(self.sim.clock() + 2 * associative.COOLDOWN_TICKS + 1)
+        state = self.store.state(self.store.db)
+        shown, audit = associative.retrieve(self.store.db, state, self.store.resident_id,
+                                            self.store.world_id, "home memory")
+        self.assertEqual(len(shown), 2)
+        self.assertEqual(sum(item["reason"] == "exposure_limit" for item in audit), 2, audit)
+        event = self.drive("rest")
+        self.assertEqual(len(self.provider.calls[-1]["associative_memory"]), 2)
+        rows = self.store.db.execute("SELECT included,selected_action FROM association_retrievals "
+                                     "WHERE event_id=?", (event,)).fetchall()
+        self.assertEqual(sum(row[0] for row in rows), 2)
+        self.assertTrue(all(row[1] == "rest" for row in rows))
+
+    def test_workbook_links(self):
+        event = self.drive("idle", association={"operation": "create", "subject_type": "place",
+                                             "subject_id": "home", "wording": "Home matters to me.",
+                                             "reason": "It is familiar."})
+        target = Path(self.temp.name) / "history.xlsx"
+        write_workbook(self.store.db, target)
+        with ZipFile(target) as archive:
+            workbook = archive.read("xl/workbook.xml").decode()
+            self.assertIn("Personal Significance", workbook)
+            self.assertIn("Association Exposures", workbook)
+            self.assertIn("Association Revisions", workbook)
+            self.assertIn("Association Relationships", workbook)
+            self.assertIn("Released Associations", workbook)
+            self.assertIn(str(event), archive.read("xl/worksheets/sheet3.xml").decode())
+
+    def test_schema19_staged_upgrade_and_rollback_do_not_invent_associations(self):
+        self.sim.stop()
+        source = Path(self.temp.name) / "legacy.sqlite3"
+        with closing(Store(source)) as legacy:
+            legacy.db.execute("DROP TABLE association_retrievals")
+            legacy.db.execute("DROP TABLE association_links")
+            legacy.db.execute("DROP TABLE association_revisions")
+            legacy.db.execute("DROP TABLE associations")
+            legacy.db.execute("DELETE FROM schema_migrations WHERE version=20")
+            legacy.db.execute("PRAGMA user_version=19")
+            legacy.db.commit()
+            migrations.verify(legacy.db, expected=19, full=True)
+        from tools.preserve import capture
+        baseline = Path(self.temp.name) / "baseline"
+        upgraded = Path(self.temp.name) / "upgraded"
+        rollback = Path(self.temp.name) / "rollback"
+        capture(source, baseline)
+        capture(baseline / "world.sqlite3", upgraded, operation="upgrade")
+        capture(baseline / "world.sqlite3", rollback, operation="rollback")
+        with closing(sqlite3.connect(upgraded / "world.sqlite3")) as db:
+            self.assertEqual(migrations.version(db), 20)
+            self.assertEqual(db.execute("SELECT count(*) FROM associations").fetchone()[0], 0)
+            migrations.verify(db, full=True)
+        with closing(sqlite3.connect(rollback / "world.sqlite3")) as db:
+            self.assertEqual(migrations.version(db), 19)
+            migrations.verify(db, expected=19, full=True)
+
+    def test_populated_collection_stays_bounded(self):
+        for index in range(64):
+            self.drive("idle", association={"operation": "create", "subject_type": "idea",
+                                             "subject_id": "home", "wording": f"Home association {index}.",
+                                             "reason": "A distinct personal description."})
+        self.sim.advance_controlled(self.sim.clock() + 2 * associative.COOLDOWN_TICKS + 1)
+        state = self.store.state(self.store.db)
+        shown, audit = associative.retrieve(self.store.db, state, self.store.resident_id,
+                                            self.store.world_id, "home")
+        self.assertEqual(len(audit), 64)
+        self.assertLessEqual(len(shown), associative.MAX_VISIBLE)
+        self.assertEqual(self.store.db.execute("SELECT count(*) FROM associations").fetchone()[0], 64)
+        self.drive("idle")
+        self.assertLessEqual(len(self.provider.calls[-1]["associative_memory"]), associative.MAX_VISIBLE)
+        self.assertEqual(self.store.db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+
+
+if __name__ == "__main__":
+    unittest.main()

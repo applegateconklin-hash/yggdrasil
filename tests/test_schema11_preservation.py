@@ -77,6 +77,8 @@ class Schema11PreservationTests(unittest.TestCase):
             # Reconstruct the additive schema 12–17 objects on a world
             # populated by actual fixture actions, not by forged action rows.
             with closing(sqlite3.connect(source)) as db:
+                for table in ("association_retrievals", "association_links", "association_revisions", "associations"):
+                    db.execute(f"DROP TABLE {table}")
                 db.execute("DROP TABLE cognitive_exposures")
                 db.execute("DROP TABLE intention_steps")
                 db.execute("DROP TABLE cognitive_memory_index")
@@ -88,7 +90,7 @@ class Schema11PreservationTests(unittest.TestCase):
                 db.execute("DROP TABLE prospective_retrievals")
                 db.execute("DROP TABLE prospective_revisions")
                 db.execute("DROP TABLE prospective_intentions")
-                db.execute("DELETE FROM schema_migrations WHERE version IN (12,13,14,15,16,17,18,19)")
+                db.execute("DELETE FROM schema_migrations WHERE version IN (12,13,14,15,16,17,18,19,20)")
                 db.execute("DROP TABLE world_definition")
                 db.execute("PRAGMA user_version=11")
                 db.commit()

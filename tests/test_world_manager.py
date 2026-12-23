@@ -499,15 +499,17 @@ class ManagedWorldsTests(unittest.TestCase):
             self.active.store.db.execute("ALTER TABLE world_metadata DROP COLUMN startup_parameters")
             self.active.store.db.execute("ALTER TABLE world_metadata DROP COLUMN startup_profile")
             self.active.store.db.execute("DROP TABLE world_definition")
+            for table in ("association_retrievals", "association_links", "association_revisions", "associations"):
+                self.active.store.db.execute(f"DROP TABLE {table}")
             self.active.store.db.execute("DROP TABLE prospective_retrievals")
             self.active.store.db.execute("DROP TABLE prospective_revisions")
             self.active.store.db.execute("DROP TABLE prospective_intentions")
-            self.active.store.db.execute("DELETE FROM schema_migrations WHERE version IN (16,17,18,19)")
+            self.active.store.db.execute("DELETE FROM schema_migrations WHERE version IN (16,17,18,19,20)")
             self.active.store.db.execute("PRAGMA user_version=15")
             self.active.store.db.commit()
             migrations.upgrade(self.active.store.db)
             self.assertEqual(self.active.store.state(self.active.store.db), state_before)
-            self.assertEqual(self.active.store.db.execute("PRAGMA user_version").fetchone()[0], 19)
+            self.assertEqual(self.active.store.db.execute("PRAGMA user_version").fetchone()[0], 20)
             self.assertEqual(self.active.store.db.execute(
                 "SELECT startup_profile FROM world_metadata WHERE id=1").fetchone()[0], "{}")
             self.assertEqual(self.active.store.db.execute(

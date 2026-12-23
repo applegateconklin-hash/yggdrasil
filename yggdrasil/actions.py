@@ -4,7 +4,7 @@ import hashlib
 import math
 from dataclasses import dataclass
 
-from . import companion, foundry, mail, making, mimir, cognitive, prospective
+from . import companion, foundry, mail, making, mimir, cognitive, prospective, associative
 from .internet_archive import ArchiveError
 from .knowledge import CATALOG_PAGE, pages
 from .memory import known_evidence
@@ -253,6 +253,7 @@ FIELDS = {
     "prerequisite": {"type": "integer"},
     "operation": {"type": "string"}, "arguments": {"type": "object"},
     "trigger": {"type": "string"}, "prospective": prospective.output_schema(),
+    "association": associative.output_schema(),
     "defer_until": {"type": "number"},
 }
 REQUIRED = {
@@ -276,16 +277,22 @@ OPTIONAL["intent_step_add"] = {"link", "prerequisite"}
 OPTIONAL["intent_step_update"] = {"evidence", "body"}
 PROSPECTIVE_COMPANIONS = {"reflect", "idle", "rest", "move", "read", "read_unread", "next_page",
                           "previous_page", "open_bookmark", "write", "craft", "inspect", "observe"}
+ASSOCIATIVE_COMPANIONS = PROSPECTIVE_COMPANIONS | {
+    "speak", "reply", "farewell", "profile", "remember", "intent_start", "intent_update",
+    "draft", "revise", "finish_draft", "reading_note", "organize", "plant", "place_piece",
+    "adopt", "name_companion", "mail_send", "mail_reply", "observe_wildlife",
+}
 
 
-def schema(choices, prospective_enabled=False):
+def schema(choices, prospective_enabled=False, associative_enabled=False):
     # Group identical forms so the constrained decoder can offer both simple and authored actions.
     groups = {}
     for choice in choices:
         kind = choice.partition(":")[0]
         fields = sorted(REQUIRED.get(kind, set()))
-        optional = sorted(OPTIONAL.get(kind, set()) | ({"prospective"} if prospective_enabled and
-                          kind in PROSPECTIVE_COMPANIONS else set()))
+        optional = sorted(OPTIONAL.get(kind, set()) |
+                          ({"prospective"} if prospective_enabled and kind in PROSPECTIVE_COMPANIONS else set()) |
+                          ({"association"} if associative_enabled and kind in ASSOCIATIVE_COMPANIONS else set()))
         groups.setdefault((tuple(fields), tuple(optional)), []).append(choice)
     return {"anyOf": [
         {"type": "object", "properties": {
@@ -328,8 +335,10 @@ class Actions:
         kind, _, target = choice.partition(":")
         required = REQUIRED.get(kind, set())
         prospective_enabled = prospective.enabled(state["config"])
+        associative_enabled = associative.enabled(state["config"])
         optional = OPTIONAL.get(kind, set()) | ({"prospective"} if prospective_enabled and
-                    kind in PROSPECTIVE_COMPANIONS else set())
+                    kind in PROSPECTIVE_COMPANIONS else set()) | ({"association"} if associative_enabled and
+                    kind in ASSOCIATIVE_COMPANIONS else set())
         if not required <= data.keys() or data.keys() - {"choice"} - required - optional:
             raise Rejected("Unexpected or missing action fields.")
         if kind.startswith("ia_"):
@@ -352,6 +361,13 @@ class Actions:
             try:
                 structured_intention = prospective.validate(db, self.store.resident_id, data["prospective"],
                                                             action=kind, body=body, tick=state["tick"])
+            except ValueError as exc:
+                raise Rejected(str(exc)) from exc
+        structured_association = None
+        if "association" in data:
+            try:
+                structured_association = associative.validate(db, self.store.resident_id, data["association"],
+                                                              action=kind, body=body)
             except ValueError as exc:
                 raise Rejected(str(exc)) from exc
         folder = text(data, "folder", 50, "folder" in data)
@@ -521,6 +537,8 @@ class Actions:
         if structured_intention:
             prospective.persist(db, self.store, state, event, decision, structured_intention, action=kind)
             state["intentions_offset"] = 0
+        if structured_association:
+            associative.persist(db, self.store, event, decision, structured_association, action=kind)
         if step:
             operation, target_id, description, expected, status, citation, prerequisite = step
             if operation == "add":

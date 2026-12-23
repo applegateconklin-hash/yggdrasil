@@ -7,7 +7,7 @@ import time
 import uuid
 
 from . import companion, foundry, mail, making
-from . import cognitive, prospective
+from . import cognitive, prospective, associative
 from .internet_archive import ArchiveError
 from .research import OUTBOUND, Research
 from .knowledge import pages
@@ -57,6 +57,11 @@ PROSPECTIVE_GUIDANCE = (" A prospective_memory item is an attributed earlier int
                         "ordinary choice. An immediate_journal is your preceding authored prose, which may be "
                         "reflection rather than an intention. You may reconsider it or choose freely. "
                         "Do not turn curiosity or imagination into a commitment.")
+ASSOCIATIVE_GUIDANCE = (" An associative_memory item preserves your own earlier words about significance. "
+                        "It is neither an obligation nor a current world fact. You may ignore or reinterpret it. "
+                        "You may optionally author one association operation alongside an ordinary choice "
+                        "to state, revise, release, or resume what matters to you and why. "
+                        "Curiosity, repeated contact, authorship, and possession do not imply significance.")
 
 RANGES = {"reply_grace": (10, 300), "interval": (2, 600), "timeout": (5, 300), "retries": (0, 2),
           "context": (4096, 8192), "tokens": (192, 1600), "inference_priority": (-1000, 1000)}
@@ -316,6 +321,21 @@ class Simulation:
                             json.dumps(scene.get("direct", {}), ensure_ascii=False)))[:3000]
             prospective_memory, prospective_audit = prospective.retrieve(
                 db, state, actor, self.store.world_id, cue)
+        associative_memory, associative_audit = [], []
+        if identity and associative.enabled(state["config"]):
+            nearby_objects = (making.nearby_items(db, state) if self.world_definition.world_type == "MIDGARD" else ())
+            cue = " ".join((state["place"], self.world_definition.places[state["place"]]["name"],
+                            state["activity"].get("kind", ""), state["activity"].get("label", ""),
+                            content.get("title", "") if content else "",
+                            " ".join(str(item.get("title", "")) + " " + str(item.get("id", ""))
+                                     for item in nearby_objects),
+                            " ".join(item.get("title", "") for item in plans),
+                            pending["body"] if pending else "",
+                            " ".join(item.get("summary", "") for item in events),
+                            json.dumps(changes, ensure_ascii=False),
+                            json.dumps(scene.get("direct", {}), ensure_ascii=False)))[:3000]
+            associative_memory, associative_audit = associative.retrieve(
+                db, state, actor, self.store.world_id, cue)
         opportunities = (opportunity_projection(db, state, choices, scene, changes, self.previous_perception)
                          if self.opportunities_enabled else None)
         if remember_scene:
@@ -376,6 +396,8 @@ class Simulation:
                         "source_event": prior["id"], "utc": prior["utc"], "tick": prior["tick"],
                         "basis": "resident-authored journal", "title": journal["title"],
                         "body": journal["body"]}
+        if associative.enabled(state["config"]):
+            observation["associative_memory"] = associative_memory
         if self.computer:
             observation["computer"] = self.computer.summary()
             if state["activity"]["kind"] == "computing":
@@ -422,6 +444,8 @@ class Simulation:
         encoded = self.encode_observation(observation, state["config"])
         self._prospective_audit = prospective_audit
         self._prospective_included = {item["intention_id"] for item in json.loads(encoded).get("prospective_memory", ())}
+        self._associative_audit = associative_audit
+        self._associative_included = {item["association_id"] for item in json.loads(encoded).get("associative_memory", ())}
         return encoded
 
     @staticmethod
@@ -432,11 +456,13 @@ class Simulation:
         # Approximate room for system instructions, grammar and completion. Provider
         # metrics report actual token counts, which vary by model and script.
         budget = min(12_000, max(4_300, 3 * (config["context"] - config["tokens"] - 1024)))
-        if prospective.enabled(config):
+        if prospective.enabled(config) or associative.enabled(config):
             # Reserve the complete system frame, response allowance and a bounded
             # chat-template margin before fitting optional prospective content.
+            guidance = (PROSPECTIVE_GUIDANCE if prospective.enabled(config) else "") + (
+                ASSOCIATIVE_GUIDANCE if associative.enabled(config) else "")
             budget = min(budget, max(4_300, 3 * (config["context"] - config["tokens"] - 512)
-                                     - len((SYSTEM + PROSPECTIVE_GUIDANCE).encode("utf-8")) - 256))
+                                     - len((SYSTEM + guidance).encode("utf-8")) - 256))
         # Optional derived evidence yields before authoritative offers and turns.
         workspace = observation.get("cognitive", {})
         for key in ("episodic_memory", "semantic_memory", "procedural", "observed_engagement", "intention_steps"):
@@ -498,6 +524,9 @@ class Simulation:
             encoded = encode()
         while len(encoded.encode()) > budget and observation.get("prospective_memory"):
             observation["prospective_memory"].pop()
+            encoded = encode()
+        while len(encoded.encode()) > budget and observation.get("associative_memory"):
+            observation["associative_memory"].pop()
             encoded = encode()
         journal = observation.get("immediate_journal")
         if journal and len(encoded.encode()) > budget:
@@ -601,6 +630,7 @@ class Simulation:
         choices = offer(state, db, self.store, self.archive, self.habitat, self.presence, self.research,
                         self.ecology.animals, self.world_definition)
         self._prospective_audit, self._prospective_included = [], set()
+        self._associative_audit, self._associative_included = [], set()
         observation = self.observation(db, state, choices, remember_scene=True)
         context = context_summary(observation, choices, state["place"]) if self.diagnostics.enabled else None
         self.busy = True
@@ -678,20 +708,27 @@ class Simulation:
         try:
             self.choose_action(config, choices, observation, epoch, conversation_revision, decision, record,
                                self._prospective_audit if prospective_audit is None else prospective_audit,
-                               self._prospective_included if included is None else included)
+                               self._prospective_included if included is None else included,
+                               self._associative_audit, self._associative_included)
         finally:
             if record is not None:
                 record.setdefault("outcome", "internal_error")
                 self.diagnostics.enqueue(record)
 
     def choose_action(self, config, choices, observation, epoch, conversation_revision, decision, record,
-                      prospective_audit=None, included=None):
+                      prospective_audit=None, included=None, associative_audit=None, associative_included=None):
         prospective_audit = prospective_audit or []
         included = included or set()
+        associative_audit = associative_audit or []
+        associative_included = associative_included or set()
         if record is not None and prospective_audit:
             record["prospective"] = [{"id": item["id"], "status": item["status"], "reason": item["reason"],
                                       "selected": item["selected"], "included": item["id"] in included}
                                      for item in prospective_audit]
+        if record is not None and associative_audit:
+            record["associations"] = [{"id": item["id"], "reason": item["reason"],
+                                       "selected": item["selected"], "included": item["id"] in associative_included}
+                                      for item in associative_audit]
         visible = json.loads(observation)
         immediate_journal = visible.get("immediate_journal")
         cognitive = visible.get("cognitive") or {}
@@ -730,8 +767,10 @@ class Simulation:
             try:
                 call = lambda cancelled: self.provider.complete(
                     SYSTEM + (PROSPECTIVE_GUIDANCE if prospective.enabled(config) else "") +
+                    (ASSOCIATIVE_GUIDANCE if associative.enabled(config) else "") +
                     (" The prior response was unusable. Choose one listed action using its exact form."
-                     if attempt else ""), observation, schema(choices, prospective.enabled(config)), config)
+                     if attempt else ""), observation,
+                    schema(choices, prospective.enabled(config), associative.enabled(config)), config)
                 if self.inference_broker:
                     proposal, metrics = self.inference_broker.complete(
                         self.installation_id, self.store.world_id, self.store.resident_id, self.runtime_id,
@@ -792,6 +831,9 @@ class Simulation:
                             if prospective_audit:
                                 prospective.record_retrievals(db, self.store, state, decision, outcome.event,
                                                               prospective_audit, included, selected)
+                            if associative_audit:
+                                associative.record_retrievals(db, self.store, state, decision, outcome.event,
+                                                              associative_audit, associative_included, selected)
                             if self.decision_guard is not None:
                                 self.decision_guard.check()
                             updated_pet = companion.read(db, self.store.resident_id)
@@ -825,6 +867,10 @@ class Simulation:
                     if prospective_audit:
                         prospective.record_retrievals(db, self.store, state, decision, event_id,
                                                       prospective_audit, included,
+                                                      proposal.get("choice") if isinstance(proposal, dict) else None)
+                    if associative_audit:
+                        associative.record_retrievals(db, self.store, state, decision, event_id,
+                                                      associative_audit, associative_included,
                                                       proposal.get("choice") if isinstance(proposal, dict) else None)
                     self.store.save(db, state)
                 self.phase = "unavailable" if kind == "inference_error" else "error"
@@ -1376,7 +1422,7 @@ class Simulation:
 
     @staticmethod
     def configuration(current, data):
-        if data.keys() - {"model", "quiet", "cognitive", "prospective_memory", *RANGES} or not data:
+        if data.keys() - {"model", "quiet", "cognitive", "prospective_memory", "associative_memory", *RANGES} or not data:
             raise Rejected("Unknown configuration fields.")
         if "cognitive" in data:
             try:
@@ -1391,6 +1437,8 @@ class Simulation:
             raise Rejected("Quiet mode must be true or false.")
         if "prospective_memory" in data and type(data["prospective_memory"]) is not bool:
             raise Rejected("Prospective memory must be true or false.")
+        if "associative_memory" in data and type(data["associative_memory"]) is not bool:
+            raise Rejected("Associative memory must be true or false.")
         if "model" in data and not permitted_model(data["model"]):
             raise Rejected("Choose a locally installed model name with an explicit tag.")
         return current | data

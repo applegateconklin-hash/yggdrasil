@@ -515,6 +515,8 @@ class CognitiveWorkspaceTests(unittest.TestCase):
                 names = ("world", "events", "memories", "artifacts", "library_works",
                          "reading_progress", "profile_history", "intentions")
                 before = {name: db.execute(f"SELECT * FROM {name}").fetchall() for name in names}
+                for table in ("association_retrievals", "association_links", "association_revisions", "associations"):
+                    db.execute(f"DROP TABLE {table}")
                 db.execute("DROP TABLE prospective_retrievals")
                 db.execute("DROP TABLE prospective_revisions")
                 db.execute("DROP TABLE prospective_intentions")
@@ -524,12 +526,12 @@ class CognitiveWorkspaceTests(unittest.TestCase):
                 db.execute("DROP TABLE cognitive_memory_index")
                 db.execute("ALTER TABLE world_metadata DROP COLUMN startup_parameters")
                 db.execute("ALTER TABLE world_metadata DROP COLUMN startup_profile")
-                db.execute("DELETE FROM schema_migrations WHERE version IN (13,14,15,16,17,18,19)")
+                db.execute("DELETE FROM schema_migrations WHERE version IN (13,14,15,16,17,18,19,20)")
                 db.execute("DROP TABLE world_definition")
                 db.execute("PRAGMA user_version=12")
                 db.commit()
                 self.assertEqual(migrations.upgrade(db), 12)
-                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 19)
+                self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 20)
                 self.assertEqual({name: db.execute(f"SELECT * FROM {name}").fetchall()
                                   for name in names}, before)
                 self.assertGreater(db.execute("SELECT count(*) FROM cognitive_memory_index").fetchone()[0], 0)

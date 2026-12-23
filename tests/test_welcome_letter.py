@@ -146,10 +146,12 @@ class WelcomeLetterTests(unittest.TestCase):
             # Build a schema-16 fixture from this isolated database, then exercise steps 17 and 18.
             db.execute("ALTER TABLE world_metadata DROP COLUMN startup_parameters")
             db.execute("DROP TABLE world_definition")
+            for table in ("association_retrievals", "association_links", "association_revisions", "associations"):
+                db.execute(f"DROP TABLE {table}")
             db.execute("DROP TABLE prospective_retrievals")
             db.execute("DROP TABLE prospective_revisions")
             db.execute("DROP TABLE prospective_intentions")
-            db.execute("DELETE FROM schema_migrations WHERE version IN (17,18,19)")
+            db.execute("DELETE FROM schema_migrations WHERE version IN (17,18,19,20)")
             db.execute("PRAGMA user_version=16")
             db.commit()
             upgrade(db)
