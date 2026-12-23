@@ -1,4 +1,10 @@
-# Current handoff — Assignment 046-02
+# Current handoff — YGG-048 candidate .2, December 23, 2026
+
+Owner continuation from checkpoint `b481cb2baed2d1e14f1755960117529c9f3f2df3` is **BLOCKED** by the RTX 4090 lost-device state. CPU-only verification passed for the unchanged sealed partial evidence: 15/560 complete arms, one partial arm at 21/100 and 545 arms remaining. The existing qualified source is `648ccd1866a28da275c987ac4df4866b1b566051`; candidate .2 remains production NO-GO. The published blocker report is [YGG-048 continuation checkpoint](docs/qualification/YGG-048-CANDIDATE-2-RESUME-BLOCKED-20261223.md), on verified remote commit `523b2ff4a72b1ce05fae6f142ee348d280d4cfe3`. Original sealed archive SHA-256: `09503463d7465012b1804469d5a58e806ebdf91eb44978b39a6a022ea22aacd2`. No new run or reservation occurred. Sable, Vesper and the installed application were untouched.
+
+The previous RIGR conversation `6b0d9993-21b4-83e8-8305-b25e0b307d05` reached its explicit context limit. A delivery-check nonce was sent there but no reply was obtained; its reply status remains unconfirmed. The recovered Yggdrasil RIGR channel is `https://chatgpt.com/g/g-p-6b214d2f64ac81918ae89abede706693-yggdrasil/c/6b2c2509-6ea0-83e8-bf08-0feb470d7288`. RIGR echoed `YGG048-523B2FF-RECOVERY`, verified the published head, returned a BLOCKED disposition and received Codex's acknowledgement. It issued no fallback job. Next action requires Matthew's explicit host-recovery authorization, then separate GPU health and resource clearances. An unsent browser draft suggesting reboot authorization was not submitted and is not authority. No further GPU probing, Ollama inference, reboot, reset, staging or booking was performed after the disposition.
+
+# Previous handoff — Assignment 046-02
 
 Owner-issued goal: Independent WATCHTOWER Management and Mobile Observation. Branch `codex/ygg-046-02-watchtower-management`; exact parent `ef31ab9a4c3216583e0694d63a03763987c25d3c`, tested parent source `85f429634627a1fd4535a8359a37ea89740f31c9`. Remote ancestry/source integrity verified. Implementation and boundaries: [046-02 record](docs/design/ginnungagap/046-02-IMPLEMENTATION.md); operator guide: [management](docs/watchtower-management.md). Final qualification and source/evidence hashes: `docs/qualification/YGG-046-02.md`.
 
