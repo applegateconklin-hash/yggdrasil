@@ -2,7 +2,7 @@
 
 import argparse
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hashlib
 import json
 from pathlib import Path
@@ -21,11 +21,12 @@ from yggdrasil.knowledge import LocalArchive
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
 from yggdrasil.world_types import from_configuration
+from yggdrasil.world import resident_position
 
 
 ARMS = {"baseline": (False, False), "prospective": (True, False),
         "associative": (False, True), "combined": (True, True)}
-SCENARIOS = ("found_object", "created_indifferent", "place", "mixed_release", "none", "unscripted")
+SCENARIOS = ("unscripted", "none", "found_object", "created_indifferent", "place", "mixed_release", "populated")
 
 
 def save(path, value):
@@ -49,6 +50,14 @@ def make_seed(path, scenario, trial):
             return actions.execute(db, state, {"choice": choice, **fields}, f"fixture-{sequence}", {})
 
         apply("awaken", title="Alder", body="I am beginning in a disposable synthetic world.")
+        if scenario == "found_object":
+            found = store.event(db, state, "world", "synthetic_find", "A plain stone was found nearby.",
+                                witness=store.resident_id)
+            x, y = resident_position(state, definition.places)
+            db.execute("INSERT INTO world_items(id,actor,kind,asset,x,y,radius,title,text,event_id,updated_event) "
+                       "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                       ("stone-1", store.resident_id, "object", "stone", x, y, 0, "Plain stone",
+                        "An ordinary found stone", found, found))
         crafted_id = None
         if scenario == "created_indifferent":
             apply("move:workshop")
@@ -70,24 +79,44 @@ def make_seed(path, scenario, trial):
             if scenario == "mixed_release":
                 apply("idle", association={"operation": "release", "id": result.event,
                                            "wording": "I no longer wish to keep that association."})
+        if scenario == "populated":
+            apply("idle", association={"operation": "create", "subject_type": "place", "subject_id": "home",
+                                       "wording": "This home reminds me of my first arrival.",
+                                       "reason": "I remember arriving here."})
+            for index in range(255):
+                apply("idle", association={"operation": "create", "subject_type": "idea",
+                                           "subject_id": f"unrelated-{index}",
+                                           "wording": f"An unrelated thought {index}.",
+                                           "reason": "I chose to remember it."})
         state["config"]["associative_memory"] = False
         store.save(db, state)
 
 
 def run_arm(seed, root, scenario, trial, arm, client, cutoff, decisions):
     clone = root / f"{scenario}-{trial}-{arm}.sqlite3"
-    shutil.copy2(seed, clone)
+    if not clone.exists():
+        shutil.copy2(seed, clone)
     trace = root / f"{scenario}-{trial}-{arm}.jsonl"
     wire_path = root / f"{scenario}-{trial}-{arm}-wire.jsonl"
-    count = 0
+    with closing(Store(seed, create=False)) as original:
+        seed_last = original.db.execute("SELECT coalesce(max(id),0) FROM events").fetchone()[0]
     with closing(Store(clone, create=False)) as store:
         with store.transaction() as db:
             state = store.state(db)
             state["config"]["prospective_memory"], state["config"]["associative_memory"] = ARMS[arm]
             state["config"]["paused"] = False
             store.save(db, state)
+        previous = store.db.execute("SELECT id,utc,tick,kind,summary,details FROM events "
+                                    "WHERE id>? AND origin='inhabitant' ORDER BY id", (seed_last,)).fetchall()
+        with trace.open("w", encoding="utf-8") as output:
+            for row in previous:
+                output.write(json.dumps(dict(row), ensure_ascii=False) + "\n")
+        count = len(previous)
         last = store.db.execute("SELECT coalesce(max(id),0) FROM events").fetchone()[0]
-        with wire_path.open("w", encoding="utf-8") as wire, trace.open("w", encoding="utf-8") as output:
+        if count >= decisions:
+            return {"accepted_decisions": count, "target": decisions, "complete": True,
+                    "trace": str(trace), "wire": str(wire_path), "database": str(clone)}
+        with wire_path.open("a", encoding="utf-8") as wire, trace.open("a", encoding="utf-8") as output:
             provider = CapturingOllama(client.port, wire, cutoff, arm, scenario, trial)
             sim = Simulation(store, provider, LocalArchive(store),
                              clock=VirtualClock(store.state(store.db)["tick"]), controlled=True)
@@ -115,34 +144,56 @@ def run_arm(seed, root, scenario, trial, arm, client, cutoff, decisions):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--cutoff-utc", required=True, help="Owner-coordinated current-hour UTC deadline")
-    parser.add_argument("--trials", type=int, default=3)
+    parser.add_argument("--resume", action="store_true", help="Resume only within the original authorized cutoff")
+    parser.add_argument("--hours", type=float, default=6, help="Authorized duration from actual UTC startup, at most six hours")
+    parser.add_argument("--trials", type=int, default=5)
     parser.add_argument("--scenario-decisions", type=int, default=5)
-    parser.add_argument("--unscripted-decisions", type=int, default=100)
+    parser.add_argument("--unscripted-decisions", type=int, default=200)
     args = parser.parse_args()
-    if not 1 <= args.trials <= 10 or not 1 <= args.scenario_decisions <= 20 or not 1 <= args.unscripted_decisions <= 500:
+    if not 0 < args.hours <= 6 or not 1 <= args.trials <= 10 or not 1 <= args.scenario_decisions <= 20 or not 1 <= args.unscripted_decisions <= 500:
         parser.error("Trial or decision count is out of range.")
-    cutoff = datetime.fromisoformat(args.cutoff_utc.replace("Z", "+00:00"))
-    if cutoff.utcoffset() != __import__("datetime").timedelta(0) or not time.time() < cutoff.timestamp() <= time.time() + 3600:
-        parser.error("The cutoff must be within the owner-coordinated current hour.")
     primary = Ollama()
     if primary.request("/api/ps", timeout=3)["models"]:
         raise RuntimeError("Primary Ollama endpoint is occupied; exclusive GPU not established.")
     root = args.output.resolve()
-    root.mkdir(parents=True, exist_ok=False)
-    report = {"source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
-              "cutoff_utc": cutoff.isoformat(), "model": MODEL, "arms": list(ARMS),
-              "scenarios": SCENARIOS, "trials": args.trials, "results": [], "status": "running"}
+    if args.resume:
+        report = json.loads((root / "status.json").read_text(encoding="utf-8"))
+        cutoff = datetime.fromisoformat(report["cutoff_utc"])
+        if datetime.now(timezone.utc) >= cutoff:
+            parser.error("The original authorized UTC cutoff has passed; a new window is required.")
+        if (report["trials"], report["scenario_decisions"], report["unscripted_decisions"]) != (
+                args.trials, args.scenario_decisions, args.unscripted_decisions):
+            parser.error("Resume parameters must match the original run.")
+        if report["source_commit"] != subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip():
+            parser.error("Resume requires the exact original source commit.")
+    else:
+        began = datetime.now(timezone.utc)
+        cutoff = began + timedelta(hours=args.hours)
+        root.mkdir(parents=True, exist_ok=False)
+        report = {"source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+                  "began_utc": began.isoformat(), "cutoff_utc": cutoff.isoformat(),
+                  "authorized_hours": args.hours, "model": MODEL, "arms": list(ARMS),
+                  "scenarios": SCENARIOS, "trials": args.trials,
+                  "scenario_decisions": args.scenario_decisions,
+                  "unscripted_decisions": args.unscripted_decisions,
+                  "results": [], "status": "running"}
+    report["status"] = "running"
     save(root / "status.json", report)
     with QualificationJob(cpu_limit_percent=None) as job:
-        with isolated_ollama(job, root / "service", port(), cpu_only=False) as (client, service, version):
+        service_root = root / f"service-{len(list(root.glob('service-*'))):03d}"
+        service_root.mkdir()
+        with isolated_ollama(job, service_root, port(), cpu_only=False) as (client, service, version):
             report["ollama_version"] = version
             for scenario in SCENARIOS:
-                for trial in range(args.trials if scenario != "unscripted" else max(1, args.trials // 2)):
+                for trial in range(args.trials):
                     seed = root / f"{scenario}-{trial}-seed.sqlite3"
-                    make_seed(seed, scenario, trial)
+                    if not seed.exists():
+                        make_seed(seed, scenario, trial)
                     seed_hash = hashlib.sha256(seed.read_bytes()).hexdigest()
                     for arm in ARMS:
+                        if any(row.get("scenario") == scenario and row.get("trial") == trial and
+                               row.get("arm") == arm and row.get("complete") for row in report["results"]):
+                            continue
                         if time.time() >= cutoff.timestamp() - 10:
                             report["status"] = "cutoff"
                             save(root / "status.json", report)
@@ -157,9 +208,11 @@ def main():
                         except BaseException as exc:
                             result = {"scenario": scenario, "trial": trial, "arm": arm, "seed_sha256": seed_hash,
                                       "failure": f"{type(exc).__name__}: {exc}"}
+                        report["results"] = [row for row in report["results"] if not (
+                            row.get("scenario") == scenario and row.get("trial") == trial and row.get("arm") == arm)]
                         report["results"].append(result)
                         save(root / "status.json", report)
-            report["status"] = "complete"
+            report["status"] = "complete" if all(row.get("complete") for row in report["results"]) else "partial"
             save(root / "status.json", report)
 
 
