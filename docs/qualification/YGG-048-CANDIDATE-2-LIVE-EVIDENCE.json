@@ -1,0 +1,28 @@
+{
+  "assignment": "YGG-048",
+  "candidate": ".2",
+  "status": "interrupted_gpu_lost",
+  "source_commit": "648ccd1866a28da275c987ac4df4866b1b566051",
+  "began_utc": "2026-12-23T17:30:11.641229+00:00",
+  "cutoff_utc": "2026-12-23T23:15:11.641229+00:00",
+  "expected_arms": 560,
+  "completed_arms": 15,
+  "partial_arm_accepted_decisions": 22,
+  "private_evidence": {
+    "ygg-048-candidate2-gpu-loss-partial-01.zip": {
+      "bytes": 30057942,
+      "sha256": "09503463d7465012b1804469d5a58e806ebdf91eb44978b39a6a022ea22aacd2",
+      "members": 188
+    },
+    "ygg-048-candidate2-gpu-loss-partial-01.seal.json": {
+      "bytes": 612,
+      "sha256": "18ace52c8490ba5d79d4e7da97e57bc63d8d59e25280f25aaee71147321358d4"
+    },
+    "ygg-048-candidate2-ah-analysis-gpu-loss-01.json": {
+      "bytes": 13244,
+      "sha256": "14cf7488cdb183bf6660f16a0ae642e0cd5126d4750b0daf9cc65db5c0d2a59f"
+    }
+  },
+  "sealed_status_sha256": "0552cb3cee8d8a67d199c5d8f727c02ac373d9f9f9e06d1b64c07bb7ec7126bd",
+  "privacy": "Raw prompts, responses, worlds and synthetic resident text remain in ignored local evidence only."
+}

@@ -1,6 +1,6 @@
 # YGG-048 candidate .2 reliability investigation
 
-Status: candidate .2 offline correction and release rehearsal complete; long-run matched behavioral qualification pending; production **NO-GO**. Candidate .1 remains **FAIL** for release. Source-bound context measurement is complete under [YGG-048A-CONTEXT.md](YGG-048A-CONTEXT.md).
+Status: candidate .2 offline correction and release rehearsal complete; the authorized long-run comparison was **interrupted by GPU loss** after 15 of 560 arms; production **NO-GO**. See [YGG-048-CANDIDATE-2-LIVE-INCIDENT.md](YGG-048-CANDIDATE-2-LIVE-INCIDENT.md) and its [public evidence seal](YGG-048-CANDIDATE-2-LIVE-EVIDENCE.json). Candidate .1 remains **FAIL** for release. Source-bound context measurement is complete under [YGG-048A-CONTEXT.md](YGG-048A-CONTEXT.md).
 
 ## Preserved failure and cause
 
