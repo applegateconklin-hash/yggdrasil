@@ -35,13 +35,17 @@ def analyze_arm(root, result):
     seed = root / f"{scenario}-{trial}-seed.sqlite3"
     seed_last = query(seed, "SELECT coalesce(max(id),0) AS id FROM events")[0]["id"]
     events = query(clone, "SELECT id,kind,summary,details FROM events WHERE id>? ORDER BY id", (seed_last,))
-    associations = query(clone, "SELECT id,source_event,source_decision,subject_type,subject_id,original_wording,"
-                         "current_wording,current_reason,uncertain,disposition FROM associations "
-                         "WHERE source_event>? ORDER BY id", (seed_last,))
-    revisions = query(clone, "SELECT r.association_id,r.event_id,r.operation,r.wording,r.reason,r.disposition "
-                      "FROM association_revisions r WHERE r.event_id>? ORDER BY r.id", (seed_last,))
-    retrievals = query(clone, "SELECT association_id,event_id,tick,score,reason,selected,included,selected_action "
-                       "FROM association_retrievals WHERE event_id>? ORDER BY id", (seed_last,))
+    schema_version = query(clone, "PRAGMA user_version")[0]["user_version"]
+    if schema_version >= 20:
+        associations = query(clone, "SELECT id,source_event,source_decision,subject_type,subject_id,original_wording,"
+                             "current_wording,current_reason,uncertain,disposition FROM associations "
+                             "WHERE source_event>? ORDER BY id", (seed_last,))
+        revisions = query(clone, "SELECT r.association_id,r.event_id,r.operation,r.wording,r.reason,r.disposition "
+                          "FROM association_revisions r WHERE r.event_id>? ORDER BY r.id", (seed_last,))
+        retrievals = query(clone, "SELECT association_id,event_id,tick,score,reason,selected,included,selected_action "
+                           "FROM association_retrievals WHERE event_id>? ORDER BY id", (seed_last,))
+    else:
+        associations, revisions, retrievals = [], [], []
     samples = []
     association_operations, prospective_operations = Counter(), Counter()
     for row in wire:

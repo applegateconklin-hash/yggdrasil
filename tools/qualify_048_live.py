@@ -5,16 +5,19 @@ from contextlib import closing
 from datetime import datetime, timedelta, timezone
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import sqlite3
 import subprocess
+import sys
 import time
 
 from tools.mimir_accelerated import VirtualClock
 from tools.mimir_qualify import MODEL
 from tools.qualify_cpu_ollama import QualificationJob, isolated_ollama
 from tools.qualify_047_behavior import CapturingOllama
+from tools.qualify_048_migration import INSTALLED_SOURCE, NEW_TABLES, extract_old_source
 from tools.release_switch_qualify import port
 from yggdrasil.actions import Actions, schema as action_schema
 from yggdrasil.inference import Ollama
@@ -222,8 +225,43 @@ def make_seed(path, scenario, trial):
         store.save(db, state)
 
 
-def run_arm(seed, root, scenario, trial, arm, client, cutoff, decisions, arms):
+def run_installed_arm(seed, root, scenario, trial, client, cutoff, decisions, installed_source):
+    """Execute A with the archived installed binary against a schema-18 clone."""
+    clone = root / f"{scenario}-{trial}-A_installed_compatible.sqlite3"
+    if not clone.exists():
+        shutil.copy2(seed, clone)
+        if hashlib.sha256(clone.read_bytes()).digest() != hashlib.sha256(seed.read_bytes()).digest():
+            raise RuntimeError("Installed-control clone differs from verified seed before conversion.")
+        with closing(sqlite3.connect(clone)) as db:
+            db.execute("PRAGMA foreign_keys=OFF")
+            for table in NEW_TABLES:
+                db.execute(f"DROP TABLE {table}")
+            db.execute("DELETE FROM schema_migrations WHERE version IN (19,20)")
+            db.execute("PRAGMA user_version=18")
+            db.commit()
+    with closing(Store(seed, create=False)) as original:
+        seed_last = original.db.execute("SELECT coalesce(max(id),0) FROM events").fetchone()[0]
+    trace = root / f"{scenario}-{trial}-A_installed_compatible.jsonl"
+    wire = root / f"{scenario}-{trial}-A_installed_compatible-wire.jsonl"
+    program = Path(__file__).with_name("qualify_048_installed_arm.py")
+    command = [sys.executable, str(program), str(clone), str(trace), str(wire),
+               "--port", str(client.port), "--cutoff", str(cutoff),
+               "--decisions", str(decisions), "--seed-last", str(seed_last),
+               "--scenario", scenario, "--trial", str(trial)]
+    env = {**os.environ, "PYTHONPATH": str(installed_source)}
+    completed = subprocess.run(command, cwd=installed_source, env=env, capture_output=True,
+                               text=True, timeout=max(30, cutoff - time.time() + 5))
+    if completed.returncode:
+        raise RuntimeError(f"Installed-control child exited {completed.returncode}: {completed.stderr[-2500:]}")
+    return json.loads(completed.stdout)
+
+
+def run_arm(seed, root, scenario, trial, arm, client, cutoff, decisions, arms, installed_source=None):
     validate_fixture(seed, scenario)
+    if arm == "A_installed_compatible":
+        if installed_source is None:
+            raise RuntimeError("Installed source was not extracted for arm A.")
+        return run_installed_arm(seed, root, scenario, trial, client, cutoff, decisions, installed_source)
     clone = root / f"{scenario}-{trial}-{arm}.sqlite3"
     if not clone.exists():
         shutil.copy2(seed, clone)
@@ -320,6 +358,12 @@ def main():
                   "results": [], "status": "running"}
     report["status"] = "running"
     save(root / "status.json", report)
+    installed_source = root / "installed-source" if args.confounds else None
+    if installed_source is not None:
+        if not installed_source.exists():
+            extract_old_source(installed_source)
+        report["installed_source_commit"] = INSTALLED_SOURCE
+        save(root / "status.json", report)
     with QualificationJob(cpu_limit_percent=None) as job:
         service_root = root / f"service-{len(list(root.glob('service-*'))):03d}"
         service_root.mkdir()
@@ -353,7 +397,7 @@ def main():
                         try:
                             result = run_arm(seed, root, scenario, trial, arm, client, cutoff.timestamp(),
                                              args.unscripted_decisions if scenario == "unscripted"
-                                             else args.scenario_decisions, arms)
+                                             else args.scenario_decisions, arms, installed_source)
                             result.update(scenario=scenario, trial=trial, arm=arm, seed_sha256=seed_hash)
                         except BaseException as exc:
                             result = {"scenario": scenario, "trial": trial, "arm": arm, "seed_sha256": seed_hash,
