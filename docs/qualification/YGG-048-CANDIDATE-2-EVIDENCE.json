@@ -1,17 +1,19 @@
 {
   "assignment": "YGG-048",
   "candidate": ".2",
-  "source_commit": "35f6647ddd1f652bebe6941e089ae1a356193731",
+  "source_commit": "85ef2a90bb5c4318bd2172f7b1e79a6ca082ab4c",
+  "prior_smoke_source_commit": "35f6647ddd1f652bebe6941e089ae1a356193731",
+  "prior_smoke_arm_a": "installed response form on candidate runtime; superseded by true installed-source child in current package",
   "package": {
-    "name": "YGGDRASIL-048.0-associative-candidate.2-sealed.zip",
-    "bytes": 13978620,
-    "sha256": "f16c69bafe32bfc3174222baa9bc13dfad26ff9ca91b32dde3775d73a9b9a4cd"
+    "name": "YGGDRASIL-048.0-associative-candidate.2-control.zip",
+    "bytes": 13981970,
+    "sha256": "533c1fca602af8450ff4fa8178849ca7dac1e883b9c4226c55a399b11d8211cb"
   },
   "private_evidence": {
     "ygg-048-candidate2-recovery-01/result.json": "218517bd29b46c94cf339fa65e0fdfa1e6c9789b8cb3c21806c8d3d0300ba0a4",
     "ygg-048-candidate2-confounds-preflight-02/preflight.json": "295bc734e50354d4e93af2b9d62c0e1805d7fd5400d7ac3d9b99877488a9ae95",
-    "ygg-048-candidate2-migration-sealed-01/summary.json": "37c3af986f6875773b3a2b1469346d9af2c6a5c584ba4898260431688db01c6e",
-    "ygg-048-candidate2-switch-sealed-01/qualification.json": "0211342d3eb7bc7db97252db291840ed963c25627cbbafbfbbea765fff925d87",
+    "ygg-048-candidate2-migration-control-01/summary.json": "0c6c40ee8a904aa6e72512f907cde80b9dd555109552aef5f09e3cd01ddb1cf2",
+    "ygg-048-candidate2-switch-control-01/qualification.json": "bbb78c6eb717cabdd5751261bf5863bc8296138caabcc32a853fb65a31fefb00",
     "ygg-048-candidate2-ah-smoke-01/status.json": "a48baa1569dafc2f20f5a9f3795f06a196746a35949d307803d201dcaf7e90ae",
     "ygg-048-candidate2-ah-smoke-01/analysis.json": "0cec71a6ee2f9ff4bdddcc5d1ebf702c41975458bbbb4a4c9990dcc6a775c808"
   },

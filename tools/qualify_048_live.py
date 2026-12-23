@@ -19,6 +19,7 @@ from tools.qualify_cpu_ollama import QualificationJob, isolated_ollama
 from tools.qualify_047_behavior import CapturingOllama
 from tools.qualify_048_migration import INSTALLED_SOURCE, NEW_TABLES, extract_old_source
 from tools.release_switch_qualify import port
+from tests.support import MockProvider
 from yggdrasil.actions import Actions, schema as action_schema
 from yggdrasil.inference import Ollama
 from yggdrasil.knowledge import LocalArchive
@@ -223,11 +224,27 @@ def make_seed(path, scenario, trial):
                                            "reason": "I chose to remember it."})
         state["config"]["associative_memory"] = False
         store.save(db, state)
+    # Finish fixture-authored activity before cloning. Otherwise each arm's
+    # first advance records a different wall-clock UTC for the same event.
+    with closing(Store(path, create=False)) as store:
+        with store.transaction() as db:
+            state = store.state(db)
+            state["config"]["paused"] = False
+            store.save(db, state)
+        sim = Simulation(store, MockProvider(), LocalArchive(store),
+                         clock=VirtualClock(store.state(store.db)["tick"]), controlled=True)
+        try:
+            sim.advance_to_ready()
+            with store.transaction() as db:
+                state = store.state(db)
+                state["config"]["paused"] = True
+                store.save(db, state)
+        finally:
+            sim.stop()
 
 
-def run_installed_arm(seed, root, scenario, trial, client, cutoff, decisions, installed_source):
-    """Execute A with the archived installed binary against a schema-18 clone."""
-    clone = root / f"{scenario}-{trial}-A_installed_compatible.sqlite3"
+def convert_installed_seed(seed, clone):
+    """Create a schema-18 clone while retaining the verified seed unchanged."""
     if not clone.exists():
         shutil.copy2(seed, clone)
         if hashlib.sha256(clone.read_bytes()).digest() != hashlib.sha256(seed.read_bytes()).digest():
@@ -239,6 +256,12 @@ def run_installed_arm(seed, root, scenario, trial, client, cutoff, decisions, in
             db.execute("DELETE FROM schema_migrations WHERE version IN (19,20)")
             db.execute("PRAGMA user_version=18")
             db.commit()
+
+
+def run_installed_arm(seed, root, scenario, trial, client, cutoff, decisions, installed_source):
+    """Execute A with the archived installed binary against a schema-18 clone."""
+    clone = root / f"{scenario}-{trial}-A_installed_compatible.sqlite3"
+    convert_installed_seed(seed, clone)
     with closing(Store(seed, create=False)) as original:
         seed_last = original.db.execute("SELECT coalesce(max(id),0) FROM events").fetchone()[0]
     trace = root / f"{scenario}-{trial}-A_installed_compatible.jsonl"

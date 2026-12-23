@@ -6,6 +6,7 @@ source. No current candidate modules are imported by this child process.
 
 import argparse
 from contextlib import closing
+import hashlib
 import json
 from pathlib import Path
 import sqlite3
@@ -107,6 +108,31 @@ def run(args):
         return count
 
 
+def prepare(args):
+    with closing(sqlite3.connect(args.database)) as db:
+        verify(db, expected=18, full=True)
+    with closing(Store(args.database, create=False)) as store:
+        with store.transaction() as db:
+            state = store.state(db)
+            state["config"].pop("prospective_memory", None)
+            state["config"].pop("associative_memory", None)
+            state["config"]["paused"] = False
+            store.save(db, state)
+        state = store.state(store.db)
+        sim = Simulation(store, Ollama(args.port), LocalArchive(store),
+                         clock=VirtualClock(state["tick"]), controlled=True)
+        try:
+            sim.advance_to_ready()
+            with store.transaction() as db:
+                _config, choices, observation, *_ = sim.prepare_decision(db, store.state(db))
+            return {"choice_keys": sorted(choices),
+                    "observation_bytes": len(observation.encode("utf-8")),
+                    "observation_sha256": hashlib.sha256(observation.encode("utf-8")).hexdigest(),
+                    "observation": observation}
+        finally:
+            sim.stop()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("database", type=Path)
@@ -118,7 +144,11 @@ def main():
     parser.add_argument("--seed-last", type=int, required=True)
     parser.add_argument("--scenario", required=True)
     parser.add_argument("--trial", type=int, required=True)
+    parser.add_argument("--prepare-only", action="store_true")
     args = parser.parse_args()
+    if args.prepare_only:
+        print(json.dumps(prepare(args)))
+        return
     count = run(args)
     print(json.dumps({"accepted_decisions": count, "target": args.decisions,
                       "complete": count == args.decisions, "trace": str(args.trace),
