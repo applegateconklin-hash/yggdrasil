@@ -7,7 +7,7 @@
   "cutoff_utc": "2026-12-23T23:15:11.641229+00:00",
   "expected_arms": 560,
   "completed_arms": 15,
-  "partial_arm_accepted_decisions": 22,
+  "partial_arm_accepted_decisions": 21,
   "private_evidence": {
     "ygg-048-candidate2-gpu-loss-partial-01.zip": {
       "bytes": 30057942,
@@ -21,6 +21,14 @@
     "ygg-048-candidate2-ah-analysis-gpu-loss-01.json": {
       "bytes": 13244,
       "sha256": "14cf7488cdb183bf6660f16a0ae642e0cd5126d4750b0daf9cc65db5c0d2a59f"
+    },
+    "ygg-048-candidate2-resume-plan-01.json": {
+      "bytes": 57522,
+      "sha256": "5208f527db0e383a0bb1319244cdac80c8c3feaf45b3ca994e710a73d4cd7804"
+    },
+    "ygg-048-candidate2-optional-contract-audit-01.json": {
+      "bytes": 2220,
+      "sha256": "bd1008b4401b9a4426dd4c66f937e22ee656ed213e4bc2f23a16471e02dd5e8a"
     }
   },
   "sealed_status_sha256": "0552cb3cee8d8a67d199c5d8f727c02ac373d9f9f9e06d1b64c07bb7ec7126bd",
