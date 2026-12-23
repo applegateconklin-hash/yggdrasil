@@ -244,6 +244,8 @@ class HostControlHandler(WatchtowerHandler):
                           self.headers.get("Sec-Fetch-Mode") == "navigate" and
                           self.headers.get("Sec-Fetch-Dest") == "document")
             if not navigation:
+                if post:
+                    self.discard_denied_post_body()
                 raise RequestDenied(403, "Open the approved private HTTPS address.")
         if not post and path in ASSETS:
             name, mime = ASSETS[path]
@@ -261,6 +263,8 @@ class HostControlHandler(WatchtowerHandler):
         if (self.headers.get("Host") != urlsplit(local).netloc or self.headers.get("Origin") != local
                 or not authorization.isascii()
                 or not hmac.compare_digest(authorization, "Bearer " + self.server.operator_key)):
+            if post:
+                self.discard_denied_post_body()
             raise RequestDenied(403, "Use Windows operator authorization.")
         access = self.server.watchtower
         if not post and path == "/local/status":

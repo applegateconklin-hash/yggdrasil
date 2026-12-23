@@ -564,8 +564,6 @@ class ConcurrentWorldWorkerTests(unittest.TestCase):
                 try:
                     a=workers.start(created[0]);b=workers.start(created[1])
                     self.assertNotEqual(a['runtime'],b['runtime'])
-                    self.assertIsNotNone(a['resident']);self.assertIsNotNone(b['resident'])
-                    self.assertNotEqual(a['resident']['id'],b['resident']['id'])
                     self.assertNotEqual(a['world'],b['world'])
                     until(lambda:len(providers[created[0]].calls)>0 and len(providers[created[1]].calls)>0,timeout=10)
                     def committed(world):
@@ -578,6 +576,9 @@ class ConcurrentWorldWorkerTests(unittest.TestCase):
                                               "world_b":workers._record(created[1]),
                                               "calls_a":len(providers[created[0]].calls),
                                               "calls_b":len(providers[created[1]].calls)}) from exc
+                    a=workers._record(created[0]);b=workers._record(created[1])
+                    self.assertIsNotNone(a['resident']);self.assertIsNotNone(b['resident'])
+                    self.assertNotEqual(a['resident']['id'],b['resident']['id'])
                     workers.operate(created[0],'pause')
                     tick_a=workers._record(created[0])['tick']
                     tick_b=workers._record(created[1])['tick']

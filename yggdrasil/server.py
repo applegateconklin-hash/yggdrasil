@@ -309,6 +309,19 @@ class LocalHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.dispatch(True)
 
+    def discard_denied_post_body(self):
+        """Consume a small denied POST so Windows delivers its response cleanly."""
+        length = self.headers.get("Content-Length", "")
+        if length.isdecimal() and len(length) <= 5 and 0 < int(length) <= 8192:
+            prior_timeout = self.connection.gettimeout()
+            self.connection.settimeout(.25)
+            try:
+                self.rfile.read(int(length))
+            except (OSError, TimeoutError):
+                pass
+            finally:
+                self.connection.settimeout(prior_timeout)
+
     def dispatch(self, post):
         with self.server.flow:
             deferred = self.dispatch_current(post)
@@ -327,6 +340,8 @@ class LocalHandler(BaseHTTPRequestHandler):
     def dispatch_current(self, post):
         try:
             if not self.authorized(post):
+                if post:
+                    self.discard_denied_post_body()
                 self.response(403, {"error": "Loopback requests require the application origin."})
                 return
             path = urlsplit(self.path)
