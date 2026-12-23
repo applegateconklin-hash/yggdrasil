@@ -64,7 +64,7 @@ ASSOCIATIVE_GUIDANCE = (" An associative_memory item preserves your own earlier 
                         "Curiosity, repeated contact, authorship, and possession do not imply significance.")
 
 RANGES = {"reply_grace": (10, 300), "interval": (2, 600), "timeout": (5, 300), "retries": (0, 2),
-          "context": (4096, 8192), "tokens": (192, 1600), "inference_priority": (-1000, 1000)}
+          "context": (4096, 65536), "tokens": (192, 1600), "inference_priority": (-1000, 1000)}
 
 
 class ObservationBudgetExceeded(ValueError):

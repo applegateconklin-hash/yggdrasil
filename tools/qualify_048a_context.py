@@ -8,6 +8,7 @@ import argparse
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -32,7 +33,9 @@ FILLER = ("At a later synthetic world tick, Alder returned to a familiar place, 
 
 
 def write(path, value):
-    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    pending = path.with_name(path.name + ".tmp")
+    pending.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    os.replace(pending, path)
 
 
 def gpu_memory():
@@ -242,7 +245,13 @@ def main():
                     payload = with_history(base, len(base["messages"][1]["content"].encode()) + extra)
                     payload["stream"] = True
                     payload["options"].update(num_ctx=4096, num_predict=1, temperature=0)
-                    response = stream_chat(client.port, payload, min(120, cutoff.timestamp() - time.time() - 10))
+                    remaining = cutoff.timestamp() - time.time()
+                    if remaining < args.request_timeout + 10:
+                        status["state"] = "cutoff"
+                        write(root / "status.json", status)
+                        return
+                    response = stream_chat(client.port, payload,
+                                           min(args.request_timeout, remaining - 10))
                     cal.append((len(payload["messages"][1]["content"].encode()),
                                 response["metrics"]["prompt_eval_count"]))
                 tokens_per_byte = (cal[1][1] - cal[0][1]) / (cal[1][0] - cal[0][0])

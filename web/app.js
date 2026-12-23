@@ -958,7 +958,7 @@ function showAdmin() {
   }
   model.value = config.model;
   const fields = [["Decision interval (s)", "interval", 2, 600], ["Timeout (s)", "timeout", 5, 300],
-    ["Retries", "retries", 0, 2], ["Reply grace (real seconds)", "reply_grace", 10, 300], ["Context tokens", "context", 4096, 8192], ["Output tokens", "tokens", 192, 1600]];
+    ["Retries", "retries", 0, 2], ["Reply grace (real seconds)", "reply_grace", 10, 300], ["Context tokens", "context", 4096, 65536], ["Output tokens", "tokens", 192, 1600]];
   const grid = append(node("div", undefined, "grid-fields"), ...fields.map(([label, key, min, max]) => {
     const wrapper = field(label, key, config[key] ?? (key === "reply_grace" ? 90 : ""));
     wrapper.lastChild.min = min; wrapper.lastChild.max = max;

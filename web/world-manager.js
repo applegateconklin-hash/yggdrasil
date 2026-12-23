@@ -209,7 +209,7 @@ export function createWorldManager(api, {report, reload}) {
     const model = select(modelChoices.map(item => Array.isArray(item) ? item : [item, item]), current.model || DEFAULT_MODEL);
     fields.model = model;
     const modelSettings = node("div", undefined, "fields");
-    const context = input("number", DEFAULT_SETTINGS.context); context.min = "4096"; context.max = "8192"; context.step = "1024";
+    const context = input("number", DEFAULT_SETTINGS.context); context.min = "4096"; context.max = "65536"; context.step = "1024";
     const tokens = input("number", DEFAULT_SETTINGS.tokens); tokens.min = "192"; tokens.max = "1600"; tokens.step = "1";
     const temperature = input("number", DEFAULT_SETTINGS.temperature); temperature.min = "0"; temperature.max = "2"; temperature.step = ".01";
     const thinking = select([["false", "Off"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]], "false");

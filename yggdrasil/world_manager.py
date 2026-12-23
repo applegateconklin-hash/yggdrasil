@@ -225,9 +225,9 @@ def validate_profile(profile):
         elif key == "retries":
             if type(settings[key]) is not int or not 0 <= settings[key] <= 2:
                 raise Rejected("Inference retries must be from 0 through 2.")
-        elif type(settings[key]) is not int or not 1 <= settings[key] <= 32768:
+        elif type(settings[key]) is not int or not 1 <= settings[key] <= 65536:
             raise Rejected(f"Invalid startup model setting: {key}.")
-    if not 4096 <= settings["context"] <= 8192 or not 192 <= settings["tokens"] <= 1600:
+    if not 4096 <= settings["context"] <= 65536 or not 192 <= settings["tokens"] <= 1600:
         raise Rejected("Startup context or output limit is outside supported bounds.")
     model = profile.get("model")
     if not permitted_model(model):

@@ -41,6 +41,7 @@ def main():
     parser.add_argument("--contexts", default="4096,8192,16384,32768,65536")
     parser.add_argument("--cache-type", choices=("f16", "q8_0", "q4_0"), default="q8_0")
     parser.add_argument("--repeats", type=int, default=3)
+    parser.add_argument("--variant", choices=("identical", "incremental"), default="identical")
     args = parser.parse_args()
     capacity = json.loads((args.capacity_run / "plan.json").read_text(encoding="utf-8"))
     cutoff = datetime.fromisoformat(capacity["cutoff_utc"])
@@ -63,6 +64,7 @@ def main():
     plan = {"began_utc": datetime.now(timezone.utc).isoformat(),
             "cutoff_utc": cutoff.isoformat(), "contexts": contexts,
             "cache_type": args.cache_type, "repeats": args.repeats,
+            "variant": args.variant,
             "fixture": fixture_name, "baseline_gpu": baseline,
             "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()}
     write(root / "plan.json", plan)
@@ -85,6 +87,13 @@ def main():
                                 return
                             request = json.loads(json.dumps(payload))
                             request["options"]["num_ctx"] = context
+                            if args.variant == "incremental":
+                                observation = json.loads(request["messages"][1]["content"])
+                                observation["synthetic_turn_marker"] = {
+                                    "event_id": 900000 + repeat,
+                                    "summary": f"An ordinary synthetic turn {repeat} just completed."}
+                                request["messages"][1]["content"] = json.dumps(
+                                    observation, ensure_ascii=False, separators=(",", ":"))
                             before = {"gpu": gpu_memory(), "shared_gpu_mib": shared_gpu_memory()}
                             samples = []
                             stop = threading.Event()

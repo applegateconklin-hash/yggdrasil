@@ -18,10 +18,24 @@ from yggdrasil.server import LocalServer
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
 from yggdrasil.watchtower import DeviceAccess
-from yggdrasil.world_manager import WorldManager, checked_path, selected_world
+from yggdrasil.world_manager import (WorldManager, checked_path, default_model_settings,
+                                     selected_world, validate_profile)
 
 
 class ManagedWorldsTests(unittest.TestCase):
+    def test_context_configuration_can_expand_and_restore(self):
+        original = default_model_settings()
+        expanded = Simulation.configuration(original, {"context": 65536})
+        self.assertEqual(expanded["context"], 65536)
+        self.assertEqual(Simulation.configuration(expanded, {"context": 4096})["context"], 4096)
+        profile = {"version": 1, "name": "Synthetic high context",
+                   "cognitive": {key: False for key in SWITCHES},
+                   "model": "qwen3.8:27b", "model_settings": expanded,
+                   "provenance": {"kind": "owner"}}
+        self.assertEqual(validate_profile(profile)["model_settings"]["context"], 65536)
+        with self.assertRaises(Rejected):
+            validate_profile(profile | {"model_settings": expanded | {"context": 66560}})
+
     def setUp(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
