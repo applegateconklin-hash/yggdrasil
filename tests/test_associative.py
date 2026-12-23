@@ -7,6 +7,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from zipfile import ZipFile
 import sqlite3
+from types import SimpleNamespace
 
 from tests.support import MockProvider
 from tools.mimir_accelerated import VirtualClock
@@ -166,6 +167,72 @@ class AssociativeTests(unittest.TestCase):
         self.drive("idle")
         self.assertLessEqual(len(self.provider.calls[-1]["associative_memory"]), associative.MAX_VISIBLE)
         self.assertEqual(self.store.db.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+
+    def test_two_residents_can_differ_on_one_subject_without_leakage(self):
+        first = self.drive("idle", association={"operation": "create", "subject_type": "object",
+                                              "subject_id": "shared-stone", "wording": "I value this stone.",
+                                              "reason": "It recalls my walk."})
+        second_actor = "synthetic-second-resident"
+        with self.store.transaction() as db:
+            state = self.store.state(db)
+            db.execute("INSERT INTO actors VALUES (?, 'resident', NULL)", (second_actor,))
+            event = self.store.event(db, state, "inhabitant", "reflect", "Synthetic second resident note.",
+                                     witness=second_actor)
+            item = associative.validate(db, second_actor,
+                                        {"operation": "create", "subject_type": "object",
+                                         "subject_id": "shared-stone", "wording": "I dislike this stone.",
+                                         "reason": "It recalls a difficult walk."}, action="idle", body="")
+            associative.persist(db, SimpleNamespace(resident_id=second_actor, world_id=self.store.world_id),
+                                event, "fixture-second", item, action="idle")
+        state = self.store.state(self.store.db)
+        resident_a, _ = associative.retrieve(self.store.db, state, self.store.resident_id,
+                                             self.store.world_id, "shared-stone walk")
+        resident_b, _ = associative.retrieve(self.store.db, state, second_actor,
+                                             self.store.world_id, "shared-stone walk")
+        self.assertEqual(resident_a[0]["association_id"], first)
+        self.assertNotEqual(resident_a[0]["wording"], resident_b[0]["wording"])
+        self.assertEqual(len(resident_a), 1)
+        self.assertEqual(len(resident_b), 1)
+
+    def test_object_relocation_removal_and_analogical_link_do_not_claim_possession(self):
+        with self.store.transaction() as db:
+            state = self.store.state(db)
+            creation = self.store.event(db, state, "world", "synthetic_object", "A made container exists.",
+                                        witness=self.store.resident_id)
+            db.execute("INSERT INTO world_items(id,actor,kind,asset,x,y,radius,title,text,event_id,updated_event) "
+                       "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                       ("container-1", self.store.resident_id, "object", "box", 1, 2, 0,
+                        "Container", "An empty container", creation, creation))
+        association = self.drive("idle", association={"operation": "create", "subject_type": "object",
+                                                    "subject_id": "container-1",
+                                                    "wording": "This container reminds me of a future discovery.",
+                                                    "reason": "I made it while wondering what I might find.",
+                                                    "related": [{"type": "idea", "id": "future discovery"}]})
+        with self.store.transaction() as db:
+            db.execute("UPDATE world_items SET x=NULL,y=NULL WHERE id='container-1'")
+        shown, _ = associative.retrieve(self.store.db, self.store.state(self.store.db), self.store.resident_id,
+                                        self.store.world_id, "future discovery")
+        self.assertEqual(shown[0]["association_id"], association)
+        self.assertNotIn("available", json.dumps(shown).casefold())
+        self.assertEqual(self.store.db.execute("SELECT x,y FROM world_items WHERE id='container-1'").fetchone()[:],
+                         (None, None))
+
+    def test_abandoned_intention_does_not_release_significance(self):
+        with self.store.transaction() as db:
+            state = self.store.state(db)
+            state["config"]["prospective_memory"] = True
+            self.store.save(db, state)
+        body = "The garden matters to me. I intend to visit it after resting."
+        event = self.drive("reflect", title="Garden", body=body,
+                           association={"operation": "create", "subject_type": "place", "subject_id": "garden",
+                                        "wording": "The garden matters to me.", "reason": "I feel at ease there."},
+                           prospective={"operation": "create", "wording": "I intend to visit it after resting.",
+                                        "trigger": "after resting"})
+        self.drive("idle", prospective={"operation": "abandon", "id": event})
+        self.assertEqual(self.store.db.execute("SELECT disposition FROM associations WHERE id=?", (event,)).fetchone()[0],
+                         "active")
+        self.assertEqual(self.store.db.execute("SELECT status FROM intentions WHERE id=?", (event,)).fetchone()[0],
+                         "abandoned")
 
 
 if __name__ == "__main__":
