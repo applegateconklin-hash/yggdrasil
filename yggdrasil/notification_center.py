@@ -147,8 +147,14 @@ class NotificationCenter:
                             if category:
                                 pref = self._preference(db, world, resident, category)
                                 if pref["enabled"]:
-                                    title = category.replace("_", " ").title()
-                                    summary = event["summary"] if pref["private_content"] else "A new recorded world event is available."
+                                    title = ("Resident decision blocked by observation overflow"
+                                             if event["kind"] == "observation_overflow" else
+                                             category.replace("_", " ").title())
+                                    summary = ("The resident could not receive a decision prompt. Inspect the world "
+                                               "and apply a verified update before resuming."
+                                               if event["kind"] == "observation_overflow" else
+                                               event["summary"] if pref["private_content"] else
+                                               "A new recorded world event is available.")
                                     source_key = f"event:{world}:{event['id']}:{category}"
                                     cur = db.execute("INSERT OR IGNORE INTO notifications(source_key,world,resident,category,title,summary,source_event,created_utc,priority) "
                                                      "VALUES(?,?,?,?,?,?,?,?,?)", (source_key, world, resident, category, title,

@@ -147,6 +147,13 @@ class FrameBoundTests(unittest.TestCase):
                     self.assertEqual(store.db.execute(
                         "SELECT pending FROM messages WHERE id=?", (message,)).fetchone()[0], 1)
                 self.assertGreaterEqual(sim.next_due - sim.clock(), 59)
+                sim.admin("resume", {})
+                until(lambda: sim.repeated_observation_overflows == 2)
+                self.assertTrue(sim.paused)
+                with store.lock:
+                    self.assertTrue(store.state(store.db)["config"]["paused"])
+                    self.assertEqual(store.db.execute(
+                        "SELECT count(*) FROM events WHERE kind='observation_overflow'").fetchone()[0], 2)
                 sim.observation = original
                 provider.outputs.append({"choice": f"reply:{message}", "body": "I saw it by the river."})
                 sim.admin("step", {})
@@ -228,6 +235,49 @@ class FrameBoundTests(unittest.TestCase):
             Simulation.encode_observation(observed, {"context": 4096, "tokens": 640})
         self.assertEqual(set(observed["choices"]), set(choices))
         self.assertEqual(observed["messages"][0]["body"], "Please discuss the lantern.")
+
+    def test_installed_release_54_offer_fixture_fits_without_losing_actions(self):
+        from tools.qualify_046_overflow_hotfix import build, installed_encoder
+
+        frame, config = build()
+        frame["activity_summary"]["synthetic_context_note"] = "x" * 1958
+        self.assertGreater(size(frame), 7296)
+        original = set(frame["choices"])
+        packed = Simulation.encode_observation(frame, config)
+        self.assertLessEqual(len(packed.encode("utf-8")), 7296)
+        self.assertEqual(set(json.loads(packed)["choices"]), original)
+
+        # The same failure mechanism also occurs from actual offered object IDs,
+        # without adding a synthetic observation field.
+        dense, config = build(raw=True, id_pad=83)
+        with self.assertRaisesRegex(ObservationBudgetExceeded,
+                                    "Observation is 7297 UTF-8 bytes.*54 legal offers"):
+            installed_encoder()(json.loads(json.dumps(dense)), config)
+        fixed = Simulation.encode_observation(dense, config)
+        self.assertEqual(set(json.loads(fixed)["choices"]), set(dense["choices"]))
+        self.assertLessEqual(len(fixed.encode()), 7296)
+        _frame, _config, recovery = build(raw=True, id_pad=83, exercise_recovery=True)
+        self.assertEqual(recovery["offered_actions_after_recovery"], 54)
+        self.assertEqual(recovery["provider_calls_after_recovery"],
+                         recovery["prior_provider_calls"] + 1)
+        self.assertTrue(recovery["identity_preserved"])
+        self.assertEqual(recovery["last_action"], "idle")
+
+    def test_exact_observation_byte_boundary(self):
+        base = {"messages": [], "recent_events": [], "recent_outcomes": [],
+                "recalled_memory": [], "intentions": [], "current_reading_or_document": None,
+                "choices": {"idle": ""}, "retained_context": ""}
+        for target in (7295, 7296, 7297):
+            frame = json.loads(json.dumps(base))
+            frame["retained_context"] = "x" * (target - size(frame))
+            self.assertEqual(size(frame), target)
+            if target <= 7296:
+                self.assertEqual(len(Simulation.encode_observation(frame, {"context": 4096,
+                                                                          "tokens": 640}).encode()), target)
+            else:
+                with self.assertRaisesRegex(ObservationBudgetExceeded,
+                                            "Observation is 7297 UTF-8 bytes"):
+                    Simulation.encode_observation(frame, {"context": 4096, "tokens": 640})
 
 
 if __name__ == "__main__":
