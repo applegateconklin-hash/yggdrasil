@@ -1,0 +1,18 @@
+{
+  "sealed_utc": "2026-12-23T06:59:13.081386+00:00",
+  "package": "YGG-048-qualification-evidence.zip",
+  "package_bytes": 133420627,
+  "package_sha256": "d8974bec0056394210a4159e973478eceb9e41e9ee4a01ec90641e4895050453",
+  "member_count": 1539,
+  "runs": [
+    "ygg-048-live-01",
+    "ygg-048-migration-01",
+    "ygg-048-migration-02",
+    "ygg-048-migration-03",
+    "ygg-048-retrieval-limit-01"
+  ],
+  "live_status": "partial",
+  "live_completed_arms": 139,
+  "live_failed_arms": 1,
+  "raw_package_privacy": "Local ignored evidence only; do not publish raw prompts or resident text."
+}
