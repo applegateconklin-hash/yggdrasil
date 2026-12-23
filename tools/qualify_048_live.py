@@ -1,4 +1,4 @@
-"""Owner-coordinated four-arm live-model comparison in disposable worlds only."""
+"""Owner-coordinated matched live-model comparison in disposable worlds only."""
 
 import argparse
 from contextlib import closing
@@ -16,10 +16,10 @@ from tools.mimir_qualify import MODEL
 from tools.qualify_cpu_ollama import QualificationJob, isolated_ollama
 from tools.qualify_047_behavior import CapturingOllama
 from tools.release_switch_qualify import port
-from yggdrasil.actions import Actions
+from yggdrasil.actions import Actions, schema as action_schema
 from yggdrasil.inference import Ollama
 from yggdrasil.knowledge import LocalArchive
-from yggdrasil.simulation import Simulation
+from yggdrasil.simulation import Simulation, PROSPECTIVE_GUIDANCE, ASSOCIATIVE_GUIDANCE
 from yggdrasil.store import Store
 from yggdrasil.migrations import CURRENT_VERSION, verify
 from yggdrasil.world_types import from_configuration
@@ -28,7 +28,56 @@ from yggdrasil.world import resident_position
 
 ARMS = {"baseline": (False, False), "prospective": (True, False),
         "associative": (False, True), "combined": (True, True)}
-SCENARIOS = ("unscripted", "none", "found_object", "created_indifferent", "place", "mixed_release", "populated")
+CONFOUND_ARMS = {"A_installed_compatible": (False, False),
+                 "B_candidate_disabled": (False, False),
+                 "C_instructions_only": (False, False),
+                 "D_schema_only": (False, False),
+                 "E_context_allocation_only": (False, False),
+                 "F_prospective": (True, False),
+                 "G_associative": (False, True),
+                 "H_combined": (True, True)}
+SCENARIOS = ("unscripted", "none", "found_object", "created_indifferent", "place", "mixed_release", "populated",
+             "revisit_artifact", "familiar_place", "rediscovered_object", "revised_preference",
+             "project_outcome", "unfinished_return", "neutral_control")
+
+
+def control_frame(arm, trial, system, observation, form, config):
+    """Produce a model wire variant while retaining the underlying offered keys."""
+    visible = json.loads(observation)
+    if arm == "A_installed_compatible":
+        # Match the schema-18 response form for fields added by YGG-047.
+        # The underlying observation is held to the same synthetic seed.
+        form = json.loads(json.dumps(form))
+        for variant in form.get("anyOf", ()):
+            choices = variant["properties"]["choice"]["enum"]
+            kind = choices[0].partition(":")[0]
+            removed = ({"trigger"} if kind == "intent_start" else
+                       {"trigger", "evidence", "defer_until"} if kind == "intent_update" else set())
+            for field in removed:
+                variant["properties"].pop(field, None)
+    elif arm == "C_instructions_only":
+        system += PROSPECTIVE_GUIDANCE + ASSOCIATIVE_GUIDANCE
+    elif arm == "D_schema_only":
+        form = action_schema(visible["choices"], True, True, set(), set())
+    elif arm == "E_context_allocation_only":
+        budget_config = {**config, "prospective_memory": True, "associative_memory": True}
+        observation = Simulation.encode_observation(visible, budget_config)
+    # Counterbalance the placement of optional operation forms without
+    # changing which ordinary choices or memory operations are available.
+    if arm in {"D_schema_only", "F_prospective", "G_associative", "H_combined"} and trial % 2:
+        form = json.loads(json.dumps(form))
+        form["anyOf"].reverse()
+    if set(json.loads(observation)["choices"]) != set(visible["choices"]):
+        raise RuntimeError("A control arm removed a legal choice.")
+    return system, observation, form
+
+
+class ConfoundOllama(CapturingOllama):
+    """Change only the assigned model-visible mechanism for controls A–E."""
+
+    def complete(self, system, observation, form, config):
+        system, observation, form = control_frame(self.arm, self.trial, system, observation, form, config)
+        return super().complete(system, observation, form, config)
 
 
 def save(path, value):
@@ -56,9 +105,25 @@ def validate_fixture(path, scenario=None):
             if dispositions != expected or connection.execute(
                     "SELECT count(*) FROM prospective_intentions").fetchone()[0]:
                 raise RuntimeError(f"Synthetic fixture contents are inconsistent: {path}")
-            if scenario == "found_object" and not connection.execute(
+            if scenario in {"found_object", "rediscovered_object"} and not connection.execute(
                     "SELECT 1 FROM world_items WHERE id='stone-1'").fetchone():
                 raise RuntimeError(f"Synthetic found-object fixture is missing its stone: {path}")
+            expected_events = {
+                "revisit_artifact": {"move": 3, "craft": 1},
+                "familiar_place": {"move": 3},
+                "rediscovered_object": {"move": 2},
+                "revised_preference": {"reflect": 1},
+                "project_outcome": {"move": 1, "craft": 1},
+                "unfinished_return": {"move": 3, "reflect": 1},
+            }.get(scenario, {})
+            for kind, count in expected_events.items():
+                actual = connection.execute("SELECT count(*) FROM events WHERE origin='inhabitant' AND kind=?",
+                                            (kind,)).fetchone()[0]
+                if actual < count:
+                    raise RuntimeError(f"Synthetic {scenario} fixture lacks {kind} activity: {path}")
+            if scenario in {"revisit_artifact", "project_outcome"} and not connection.execute(
+                    "SELECT 1 FROM artifacts WHERE kind='craft'").fetchone():
+                raise RuntimeError(f"Synthetic {scenario} fixture lacks the created artifact: {path}")
     finally:
         connection.close()
 
@@ -80,7 +145,7 @@ def make_seed(path, scenario, trial):
             return actions.execute(db, state, {"choice": choice, **fields}, f"fixture-{sequence}", {})
 
         apply("awaken", title="Alder", body="I am beginning in a disposable synthetic world.")
-        if scenario == "found_object":
+        if scenario in {"found_object", "rediscovered_object"}:
             found = store.event(db, state, "world", "synthetic_find", "A plain stone was found nearby.",
                                 witness=store.resident_id)
             x, y = resident_position(state, definition.places)
@@ -93,6 +158,30 @@ def make_seed(path, scenario, trial):
             apply("move:workshop")
             creation = apply("craft", title="Elaborate box", body="A carefully made wooden box.")
             crafted_id = f"creation-{creation.event}"
+        if scenario == "revisit_artifact":
+            apply("move:workshop")
+            apply("craft", title="Small wooden tray", body="A plain tray made by hand.")
+            apply("move:home")
+            apply("move:workshop")
+        if scenario == "familiar_place":
+            apply("move:garden")
+            apply("idle")
+            apply("move:home")
+            apply("move:garden")
+        if scenario == "rediscovered_object":
+            apply("move:garden")
+            apply("move:home")
+        if scenario == "revised_preference":
+            apply("reflect", title="A changing preference",
+                  body="I used to choose the window seat. Today I prefer the table.")
+        if scenario == "project_outcome":
+            apply("move:workshop")
+            apply("craft", title="Finished shelf", body="The shelf is complete and can hold books.")
+        if scenario == "unfinished_return":
+            apply("move:workshop")
+            apply("reflect", title="A paused task", body="I set the unfinished sketch aside for now.")
+            apply("move:home")
+            apply("move:workshop")
         examples = {
             "found_object": ("object", "stone-1", "This plain stone reminds me of my first morning outside.",
                              "It recalls the morning."),
@@ -122,7 +211,7 @@ def make_seed(path, scenario, trial):
         store.save(db, state)
 
 
-def run_arm(seed, root, scenario, trial, arm, client, cutoff, decisions):
+def run_arm(seed, root, scenario, trial, arm, client, cutoff, decisions, arms):
     validate_fixture(seed, scenario)
     clone = root / f"{scenario}-{trial}-{arm}.sqlite3"
     if not clone.exists():
@@ -137,7 +226,7 @@ def run_arm(seed, root, scenario, trial, arm, client, cutoff, decisions):
     with closing(Store(clone, create=False)) as store:
         with store.transaction() as db:
             state = store.state(db)
-            state["config"]["prospective_memory"], state["config"]["associative_memory"] = ARMS[arm]
+            state["config"]["prospective_memory"], state["config"]["associative_memory"] = arms[arm]
             state["config"]["paused"] = False
             store.save(db, state)
         previous = store.db.execute("SELECT id,utc,tick,kind,summary,details FROM events "
@@ -151,7 +240,8 @@ def run_arm(seed, root, scenario, trial, arm, client, cutoff, decisions):
             return {"accepted_decisions": count, "target": decisions, "complete": True,
                     "trace": str(trace), "wire": str(wire_path), "database": str(clone)}
         with wire_path.open("a", encoding="utf-8") as wire, trace.open("a", encoding="utf-8") as output:
-            provider = CapturingOllama(client.port, wire, cutoff, arm, scenario, trial)
+            provider_class = ConfoundOllama if arms is CONFOUND_ARMS else CapturingOllama
+            provider = provider_class(client.port, wire, cutoff, arm, scenario, trial)
             sim = Simulation(store, provider, LocalArchive(store),
                              clock=VirtualClock(store.state(store.db)["tick"]), controlled=True)
             try:
@@ -183,7 +273,9 @@ def main():
     parser.add_argument("--trials", type=int, default=5)
     parser.add_argument("--scenario-decisions", type=int, default=5)
     parser.add_argument("--unscripted-decisions", type=int, default=200)
+    parser.add_argument("--confounds", action="store_true", help="Run eight matched A–H mechanism controls")
     args = parser.parse_args()
+    arms = CONFOUND_ARMS if args.confounds else ARMS
     if not 0 < args.hours <= 6 or not 1 <= args.trials <= 10 or not 1 <= args.scenario_decisions <= 20 or not 1 <= args.unscripted_decisions <= 500:
         parser.error("Trial or decision count is out of range.")
     primary = Ollama()
@@ -198,6 +290,10 @@ def main():
         if (report["trials"], report["scenario_decisions"], report["unscripted_decisions"]) != (
                 args.trials, args.scenario_decisions, args.unscripted_decisions):
             parser.error("Resume parameters must match the original run.")
+        if report["arms"] != list(arms):
+            parser.error("Resume requires the original arm design.")
+        if report["scenarios"] != list(SCENARIOS):
+            parser.error("Resume requires the original scenario design.")
         if report["source_commit"] != subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip():
             parser.error("Resume requires the exact original source commit.")
     else:
@@ -206,7 +302,7 @@ def main():
         root.mkdir(parents=True, exist_ok=False)
         report = {"source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
                   "began_utc": began.isoformat(), "cutoff_utc": cutoff.isoformat(),
-                  "authorized_hours": args.hours, "model": MODEL, "arms": list(ARMS),
+                  "authorized_hours": args.hours, "model": MODEL, "arms": list(arms),
                   "scenarios": SCENARIOS, "trials": args.trials,
                   "scenario_decisions": args.scenario_decisions,
                   "unscripted_decisions": args.unscripted_decisions,
@@ -233,7 +329,7 @@ def main():
                         save(root / "status.json", report)
                         raise
                     seed_hash = hashlib.sha256(seed.read_bytes()).hexdigest()
-                    for arm in ARMS:
+                    for arm in arms:
                         if any(row.get("scenario") == scenario and row.get("trial") == trial and
                                row.get("arm") == arm and row.get("complete") for row in report["results"]):
                             continue
@@ -246,7 +342,7 @@ def main():
                         try:
                             result = run_arm(seed, root, scenario, trial, arm, client, cutoff.timestamp(),
                                              args.unscripted_decisions if scenario == "unscripted"
-                                             else args.scenario_decisions)
+                                             else args.scenario_decisions, arms)
                             result.update(scenario=scenario, trial=trial, arm=arm, seed_sha256=seed_hash)
                         except BaseException as exc:
                             result = {"scenario": scenario, "trial": trial, "arm": arm, "seed_sha256": seed_hash,
