@@ -135,6 +135,8 @@ class Simulation:
         self.walk_time = 0
         self.checkpoint = self.clock()
         self.failures = 0
+        self.last_observation_overflow = None
+        self.repeated_observation_overflows = 0
         self.ecology_checkpoint = self.clock()
         self.ecology_update = self.clock()
         with store.transaction() as db:
@@ -591,9 +593,19 @@ class Simulation:
                     self.busy = False
                     self.phase, self.error = "error", str(exc)
                     self.failures += 1
+                    if self.error == self.last_observation_overflow:
+                        self.repeated_observation_overflows += 1
+                    else:
+                        self.last_observation_overflow = self.error
+                        self.repeated_observation_overflows = 1
                     with self.store.transaction() as db:
                         state = self.world(db)
                         self.store.event(db, state, "system", "observation_overflow", self.error)
+                        if self.repeated_observation_overflows >= 2:
+                            self.reanchor(state["tick"])
+                            self.paused = state["config"]["paused"] = True
+                            self.step_pending = False
+                            self.save_ecology(db)
                         self.store.save(db, state)
                     self.next_due = self.clock() + min(
                         180, max(60, state["config"]["interval"]) * self.failures)

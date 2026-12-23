@@ -92,6 +92,18 @@ class NotificationTests(unittest.TestCase):
         self.assertEqual(event_category(event("mail_send", {"mail_kind": "question"})), "resident_message")
         self.assertIsNone(event_category(event("mail_send", {"mail_kind": "request"}, origin="owner")))
 
+    def test_observation_overflow_alert_is_actionable_and_private(self):
+        with closing(Store(self.base, expected_world=self.world)) as store, store.transaction() as db:
+            state = store.state(db)
+            store.event(db, state, "system", "observation_overflow",
+                        "Private prompt exceeded 7296 bytes.")
+        self.assertEqual(self.center.ingest(self.catalog, [self.world]), 4)
+        alert = next(row for row in self.center.list() if row["category"] == "owner_intervention")
+        self.assertIn("observation overflow", alert["title"])
+        self.assertIn("verified update", alert["summary"])
+        self.assertNotIn("Private prompt", alert["summary"])
+        self.assertEqual(self.center.ingest(self.catalog, [self.world]), 0)
+
     def test_unexpected_world_stop_transition_is_deduplicated(self):
         center = NotificationCenter(self.center.path.with_name("runtime-notifications.sqlite3"),
             clock=lambda: datetime(2026, 12, 20, 12, tzinfo=timezone.utc).isoformat())

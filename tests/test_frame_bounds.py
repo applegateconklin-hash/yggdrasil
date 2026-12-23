@@ -147,6 +147,13 @@ class FrameBoundTests(unittest.TestCase):
                     self.assertEqual(store.db.execute(
                         "SELECT pending FROM messages WHERE id=?", (message,)).fetchone()[0], 1)
                 self.assertGreaterEqual(sim.next_due - sim.clock(), 59)
+                sim.admin("resume", {})
+                until(lambda: sim.repeated_observation_overflows == 2)
+                self.assertTrue(sim.paused)
+                with store.lock:
+                    self.assertTrue(store.state(store.db)["config"]["paused"])
+                    self.assertEqual(store.db.execute(
+                        "SELECT count(*) FROM events WHERE kind='observation_overflow'").fetchone()[0], 2)
                 sim.observation = original
                 provider.outputs.append({"choice": f"reply:{message}", "body": "I saw it by the river."})
                 sim.admin("step", {})

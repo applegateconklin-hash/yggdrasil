@@ -101,6 +101,11 @@ def main():
                                 monitor.join(timeout=10)
                             after = {"gpu": gpu_memory(), "shared_gpu_mib": shared_gpu_memory()}
                             loaded = client.request("/api/ps", timeout=5)["models"]
+                            offered = set(json.loads(request["messages"][1]["content"])["choices"])
+                            try:
+                                choice = json.loads(result["response"]).get("choice") if result else None
+                            except (TypeError, ValueError):
+                                choice = None
                             row = {"context": context, "repeat": repeat,
                                    "prompt_tokens": result["metrics"]["prompt_eval_count"] if result else None,
                                    "response_tokens": result["metrics"]["eval_count"] if result else None,
@@ -111,7 +116,9 @@ def main():
                                    "elapsed_seconds": result["elapsed_seconds"] if result else None,
                                    "first_token_seconds": result["first_token_seconds"] if result else None,
                                    "before": before, "during": samples, "after": after,
-                                   "loaded_model": loaded, "failure": failure}
+                                   "loaded_model": loaded, "chosen_action": choice,
+                                   "valid_action": choice in offered,
+                                   "failure": failure}
                             wire.write(json.dumps({"request": request, "result": result,
                                                    "row": row}, ensure_ascii=False) + "\n")
                             wire.flush()

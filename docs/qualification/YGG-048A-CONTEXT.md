@@ -1,6 +1,6 @@
 # YGG-048A isolated context-capacity qualification
 
-Status: hardware investigation and isolated harness prepared. Live GPU benchmarking has **not started**. Production remains disabled; no installed application, Sable, Vesper or permanent Ollama setting was changed.
+Status: isolated GPU capacity and cache sweeps complete; matched cognitive quality and follow-on diagnostics are running. Production remains disabled; no installed application, Sable, Vesper or permanent Ollama setting was changed.
 
 ## Installed model and host
 
@@ -26,14 +26,32 @@ The first historical 4,096/640 default appears in commit `8490caf`; no rationale
 
 `python -m tools.qualify_048a_context <new-private-output> --hours 5.9` launches a separate loopback Ollama service with local installed weights and synthetic YGG-048 wire fixtures. It records actual UTC startup and absolute cutoff before model loading, and uses that cutoff for all requests. It rejects a loaded primary model or sustained GPU utilization above 12% before launch. Context targets are 4,096, 8,192, 12,288, 16,384, 24,576, 32,768 and 65,536. Short, ordinary and extended-journal requests target 25%, 50%, 75% and 90% input occupancy after a two-request token calibration. The wire log retains exact requests, responses and Ollama token/duration counters; status records GPU and host RAM samples, loaded model placement, KV log allocation, response allowance and failure. Cache type and Flash Attention overrides apply only to the separate service. Dry-run and Python compilation passed; there is no live performance result from this harness yet.
 
-The owner authorized up to six hours **from actual benchmark launch**, after exclusive GPU availability. At 2026-12-23 12:50–12:53 UTC, primary `ollama ps` was empty and the Brokkr calendar had no conflicting GPU reservation, but `nvidia-smi dmon` repeatedly showed about 20–37% SM activity. The competing GPU workload has not been stopped. The benchmark has not launched, no reservation has been booked, and the authorized clock has not started. The conflict was sent to RIGR. Continue offline preparation and recheck exclusivity before launch.
+The owner authorized up to six hours **from actual benchmark launch**, after exclusive GPU availability. At 2026-12-23 12:50–12:53 UTC, primary `ollama ps` was empty and the Brokkr calendar had no conflicting GPU reservation, but `nvidia-smi dmon` repeatedly showed about 20–37% SM activity. That initial preflight failed and was reported to RIGR. The owner then reported pausing Sable. Windows GPU Engine counters identified the residual display/video workload, with no active compute/CUDA engine at the later launch. Primary Ollama was empty. A private transparent Brokkr reservation covers 13:00–19:00 UTC. The isolated harness began at **2026-12-23T13:00:19.213066Z**, with absolute request cutoff **2026-12-23T18:54:19.213066Z**. The recorded launch baseline was 4,843 MiB GPU memory and 5% utilization. This reservation is for qualification only and does not authorize production activation.
 
 The exact attempted operation at about 12:54 UTC was `python -m tools.qualify_048a_context evidence/runs/ygg-048a-context-01 --hours 5.9`. It exited before creating its output directory or launching the model: `RuntimeError: GPU compute activity prevents exclusive qualification`, with five GPU samples at 24%, 28%, 24%, 7% and 13% utilization and 5,222–5,299 MiB used. Technical cause: exclusivity could not be established. The owner then reported pausing the Sable simulation and requested a recheck after five minutes if activity remained. At 12:55 UTC, primary Ollama was still empty but six samples were 13%, 15%, 24%, 26%, 12% and 19%; no trial began. Recheck after the requested interval and retain this failed preflight as evidence.
 
 Windows GPU Engine counters at 12:56 UTC attributed about 10–13% 3D and 4.7% video decode utilization to PID 32716, an `msedgewebview2.exe` child configured with `OrcaSlicer\\EBWebView`; Desktop Window Manager also used 3D. This is an observed display workload, not evidence that Sable remained active. It can still affect timing and available memory. No slicer, desktop or other project process was altered.
 
+## Measured capacity and cache behavior
+
+All three sweeps loaded every tested model configuration fully on GPU (`/api/ps` reported `size_vram=size` and the configured `context_length`). The Ollama logs show zero completed-request truncations. Across 84 f16 requests, 83 completed; the 32K ordinary request at 90% occupancy hit the harness's 120-second socket timeout while prompt processing continued, with no CUDA allocation error. All 36 Q8 and all 36 Q4 cache requests completed. At 90% target occupancy, the actual reported input reached about 91–92% of the input window; the 65K requests reported 59,656–59,681 prompt tokens with a 640-token response reservation. No response in these sweeps reached the 640-token allowance.
+
+| Context | Main KV f16 / Q8 / Q4 MiB | Peak total VRAM f16 / Q8 / Q4 MiB | Ordinary median latency f16 / Q8 / Q4 s |
+| --- | --- | --- | --- |
+| 4K | 256 / — / — | 22,376 / — / — | 3.1 / — / — |
+| 8K | 512 / — / — | 22,410 / — / — | 4.7 / — / — |
+| 12K | 768 / — / — | 22,388 / — / — | 28.0 / — / — |
+| 16K | 1,024 / 544 / 288 | 22,510 / 20,139 / 19,629 | 37.9 / 4.7 / 4.2 |
+| 24K | 1,536 / — / — | 22,689 / — / — | 58.3 / — / — |
+| 32K | 2,048 / 1,088 / 576 | 22,858 / 20,600 / 20,310 | 72.5 plus one timeout / 8.7 / 8.7 |
+| 65K | 4,096 / 2,176 / 1,152 | 23,131 / 22,175 / 21,146 | 18.2 / 19.4 / 19.4 |
+
+The main KV numbers come from the runner log; its draft cache remains f16 and adds 4 MiB per 1K context tokens. Q8 saves about 47% and Q4 about 72% of main KV allocation relative to f16. These are cache-size comparisons, not established cognition-quality comparisons. System VRAM peaks do not equal the sum of model and cache allocations because other Windows GPU processes and allocation residency change. In particular, f16 at 65K was faster than f16 at 12–32K in this one ordered sweep despite a larger reported KV allocation. This anomaly needs a repeat under measured Windows shared-memory conditions; it is not a basis to choose 65K for production.
+
+The raw wire, status and runner logs are retained privately under `evidence/runs/ygg-048a-context-01`, `...-q8-01`, and `...-q4-01`; each has a machine-generated `analysis.json`. The f16 log shows 16 full-attention KV layers, recurrent state of 166.59 MiB and Flash Attention enabled. The native 262,144-token model limit was not attempted. A maximum fully GPU-resident context above 65,536 remains unmeasured.
+
 ## Required interpretation
 
-The largest fully GPU-resident context, stable context, everyday and concurrent profiles, high-context profile, response allowance, safety margin, cache quality effect and cognitive quality conclusions remain **unmeasured**. These require actual isolated measurements. In particular, native context 262,144 and advertised VRAM-based defaults do not establish that this model fits or behaves well at those lengths on this host.
+The largest fully GPU-resident **tested** context is 65,536. Stable, everyday and concurrent profiles, high-context recommendation, response allowance, safety margin, cache quality effect and cognitive quality conclusions remain pending the matched quality, fixed-input, shared-memory and concurrency follow-ons. In particular, native context 262,144 and advertised VRAM-based defaults do not establish that this model fits or behaves well at those lengths on this host.
 
-The follow-on `tools.qualify_048a_quality` harness is prepared to reuse the same absolute cutoff after the capacity service exits. It places synthetic facts, authored intentions, significance reasons and corrected facts near the beginning, middle and end of progressively longer histories; it records exact prompt tokens, answer grounding, action validity and latency. A final paired-request stage probes queued concurrent-world latency with the isolated service configured for one parallel inference. These are explicit synthetic probes, not behavioral claims about Sable or Vesper. No follow-on GPU trial has run as of this preparation note.
+The `tools.qualify_048a_quality` harness is now running within the same absolute cutoff. It places synthetic facts, authored intentions, significance reasons and corrected facts near the beginning, middle and end of progressively longer histories; it records reported prompt tokens, answer grounding, action validity and latency. A final paired-request stage probes queued concurrent-world latency with the isolated service configured for one parallel inference. These are explicit synthetic probes, not behavioral claims about Sable or Vesper.

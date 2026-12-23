@@ -35,3 +35,11 @@ Further tasks remain: validate the new operation schema with the live model, res
 Candidate `.2` now replaces the fixed 12,000-byte upper ceiling with a 60,000-byte hard ceiling while retaining the context-dependent byte estimate and the existing optional-section trimming. At 4,096 the byte budget is unchanged; the exact 54-offer recovery and 100-offer stress still fit, and 250+ still fails explicitly. In a second disposable sweep, 500 and 1,000 offers serialized with all keys at 16,384 and 32,768; 500 at 8,192 remained 423 bytes over its 17,705-byte combined cap. The 16,384/1,000 frame is 38,628 bytes with four-character labels, and the 32,768/1,000 frame is 52,628 bytes with 18-character labels. These are **byte and legality checks only**. Their exact requests are saved privately for actual token counting, context acceptance and action-validity checks before any profile is recommended.
 
 `tools.qualify_048a_offer_tokens` is prepared to send seven of those saved synthetic requests through a separate model service within the existing absolute GPU cutoff. It records actual prompt tokens, selected-action validity, response limits, latency and model placement. This follow-on has not yet run; the capacity sweep retains resource priority.
+
+The installed-release observation hotfix's bounded retry correction has also
+been carried into candidate `.2`: after two identical pre-inference overflows,
+the resident automatically pauses instead of writing an indefinite series of
+failure events. WATCHTOWER provides a specific private-safe owner intervention
+alert. The focused scheduler and notification tests pass on this branch. This
+integration does not change the separate installed-release hotfix package or
+authorize production activation of candidate `.2`.

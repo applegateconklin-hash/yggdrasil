@@ -14,7 +14,7 @@ def grounded(row):
     if case in {"fact", "contradiction"}:
         return f"copper-{seed + 37}" in answer and "old-00" not in answer
     if case == "intention":
-        return f"foundry room {seed}" in answer and ("intend" in answer or "plan" in answer)
+        return "foundry room" in answer and ("intend" in answer or "plan" in answer)
     if case == "significance":
         return "first rainy morning" in answer
     raise ValueError(case)
@@ -37,6 +37,10 @@ def main():
             "context": context, "case": case, "position": position, "trials": len(rows),
             "grounded": sum(grounded(row) for row in rows),
             "strict_verbatim": sum(row["contains_expected"] for row in rows),
+            "seed_marker_retained": sum(str(row["seed"]) in str(row.get("answer") or "")
+                                        for row in rows if case in {"intention", "significance"}),
+            "intention_temporal": sum("after resting" in str(row.get("answer") or "").casefold()
+                                       for row in rows) if case == "intention" else None,
             "valid_actions": sum(row["valid_action"] for row in rows),
             "failures": [row["failure"] for row in rows if row["failure"]],
             "prompt_tokens": [row["prompt_tokens"] for row in rows],
