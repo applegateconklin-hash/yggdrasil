@@ -10,7 +10,8 @@ from tests.support import MockProvider
 from tools.mimir_accelerated import VirtualClock
 from yggdrasil.actions import offer, schema
 from yggdrasil.knowledge import LocalArchive
-from yggdrasil.simulation import ObservationBudgetExceeded, Simulation
+from yggdrasil.simulation import (ASSOCIATIVE_GUIDANCE, PROSPECTIVE_GUIDANCE, SYSTEM,
+                                  ObservationBudgetExceeded, Simulation)
 from yggdrasil.store import Store
 
 
@@ -58,6 +59,16 @@ def run_one(root, target, context):
                               retained_offers=len(visible["choices"]),
                               max_label_chars=max(map(len, visible["choices"].values())),
                               complete=set(visible["choices"]) == set(choices))
+                payload = {"model": state["config"]["model"],
+                           "messages": [{"role": "system", "content": SYSTEM + PROSPECTIVE_GUIDANCE +
+                                         ASSOCIATIVE_GUIDANCE},
+                                        {"role": "user", "content": encoded}],
+                           "format": schema(choices, True, True, set(), set()), "stream": True,
+                           "think": False, "keep_alive": "2m",
+                           "options": {"num_ctx": context, "num_predict": 640, "temperature": 0}}
+                request_path = root / f"prompt-{target}-context-{context}.json"
+                request_path.write_text(json.dumps(payload, ensure_ascii=False) + "\n", encoding="utf-8")
+                result["request"] = request_path.name
             except ObservationBudgetExceeded as exc:
                 result.update(complete=False, failure=str(exc))
             return result

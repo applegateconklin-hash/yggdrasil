@@ -8,7 +8,7 @@ The installed `qwen3.8:27b` digest is `aaee06c39dcf2437cde036998d960e1fc1494b819
 
 The preserved 4,096-token isolated-service log under `evidence/runs/ygg-048-live-01/service-000/ollama.log` reports all 66 model layers on CUDA, 15,339.44 MiB model buffer, 682.03 MiB host model buffer, 256 MiB main f16 KV cache across 16 full-attention layers, 16 MiB draft KV, 166.59 MiB recurrent state, and 136.06 MiB CUDA compute buffer. Flash Attention was enabled. At this context, the main f16 cache scales at about 64 KiB/token; this extrapolation excludes draft/cache alignment, compute, projector, allocator and concurrent workload overhead. It is not a substitute for direct measurements.
 
-## Application restrictions
+## Application restrictions at benchmark launch
 
 | Area | Current behavior |
 | --- | --- |
@@ -16,7 +16,7 @@ The preserved 4,096-token isolated-service log under `evidence/runs/ygg-048-live
 | Resident config | `simulation.py`: context 4,096–8,192, response 192–1,600. |
 | Test Lab | `test_lab.py`: context 1,024–32,768, response 64–4,096. |
 | Provider request | `inference.py`: explicit `num_ctx` and `num_predict`; structured action schema is sent with each request. |
-| Observation | `simulation.py`: byte cap `min(12000,max(4300,3*(context-tokens-1024)))`; enabled cognition subtracts fixed guidance and framing bytes. Optional sections, histories, reading body, offers and immediate journal are shortened in stages. It can still raise `ObservationBudgetExceeded`. |
+| Observation | Source commit `e474ab9` used byte cap `min(12000,max(4300,3*(context-tokens-1024)))`; enabled cognition subtracts fixed guidance and framing bytes. Optional sections, histories, reading body, offers and immediate journal are shortened in stages. It can still raise `ObservationBudgetExceeded`. Later candidate `.2` development changes are tracked separately. |
 | Retrieval | At most two prospective intentions and two associations exposed per decision; 128 active prospective and 256 active associations. |
 | Concurrency | Shared inference broker serializes resident inference. Isolated qualification service sets one parallel request and one loaded model. Ollama can allocate additional context for parallel requests. |
 

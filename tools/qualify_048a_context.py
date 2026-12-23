@@ -169,6 +169,9 @@ def main():
     parser.add_argument("--contexts", default=",".join(map(str, CONTEXTS)))
     parser.add_argument("--cache-type", choices=("f16", "q8_0", "q4_0"), default="f16")
     parser.add_argument("--flash-attention", choices=("auto", "on", "off"), default="auto")
+    parser.add_argument("--profiles", default=",".join(KINDS))
+    parser.add_argument("--occupancies", default=",".join(str(value) for value in OCCUPANCIES))
+    parser.add_argument("--request-timeout", type=int, default=120)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
     if args.hours is not None and not 0 < args.hours <= 6:
@@ -180,15 +183,24 @@ def main():
     contexts = tuple(int(item) for item in args.contexts.split(","))
     if not contexts or any(item not in CONTEXTS for item in contexts):
         parser.error("Unsupported context target.")
+    profiles = tuple(item.strip() for item in args.profiles.split(","))
+    occupancies = tuple(float(item) for item in args.occupancies.split(","))
+    if not profiles or any(item not in KINDS for item in profiles):
+        parser.error("Unsupported profile.")
+    if not occupancies or any(item not in OCCUPANCIES for item in occupancies):
+        parser.error("Unsupported occupancy target.")
+    if not 10 <= args.request_timeout <= 300:
+        parser.error("Request timeout must be 10–300 seconds.")
     root = args.output.resolve()
     source = Path("evidence/runs/ygg-048-live-01").resolve()
     if not source.exists():
         raise RuntimeError("Preserved synthetic YGG-048 wire evidence is unavailable.")
     plan = {"cutoff_utc": cutoff.isoformat() if cutoff else None,
             "authorized_hours": args.hours, "contexts": contexts, "cache_type": args.cache_type,
-            "flash_attention": args.flash_attention, "profiles": KINDS,
-            "target_input_occupancies": OCCUPANCIES,
-            "expected_requests": len(contexts) * len(KINDS) * len(OCCUPANCIES) + 2,
+            "flash_attention": args.flash_attention, "profiles": profiles,
+            "target_input_occupancies": occupancies,
+            "request_timeout_seconds": args.request_timeout,
+            "expected_requests": len(contexts) * len(profiles) * len(occupancies) + 2,
             "source_fixture": str(source),
             "source_commit": subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
             "model": MODEL}
@@ -243,13 +255,13 @@ def main():
                     for context in contexts:
                         if primary.request("/api/ps", timeout=3)["models"]:
                             raise RuntimeError("Primary Ollama became occupied during benchmark.")
-                        for kind in KINDS:
+                        for kind in profiles:
                             template, hint, fixture_name = fixture(source, kind)
                             base_count = hint or cal[0][1]
                             base_bytes = len(template["messages"][1]["content"].encode("utf-8"))
-                            for fraction in OCCUPANCIES:
+                            for fraction in occupancies:
                                 remaining = cutoff.timestamp() - time.time()
-                                if remaining < 130:
+                                if remaining < args.request_timeout + 10:
                                     status["state"] = "cutoff"
                                     write(root / "status.json", status)
                                     return
@@ -271,7 +283,8 @@ def main():
                                 failure = None
                                 result = None
                                 try:
-                                    result = stream_chat(client.port, payload, min(120, remaining - 10))
+                                    result = stream_chat(client.port, payload,
+                                                         min(args.request_timeout, remaining - 10))
                                 except Exception as exc:
                                     failure = f"{type(exc).__name__}: {exc}"
                                 finally:

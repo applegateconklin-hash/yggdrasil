@@ -455,7 +455,7 @@ class Simulation:
         encoded = encode()
         # Approximate room for system instructions, grammar and completion. Provider
         # metrics report actual token counts, which vary by model and script.
-        budget = min(12_000, max(4_300, 3 * (config["context"] - config["tokens"] - 1024)))
+        budget = min(60_000, max(4_300, 3 * (config["context"] - config["tokens"] - 1024)))
         if prospective.enabled(config) or associative.enabled(config):
             # Reserve the complete system frame, response allowance and a bounded
             # chat-template margin before fitting optional prospective content.
