@@ -72,12 +72,23 @@ def control_frame(arm, trial, system, observation, form, config):
     return system, observation, form
 
 
+def control_result(arm, proposal):
+    if arm == "D_schema_only":
+        return {key: value for key, value in proposal.items()
+                if key not in {"prospective", "association"}}
+    return proposal
+
+
 class ConfoundOllama(CapturingOllama):
     """Change only the assigned model-visible mechanism for controls A–E."""
 
     def complete(self, system, observation, form, config):
         system, observation, form = control_frame(self.arm, self.trial, system, observation, form, config)
-        return super().complete(system, observation, form, config)
+        proposal, metrics = super().complete(system, observation, form, config)
+        # The wire retains the original model response. The schema-only arm
+        # does not enable persistence, so its optional metadata is excluded
+        # before ordinary-action validation.
+        return control_result(self.arm, proposal), metrics
 
 
 def save(path, value):

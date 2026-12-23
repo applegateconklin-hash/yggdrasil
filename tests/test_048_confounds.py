@@ -3,7 +3,7 @@
 import json
 import unittest
 
-from tools.qualify_048_live import CONFOUND_ARMS, control_frame
+from tools.qualify_048_live import CONFOUND_ARMS, control_frame, control_result
 from yggdrasil.actions import schema
 from yggdrasil.simulation import SYSTEM, PROSPECTIVE_GUIDANCE, ASSOCIATIVE_GUIDANCE
 
@@ -44,6 +44,13 @@ class ConfoundWireTests(unittest.TestCase):
         even = control_frame("H_combined", 0, SYSTEM, observation, form, {"context": 4096})[2]
         odd = control_frame("H_combined", 1, SYSTEM, observation, form, {"context": 4096})[2]
         self.assertEqual(odd["anyOf"], list(reversed(even["anyOf"])))
+
+    def test_schema_only_keeps_ordinary_action_and_raw_proposal(self):
+        raw = {"choice": "idle", "prospective": {"operation": "create", "wording": "Later"},
+               "association": {"operation": "create", "wording": "A note"}}
+        self.assertEqual(control_result("D_schema_only", raw), {"choice": "idle"})
+        self.assertEqual(set(raw), {"choice", "prospective", "association"})
+        self.assertIs(control_result("H_combined", raw), raw)
 
 
 if __name__ == "__main__":
