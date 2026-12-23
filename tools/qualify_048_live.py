@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 import shutil
+import sqlite3
 import subprocess
 import time
 
@@ -20,6 +21,7 @@ from yggdrasil.inference import Ollama
 from yggdrasil.knowledge import LocalArchive
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
+from yggdrasil.migrations import CURRENT_VERSION, verify
 from yggdrasil.world_types import from_configuration
 from yggdrasil.world import resident_position
 
@@ -31,6 +33,17 @@ SCENARIOS = ("unscripted", "none", "found_object", "created_indifferent", "place
 
 def save(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def validate_fixture(path):
+    """Inspect the sealed seed or clone without opening it for mutation."""
+    if not path.is_file() or path.stat().st_size == 0:
+        raise RuntimeError(f"Synthetic fixture is missing or zero bytes: {path}")
+    connection = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        verify(connection, expected=CURRENT_VERSION, full=True)
+    finally:
+        connection.close()
 
 
 def make_seed(path, scenario, trial):
@@ -93,9 +106,11 @@ def make_seed(path, scenario, trial):
 
 
 def run_arm(seed, root, scenario, trial, arm, client, cutoff, decisions):
+    validate_fixture(seed)
     clone = root / f"{scenario}-{trial}-{arm}.sqlite3"
     if not clone.exists():
         shutil.copy2(seed, clone)
+    validate_fixture(clone)
     trace = root / f"{scenario}-{trial}-{arm}.jsonl"
     wire_path = root / f"{scenario}-{trial}-{arm}-wire.jsonl"
     with closing(Store(seed, create=False)) as original:
@@ -189,6 +204,7 @@ def main():
                     seed = root / f"{scenario}-{trial}-seed.sqlite3"
                     if not seed.exists():
                         make_seed(seed, scenario, trial)
+                    validate_fixture(seed)
                     seed_hash = hashlib.sha256(seed.read_bytes()).hexdigest()
                     for arm in ARMS:
                         if any(row.get("scenario") == scenario and row.get("trial") == trial and

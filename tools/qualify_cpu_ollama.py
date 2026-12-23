@@ -140,7 +140,7 @@ def reports_library(devices, library):
 
 
 @contextmanager
-def isolated_ollama(job, root, listen_port, *, cpu_only, model=MODEL):
+def isolated_ollama(job, root, listen_port, *, cpu_only, model=MODEL, env_overrides=None):
     binary = installed_ollama()
     if not binary:
         raise RuntimeError("The installed Ollama executable was not found.")
@@ -155,6 +155,11 @@ def isolated_ollama(job, root, listen_port, *, cpu_only, model=MODEL):
     if cpu_only:
         env.update({"CUDA_VISIBLE_DEVICES": "-1", "GGML_VK_VISIBLE_DEVICES": "-1", "OLLAMA_VULKAN": "0",
                     "HIP_VISIBLE_DEVICES": "-1", "ROCR_VISIBLE_DEVICES": "-1", "OLLAMA_IGPU_ENABLE": "0"})
+    if env_overrides:
+        allowed = {"OLLAMA_FLASH_ATTENTION", "OLLAMA_KV_CACHE_TYPE", "OLLAMA_NUM_PARALLEL"}
+        if set(env_overrides) - allowed:
+            raise ValueError("Unsupported isolated Ollama environment override.")
+        env.update(env_overrides)
     log_path = root / "ollama.log"
     with log_path.open("wb") as log:
         process = job.launch([binary, "serve"], log, env=env, cwd=root)
