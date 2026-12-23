@@ -75,19 +75,28 @@ def output_schema():
 
 def offered_schema(visible_ids):
     """Offer creation and only revisions of associations exposed this turn."""
-    ids = sorted({item for item in visible_ids if type(item) is int and item > 0})
+    states = (visible_ids.items() if isinstance(visible_ids, dict)
+              else ((item, "active") for item in visible_ids))
+    by_state = {"active": set(), "released": set()}
+    for identifier, disposition in states:
+        if type(identifier) is int and identifier > 0 and disposition in by_state:
+            by_state[disposition].add(identifier)
     properties = output_schema()["properties"]
     create = {"type": "object", "properties": {key: value for key, value in properties.items()
               if key != "id"}, "required": ["operation", "subject_type", "subject_id", "wording"],
               "additionalProperties": False}
     create["properties"]["operation"] = {"enum": ["create"]}
-    if not ids:
+    if not any(by_state.values()):
         return create
-    existing = {"type": "object", "properties": {**properties,
-                "operation": {"enum": sorted(OPERATIONS - {"create"})},
-                "id": {"type": "integer", "enum": ids}},
-                "required": ["operation", "id"], "additionalProperties": False}
-    return {"anyOf": [create, existing]}
+    forms = [create]
+    for disposition, operations in (("active", ("revise", "release")),
+                                    ("released", ("resume",))):
+        if by_state[disposition]:
+            forms.append({"type": "object", "properties": {**properties,
+                          "operation": {"enum": list(operations)},
+                          "id": {"type": "integer", "enum": sorted(by_state[disposition])}},
+                          "required": ["operation", "id"], "additionalProperties": False})
+    return {"anyOf": forms}
 
 
 def _written(value, label, limit, required=False):
@@ -140,10 +149,9 @@ def validate(db, actor, data, *, action, body):
         if not isinstance(item, dict) or set(item) != {"type", "id"} or item["type"] not in SUBJECT_TYPES:
             raise ValueError("Invalid related subject.")
         normalized.append((item["type"], _written(item["id"], "Related ID", 160, True)))
-    if operation == "release" and current and current["disposition"] == "released":
-        raise ValueError("The association was already released.")
-    if operation == "resume" and current and current["disposition"] != "released":
-        raise ValueError("Only a released association can be resumed.")
+    if current and ((operation in {"revise", "release"} and current["disposition"] != "active")
+                    or (operation == "resume" and current["disposition"] != "released")):
+        raise ValueError("The association operation is unavailable in its current state.")
     return {"operation": operation, "id": identifier, "subject_type": subject_type,
             "subject_id": subject_id, "wording": wording, "reason": reason,
             "uncertain": uncertain, "related": normalized,

@@ -749,13 +749,24 @@ class Simulation:
                                 if type(item.get("id")) is int}
         if immediate_journal and type(immediate_journal.get("source_event")) is int:
             candidate_intentions.add(immediate_journal["source_event"])
-        if candidate_intentions and prospective.enabled(config):
-            with self.store.lock:
-                for identifier in candidate_intentions:
-                    if self.store.db.execute(
-                            "SELECT 1 FROM prospective_intentions WHERE id=? AND actor=?",
-                            (identifier, self.store.resident_id)).fetchone():
-                        offered_prospective_ids.add(identifier)
+        prospective_states = {}
+        association_states = {}
+        with self.store.lock:
+            if prospective.enabled(config):
+                for identifier in offered_prospective_ids | candidate_intentions:
+                    row = self.store.db.execute(
+                        "SELECT i.status FROM prospective_intentions p JOIN intentions i ON i.id=p.id "
+                        "WHERE p.id=? AND p.actor=? AND p.world_id=?",
+                        (identifier, self.store.resident_id, self.store.world_id)).fetchone()
+                    if row:
+                        prospective_states[identifier] = row["status"]
+            if associative.enabled(config):
+                for identifier in offered_association_ids:
+                    row = self.store.db.execute(
+                        "SELECT disposition FROM associations WHERE id=? AND actor=? AND world_id=?",
+                        (identifier, self.store.resident_id, self.store.world_id)).fetchone()
+                    if row:
+                        association_states[identifier] = row["disposition"]
         cognitive = visible.get("cognitive") or {}
         sources = []
         for section in (visible.get("recalled_memory", ()), cognitive.get("episodic_memory", ()),
@@ -796,7 +807,7 @@ class Simulation:
                     (" The prior response was unusable. Choose one listed action using its exact form."
                      if attempt else ""), observation,
                     schema(choices, prospective.enabled(config), associative.enabled(config),
-                           offered_prospective_ids, offered_association_ids), config)
+                           prospective_states, association_states), config)
                 if self.inference_broker:
                     proposal, metrics = self.inference_broker.complete(
                         self.installation_id, self.store.world_id, self.store.resident_id, self.runtime_id,

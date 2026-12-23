@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 from tests.support import MockProvider
 from tools.mimir_accelerated import VirtualClock
-from yggdrasil import associative, migrations
+from yggdrasil import associative, migrations, prospective
 from yggdrasil.actions import schema
 from yggdrasil.history_export import write_workbook
 from yggdrasil.knowledge import LocalArchive
@@ -105,6 +105,43 @@ class AssociativeTests(unittest.TestCase):
         fields = schema(["idle"], True, True, {11}, {22})["anyOf"][0]["properties"]
         self.assertEqual(fields["prospective"]["anyOf"][1]["properties"]["id"]["enum"], [11])
         self.assertEqual(fields["association"]["anyOf"][1]["properties"]["id"]["enum"], [22])
+
+    def test_memory_operations_follow_visible_record_state(self):
+        fields = schema(["idle"], True, True,
+                        {11: "active", 12: "paused", 13: "abandoned", 14: "completed"},
+                        {21: "active", 22: "released"})["anyOf"][0]["properties"]
+        prospective_forms = fields["prospective"]["anyOf"]
+        association_forms = fields["association"]["anyOf"]
+        self.assertEqual(prospective_forms[1]["properties"]["id"]["enum"], [11])
+        self.assertNotIn("resume", prospective_forms[1]["properties"]["operation"]["enum"])
+        self.assertEqual(prospective_forms[2]["properties"]["id"]["enum"], [12])
+        self.assertEqual(prospective_forms[2]["properties"]["operation"]["enum"],
+                         ["revise", "abandon", "resume", "complete"])
+        self.assertEqual(prospective_forms[3]["properties"]["id"]["enum"], [13])
+        self.assertEqual(prospective_forms[3]["properties"]["operation"]["enum"], ["resume"])
+        self.assertNotIn(14, prospective_forms[-1]["properties"]["related_id"]["enum"])
+        self.assertEqual(association_forms[1]["properties"]["id"]["enum"], [21])
+        self.assertEqual(association_forms[1]["properties"]["operation"]["enum"], ["revise", "release"])
+        self.assertEqual(association_forms[2]["properties"]["id"]["enum"], [22])
+        self.assertEqual(association_forms[2]["properties"]["operation"]["enum"], ["resume"])
+
+    def test_invalid_state_operations_are_rejected_by_server(self):
+        with self.store.transaction() as db:
+            state = self.store.state(db)
+            state["config"]["prospective_memory"] = True
+            self.store.save(db, state)
+        intention = self.drive("idle", prospective={"operation": "create", "wording": "Return later."})
+        self.drive("idle", prospective={"operation": "abandon", "id": intention})
+        with self.assertRaisesRegex(ValueError, "current state"):
+            prospective.validate(self.store.db, self.store.resident_id,
+                                 {"operation": "defer", "id": intention},
+                                 action="idle", body="", tick=self.store.state(self.store.db)["tick"])
+        association = self.drive("idle", association={"operation": "create", "subject_type": "idea",
+                                 "subject_id": "rain", "wording": "Rain feels familiar."})
+        self.drive("idle", association={"operation": "release", "id": association})
+        with self.assertRaisesRegex(ValueError, "current state"):
+            associative.validate(self.store.db, self.store.resident_id,
+                                 {"operation": "revise", "id": association}, action="idle", body="")
 
     def test_actor_isolation_and_reflection_does_not_imply_significance(self):
         self.drive("reflect", title="A possibility", body="This object might matter one day, or might not.")

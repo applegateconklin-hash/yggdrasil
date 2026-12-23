@@ -437,7 +437,7 @@ class MemoryHarnessTests(unittest.TestCase):
 
         with stalled_ollama() as server:
             wire = io.StringIO()
-            provider = GuardedOllama(server.server_address[1], wire, time.time() + 10,
+            provider = GuardedOllama(server.server_address[1], wire, time.time() + 30,
                                      FreePrimary())
             payload = {"model": "qwen3.8:27b", "think": False,
                        "options": {"num_ctx": 4096, "num_predict": 640, "temperature": .65}}

@@ -69,22 +69,34 @@ def output_schema():
 
 def offered_schema(visible_ids):
     """Offer creation and only revisions of IDs actually exposed this turn."""
-    ids = sorted({item for item in visible_ids if type(item) is int and item > 0})
+    states = (visible_ids.items() if isinstance(visible_ids, dict)
+              else ((item, "active") for item in visible_ids))
+    by_state = {"active": set(), "paused": set(), "abandoned": set()}
+    for identifier, status in states:
+        if type(identifier) is int and identifier > 0 and status in by_state:
+            by_state[status].add(identifier)
     create = {"type": "object", "properties": {
         "operation": {"enum": ["create"]}, "wording": {"type": "string"},
         "trigger": {"type": "string"}},
         "required": ["operation", "wording"], "additionalProperties": False}
+    forms = [create]
+    for status, operations in (("active", ("revise", "defer", "abandon", "complete")),
+                               ("paused", ("revise", "abandon", "resume", "complete")),
+                               ("abandoned", ("resume",))):
+        if by_state[status]:
+            forms.append({"type": "object", "properties": {
+                **output_schema()["properties"], "operation": {"enum": list(operations)},
+                "id": {"type": "integer", "enum": sorted(by_state[status])}},
+                "required": ["operation", "id"], "additionalProperties": False})
+    ids = sorted(set().union(*by_state.values()))
     if not ids:
         return create
-    existing = {"type": "object", "properties": {
-        **output_schema()["properties"], "operation": {"enum": sorted(OPERATIONS - {"create", "replace"})},
-        "id": {"type": "integer", "enum": ids}},
-        "required": ["operation", "id"], "additionalProperties": False}
     replace = {"type": "object", "properties": {
         "operation": {"enum": ["replace"]}, "related_id": {"type": "integer", "enum": ids},
         "wording": {"type": "string"}, "trigger": {"type": "string"}},
         "required": ["operation", "related_id", "wording"], "additionalProperties": False}
-    return {"anyOf": [create, existing, replace]}
+    forms.append(replace)
+    return {"anyOf": forms}
 
 
 def _written(value, label, *, required=False, limit=400):
@@ -110,6 +122,11 @@ def validate(db, actor, data, *, action, body, tick):
                              "WHERE p.id=? AND p.actor=?", (identifier, actor)).fetchone()
         if current is None:
             raise ValueError("The intention is unavailable to this resident.")
+        allowed_status = {"revise": {"active", "paused"}, "defer": {"active"},
+                          "abandon": {"active", "paused"}, "resume": {"paused", "abandoned"},
+                          "complete": {"active", "paused"}}
+        if current["status"] not in allowed_status[operation]:
+            raise ValueError("The intention operation is unavailable in its current state.")
     wording = _written(data.get("wording", ""), "Intention wording", required=creating)
     trigger = _written(data.get("trigger", current["trigger_text"] if current else ""), "Trigger", limit=160)
     if not wording and current:
