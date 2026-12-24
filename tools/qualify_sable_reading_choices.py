@@ -57,16 +57,22 @@ def ordered_schema(choices, enum_order):
     return value
 
 
-def fixture(snapshot):
+def fixture(snapshot, advance_action=None):
+    """Prepare an isolated state, optionally deriving it through one legal action.
+
+    The source is never opened writable. A derived state is created only after
+    SQLite backup into a private disposable copy and uses the normal Actions
+    validation/execution path.
+    """
     with tempfile.TemporaryDirectory(prefix="sable-reading-fixture-") as temporary:
         copied = Path(temporary) / "world.sqlite3"
         with closing(sqlite3.connect("file:" + snapshot.resolve().as_posix() + "?mode=ro", uri=True)) as source:
             with closing(sqlite3.connect(copied)) as target:
                 source.backup(target)
-        return _fixture_on_copy(copied)
+        return _fixture_on_copy(copied, advance_action)
 
 
-def _fixture_on_copy(snapshot):
+def _fixture_on_copy(snapshot, advance_action=None):
     with closing(Store(snapshot, create=False)) as store:
         sim = Simulation(store, NoInference(), LocalArchive(store),
                          clock=VirtualClock(store.state(store.db)["tick"]),
@@ -76,6 +82,12 @@ def _fixture_on_copy(snapshot):
                 state = store.state(db)
                 if not state["config"]["paused"]:
                     raise ValueError("Snapshot must be paused")
+                if advance_action is not None:
+                    _, offered, _, *_ = sim.prepare_decision(db, state)
+                    if advance_action not in offered:
+                        raise ValueError(f"Requested state-derivation action is not offered: {advance_action}")
+                    sim.actions.execute(db, state, {"choice": advance_action},
+                                        "sable-order-state-derivation", {})
                 config, choices, frame, *_ = sim.prepare_decision(db, state)
         finally:
             sim.stop()
@@ -120,17 +132,19 @@ def write_private(path, value):
         handle.write(raw + "\n")
 
 
-def run(snapshot, output, execute, repeats, cutoff=None, reverse_blocks=False):
+def run(snapshot, output, execute, repeats, cutoff=None, reverse_blocks=False, advance_action=None):
     if "data/qualification" not in output.resolve().as_posix().lower():
         raise ValueError("Private output must be under data/qualification")
     output.mkdir(parents=True, exist_ok=True)
-    config, choices, variants = fixture(snapshot)
+    config, choices, variants = fixture(snapshot, advance_action)
     config = dict(config)
     private = output / "private-requests.jsonl"
     if private.exists():
         raise FileExistsError("Refusing to append to an existing private diagnostic run")
     summary = {"snapshot_sha256": hashlib.sha256(snapshot.read_bytes()).hexdigest(),
-               "conditions": {}, "model": config["model"], "trials_executed": bool(execute)}
+               "state_variant": "source" if advance_action is None else {"derived_by_legal_action": advance_action},
+               "conditions": {}, "model": config["model"], "trials_executed": bool(execute),
+               "sampling_procedure": "one exact model request per paired seed and condition; invalid/error outputs are counted without retry"}
     if execute and cutoff is None:
         raise ValueError("An absolute UTC cutoff is required for model trials")
     provider = CapturingOllama() if execute else None
@@ -159,10 +173,12 @@ def run(snapshot, output, execute, repeats, cutoff=None, reverse_blocks=False):
             item = {"decision_id": decision, "condition": name, "repeat": repeat,
                     "request": request, "attempts": []}
             if execute:
-                for attempt in range(config["retries"] + 1):
+                # Retries change system wording after an unusable response. This
+                # comparison uses one exact request per seed/cell and records
+                # invalid replies rather than prompting again.
+                for attempt in range(1):
                     started = time.perf_counter()
-                    system = SYSTEM + (" The prior response was unusable. Choose one listed action using its exact form."
-                                       if attempt else "")
+                    system = SYSTEM
                     item["attempts"].append({"attempt": attempt + 1, "system": system})
                     provider.attempt_record = item["attempts"][-1]
                     try:
@@ -203,8 +219,10 @@ if __name__ == "__main__":
     parser.add_argument("--repeats", type=int, default=16)
     parser.add_argument("--cutoff", help="absolute UTC cutoff, ISO 8601; required with --execute")
     parser.add_argument("--reverse-blocks", action="store_true")
+    parser.add_argument("--derive-by-action", help="derive a second disposable state using this currently offered action")
     args = parser.parse_args()
     if not 1 <= args.repeats <= 32:
         parser.error("repeats must be 1..32")
     cutoff = datetime.fromisoformat(args.cutoff.replace("Z", "+00:00")).timestamp() if args.cutoff else None
-    print(json.dumps(run(args.snapshot, args.output, args.execute, args.repeats, cutoff, args.reverse_blocks), indent=2))
+    print(json.dumps(run(args.snapshot, args.output, args.execute, args.repeats, cutoff,
+                         args.reverse_blocks, args.derive_by_action), indent=2))

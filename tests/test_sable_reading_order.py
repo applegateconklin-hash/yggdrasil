@@ -43,6 +43,19 @@ class SableOrderFixtureTests(unittest.TestCase):
                 serialized = group["properties"]["choice"]["enum"]
                 self.assertEqual(serialized, sorted(serialized, key=position.__getitem__))
 
+    def test_second_disposable_state_uses_a_legal_next_page_action(self):
+        _, source_choices, source = fixture(SNAPSHOT)
+        next_page = "next_page:library-001-pg-20763"
+        self.assertIn(next_page, source_choices)
+        _, derived_choices, derived = fixture(SNAPSHOT, next_page)
+        self.assertEqual(set(derived_choices), set(source_choices))
+        base_doc = source["observation_normal__decoder_normal"]["observation"]
+        derived_doc = derived["observation_normal__decoder_normal"]["observation"]
+        self.assertEqual(derived_doc["current_reading_or_document"]["page"],
+                         base_doc["current_reading_or_document"]["page"] + 1)
+        self.assertEqual(derived_doc["recent_outcomes"][0]["action"], next_page)
+        self.assertEqual(derived_doc["recent_outcomes"][0]["new_passage"], True)
+
     def test_paired_seed_reaches_actual_ollama_chat_options(self):
         class CapturingOllama(Ollama):
             def __init__(self):

@@ -12,9 +12,9 @@
 - Event-3842 SQLite source: `D:\YGGDRASIL\data\qualification\sable-reading-choices\sable-snapshot.sqlite3`
 - Source SHA-256: `bd119a71808db702d24f0355bb38597e10a151e64f93067e204d0c12b241f90c`
 
-The source database is opened read-only and copied into a disposable temporary SQLite database before fixture preparation. The offline 2×2 evidence is written outside Git under `D:\YGGDRASIL\data\qualification\sable-order-2x2-offline-final\`.
+The source database is opened read-only and copied into a disposable temporary SQLite database before fixture preparation. The final offline 2×2 evidence is written outside Git under `D:\YGGDRASIL\data\qualification\sable-order-2x2-final-v2\` and `D:\YGGDRASIL\data\qualification\sable-order-2x2-derived-final-v2\`.
 
-Only one event-3842 SQLite snapshot is available. The adjacent Sable directories contain JSONL request/response evidence, not additional saved-world databases. Independent copies of the same snapshot would not count as multiple source states, so no multi-state claim is made.
+Only one independently saved event-3842 SQLite snapshot is available. The adjacent Sable directories contain JSONL request/response evidence, not additional saved-world databases. A second disposable state was therefore derived from the read-only source by executing its currently offered `next_page:library-001-pg-20763` action through the normal validated `Actions.execute` path. It advances the source's current passage by one and records the action as a new event in the disposable copy. This provides two matched state conditions (source and one-step reading continuation), but they share one source history and are not two independent resident histories.
 
 ## Fixture checks
 
@@ -28,18 +28,23 @@ The initial 2×2 driver recorded a seed in its diagnostic structure but did not 
 
 ## Verification
 
-- `python -m unittest tests.test_inference tests.test_sable_reading_order -v`: **9 passed**.
-- `python -m unittest discover -s tests -v`: **374 passed, 8 skipped**.
+- `python -m unittest tests.test_sable_reading_order tests.test_sable_reading_order_analysis tests.test_inference -v`: **12 passed**.
+- `python -m unittest discover -s tests -v`: **377 passed, 8 skipped**.
 - Offline 2×2 preparation: **4 cells, 56 legal actions each, no inference**.
-- Offline public-summary SHA-256: `fbc06075480b956ab6df69ac654e503012f4f363ccf77be137ceeb9693b57d6a`.
+- Derived-state preparation: **4 cells, 56 legal actions each, no inference**; current passage advanced by one using the validated action engine.
+- Model sampling protocol prepared for qualification: **one identical request per seed/cell, no prompt-changing retry; invalid responses and transport errors are counted**.
+- Offline public-summary SHA-256 (source state): `3c899b52c09b9aa24b271304ace0b1455f522ade1eff8b5cfbfcf7bd22b565ea`.
+- Offline public-summary SHA-256 (one-step derived state): `4c3b9f86a78cb0f9e189be3b40a04cce1d85653a09c3fd32b10e1852617b659a`.
+
+The analyzer at `tools/analyze_sable_order_2x2.py` validates actual captured chat payloads, seed pairing, exact observation order, per-schema-group enum order, same-state wording/context, and consistent model settings. It reports per-cell action counts and paired factor/interactions with deterministic bootstrap intervals. Its tests use synthetic request records only; no synthetic model output is treated as behavioral evidence. The full suite was rerun after these final harness changes.
 - Model/GPU trials: **not run**.
 
 ## Resource check
 
-At 2026-12-23 20:01:51 PST, passive telemetry reported RTX 4090 utilization **22%** and **4,237 MiB / 24,564 MiB** in use. `ollama ps` showed no resident model. Windows GPU process enumeration included multiple processes whose identities were reported as insufficient permissions, so actual resource ownership could not be cleared. A YGGDRASIL world service and standalone Test Lab backend were also present; neither was touched. Calendar availability had previously shown no busy events in the requested date range, but calendar availability does not establish GPU availability or reserve a current-hour block.
+At 2026-12-23 20:01:51 PST, passive telemetry reported RTX 4090 utilization **22%** and **4,237 MiB / 24,564 MiB** in use. A fresh sample at **20:24:02 PST** reported **33%** and **3,971 MiB / 24,564 MiB**. `ollama ps` showed no resident model at either sample. Windows GPU process enumeration returned four compute PIDs with insufficient permissions to identify their owners. The second sample exceeded the existing 25% quiet-baseline limit. A YGGDRASIL world service and standalone Test Lab backend were also present; neither was touched. The owner primary and Brokkr Operations calendars were clear for 20:00–21:00 PST, but calendar availability does not establish GPU availability or reserve a current-hour block.
 
-No inference was started because the GPU was not cleared and no current-hour resource reservation/acknowledgment was received. The private RIGR coordination request also notes the missing second source state and asks whether a one-state exploratory block is acceptable. Until both the state scope and resource window are resolved, there are no `read_unread`, `next_page`, total-reading, other-action, or invalid-response outcome counts for the new 2×2.
+No inference was started because the fresh GPU sample was 33%, four process owners were unknown, and no current-hour resource reservation/acknowledgment was received. RIGR was updated that only one source history is available and that the second state is derived by a legal reading action. Until a resource window is cleared, there are no `read_unread`, `next_page`, total-reading, other-action, or invalid-response outcome counts for the new 2×2.
 
 ## Recommendation
 
-**No application change.** The fixture proves the factors can be independently manipulated without changing legal choices or wording, but no 2×2 model outcomes have been qualified. Keep the current resident action presentation unchanged. Resume only after a current GPU-hour reservation is confirmed, resource identities are clear, and either another source state is supplied or the scope is explicitly limited to event-3842 as exploratory evidence.
+**No application change.** The two fixture states prove the factors can be independently manipulated across the original event-3842 observation and a one-step reading continuation, without changing legal choices within either state. No 2×2 model outcomes have been qualified. Keep the current resident action presentation unchanged. Resume only after a current GPU-hour reservation is confirmed and process ownership/resource clearance is established. Any results should be described as two related states from one source history, not independent resident histories.
