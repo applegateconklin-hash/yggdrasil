@@ -28,22 +28,22 @@ The initial 2×2 driver recorded a seed in its diagnostic structure but did not 
 
 ## Verification
 
-- Focused inference, fixture, and analyzer tests: **13 passed**.
-- Full CPU suite: **378 passed, 8 skipped, 0 failed** in 196.1 seconds after final interleaving and analysis changes.
+- Focused Sable fixture and analysis tests: **8 passed** after seed-cluster handling.
+- Full CPU suite: **379 passed, 8 skipped, 0 failed** in 195.3 seconds after seed-cluster handling.
 - Offline prep: **3 states × 4 cells × 8 matched seeds = 96 request records, no inference; 56 legal actions per cell**.
 - Model sampling protocol prepared for qualification: **one identical request per seed/cell, no prompt-changing retry; invalid responses and transport errors are counted**.
 - Offline public-summary SHA-256 (source state, offset 0): `743cfd537ab44def43e4141278977ec8da6988c2b6bf992d9ba26f70b3b4ab0a`.
 - Offline public-summary SHA-256 (one-page continuation, offset 1): `5ad79806cd8000b6cb2e33f0058c1befffdb7ff0c519d834b17303e018cfa933`.
 - Offline public-summary SHA-256 (other book opened, offset 2): `15e93824101ea03215529f010039910589b734b4863787376ee7a106e11a5b3f`.
 
-The analyzer at `tools/analyze_sable_order_2x2.py` validates actual captured chat payloads, seed pairing, exact observation order, per-schema-group enum order, same-state wording/context, consistent model settings, and the recorded interleaved execution sequence. It reports per-cell action counts and paired factor/interactions with deterministic bootstrap intervals. Its tests use synthetic request records only; no synthetic model output is treated as behavioral evidence.
+The analyzer at `tools/analyze_sable_order_2x2.py` validates actual captured chat payloads, seed pairing, exact observation order, per-schema-group enum order, same-state wording/context, consistent model settings, and the recorded interleaved execution sequence. It reports per-cell action counts and paired factor/interactions with deterministic bootstrap intervals. Because seeds are reused across related states, it first averages each seed's contrasts across states and bootstraps seed clusters; state/seed rows are not treated as independent observations. Its tests use synthetic request records only; no synthetic model output is treated as behavioral evidence.
 - Model/GPU trials: **not run**.
 
 ## Resource check
 
-At 2026-12-23 20:01:51 PST, passive telemetry reported RTX 4090 utilization **22%** and **4,237 MiB / 24,564 MiB** in use. Samples at **20:24:02 PST** and **20:35:43 PST** reported **33% / 3,971 MiB** and **32% / 4,216 MiB**, respectively. Ollama showed no resident model at the samples. The 20:24 sample's compute PIDs resolved to `dwm.exe`, `GCC.exe`, `GBT_DL_LIB.exe`, and `IntelGraphicsSoftware.Overlay.exe`; later WDDM process enumeration included shell, browser, slicer and video applications, with some process paths unavailable. No process was stopped or changed. Samples above the existing 25% quiet-baseline limit are not clear. A YGGDRASIL world service and standalone Test Lab backend were also present; neither was touched. The owner primary and Brokkr Operations calendars were clear for 20:00–21:00 PST, but calendar availability does not establish GPU availability or reserve a current-hour block.
+At 2026-12-23 20:01:51 PST, passive telemetry reported RTX 4090 utilization **22%** and **4,237 MiB / 24,564 MiB** in use. Samples at **20:24:02**, **20:35:43**, and **20:37:43 PST** reported **33% / 3,971 MiB**, **32% / 4,216 MiB**, and **33% / 4,231 MiB**, respectively. Ollama showed no resident model at the samples. The 20:24 sample's compute PIDs resolved to `dwm.exe`, `GCC.exe`, `GBT_DL_LIB.exe`, and `IntelGraphicsSoftware.Overlay.exe`; later WDDM process enumeration included shell, browser, slicer and video applications, with some process paths unavailable. No process was stopped or changed. Samples above the existing 25% quiet-baseline limit are not clear. A YGGDRASIL world service and standalone Test Lab backend were also present; neither was touched. The owner primary and Brokkr Operations calendars were clear for both 20:00–21:00 and 21:00–22:00 PST when checked at 20:37; calendar availability does not establish GPU availability or reserve a current-hour block.
 
-No inference was started because the latest GPU sample was 32%, process details were incomplete, and no current-hour resource reservation/acknowledgment was received. RIGR was updated with the resource refusal and process names. Until a resource window is cleared, there are no `read_unread`, `next_page`, total-reading, other-action, or invalid-response outcome counts for the new 2×2.
+No inference was started because the latest GPU sample was 33%, process details were incomplete, and no current-hour resource reservation/acknowledgment was received. RIGR was updated with the resource refusal and process names. Until a resource window is cleared, there are no `read_unread`, `next_page`, total-reading, other-action, or invalid-response outcome counts for the new 2×2.
 
 ## Recommendation
 

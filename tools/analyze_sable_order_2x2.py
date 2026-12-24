@@ -165,7 +165,8 @@ def analyze(run_paths):
     if len(profiles) != 1:
         raise ValueError("Model profile changed across matched runs")
     state_summary = []
-    paired = {metric: {"observation_order": [], "decoder_enum_order": [], "interaction": []}
+    paired = {metric: {"observation_order": defaultdict(list),
+                       "decoder_enum_order": defaultdict(list), "interaction": defaultdict(list)}
               for metric in METRICS}
     for label, summary, indexed, _ in runs:
         seed_sets = [set(indexed.get(cell, {})) for cell in CELLS]
@@ -206,20 +207,28 @@ def analyze(run_paths):
             for metric in METRICS:
                 if any(item[metric] is None for item in (a, b, c, d)):
                     continue
-                paired[metric]["observation_order"].append(((b[metric] - a[metric]) + (d[metric] - c[metric])) / 2)
-                paired[metric]["decoder_enum_order"].append(((c[metric] - a[metric]) + (d[metric] - b[metric])) / 2)
-                paired[metric]["interaction"].append(d[metric] - b[metric] - c[metric] + a[metric])
+                paired[metric]["observation_order"][seed].append(
+                    ((b[metric] - a[metric]) + (d[metric] - c[metric])) / 2)
+                paired[metric]["decoder_enum_order"][seed].append(
+                    ((c[metric] - a[metric]) + (d[metric] - b[metric])) / 2)
+                paired[metric]["interaction"][seed].append(
+                    d[metric] - b[metric] - c[metric] + a[metric])
         state_summary.append({"evidence_directory": label,
                               "state_variant": summary.get("state_variant", "unknown"),
                               "matched_seeds": len(seed_sets[0]), "conditions": state_counts})
     effects = {}
     for metric, contrasts in paired.items():
         effects[metric] = {}
-        for effect, values in contrasts.items():
+        for effect, clusters in contrasts.items():
+            # The same model seed is intentionally reused across related saved
+            # states. Average those state-specific contrasts first, then
+            # bootstrap over seed clusters so related states do not inflate n.
+            values = [_mean(clusters[seed]) for seed in sorted(clusters)]
             rng_seed = int.from_bytes(hashlib.sha256(f"{metric}:{effect}".encode()).digest()[:4], "big")
             effects[metric][effect] = {"paired_blocks": len(values), "mean_difference": _mean(values),
                                        "bootstrap_95_percent_interval": _bootstrap_ci(
-                                           values, seed=rng_seed)}
+                                           values, seed=rng_seed),
+                                       "unit": "paired seed cluster averaged across saved states"}
     model, context, output_tokens, temperature, thinking = next(iter(profiles))
     return {"format": "sable-reading-order-2x2-analysis-v1",
             "source_snapshot_sha256": next(iter(source_hashes)),

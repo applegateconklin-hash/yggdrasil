@@ -68,6 +68,17 @@ class SableOrderAnalysisTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Actual Ollama request"):
                 analyze([root])
 
+    def test_uncertainty_clusters_reused_seeds_across_related_states(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            first = Path(temporary) / "state-a"
+            second = Path(temporary) / "state-b"
+            self._write_run(first)
+            self._write_run(second)
+            result = analyze([first, second])
+            effect = result["effects"]["total_reading"]["observation_order"]
+            self.assertEqual(effect["paired_blocks"], 2)
+            self.assertEqual(effect["unit"], "paired seed cluster averaged across saved states")
+
 
 if __name__ == "__main__":
     unittest.main()
