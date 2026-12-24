@@ -2,7 +2,7 @@
 
 ## Disposition
 
-**BLOCKED for model-effect conclusions; PASS for the isolated fixture and request-preparation checks.** No application action ordering was changed or installed. No Sable live world was opened or modified.
+**Completed diagnostic; no production change recommended.** The corrected matched model comparison and short opt-in candidate check completed. The candidate remains uninstalled. No Sable live world was opened or modified.
 
 ## Source and fixture
 
@@ -39,16 +39,74 @@ The initial 2×2 driver recorded a seed in its diagnostic structure but did not 
 The analyzer at `tools/analyze_sable_order_2x2.py` validates actual captured chat payloads, seed pairing, exact observation order, per-schema-group enum order, same-state wording/context, consistent model settings, and the recorded interleaved execution sequence. It reports per-cell action counts and paired factor/interactions with deterministic bootstrap intervals. Because seeds are reused across related states, it first averages each seed's contrasts across states and bootstraps seed clusters; state/seed rows are not treated as independent observations. Its tests use synthetic request records only; no synthetic model output is treated as behavioral evidence.
 - Model/GPU trials: **not run**.
 
-## Resource check
+## Completed matched model comparison and neutral-order candidate
 
-At 2026-12-23 20:01:51 PST, passive telemetry reported RTX 4090 utilization **22%** and **4,237 MiB / 24,564 MiB** in use. Samples at **20:24:02**, **20:35:43**, and **20:37:43 PST** reported **33% / 3,971 MiB**, **32% / 4,216 MiB**, and **33% / 4,231 MiB**, respectively. A later sample at **20:44:02 PST** briefly read 14%, followed by 17% at **20:44:30**; this was not stable clearance. The authoritative read-only `stable_gpu_baseline()` probe then failed closed at **33% utilization**, with **20,156 MiB free of 24,564 MiB** (minimum 18,432 MiB), before any model/service check. At **20:46:04 PST**, telemetry was still **29% / 4,459 MiB**. Separate `ollama ps` checks showed no resident model. Process identities were resolved, including `dwm.exe`, `GCC.exe`, `GBT_DL_LIB.exe`, and `IntelGraphicsSoftware.Overlay.exe`; visible desktop processes included browsers, OrcaSlicer and Video.UI, and several paths were unavailable. No process was stopped or changed. Samples above the existing 25% quiet-baseline limit are not clear. A YGGDRASIL world service and standalone Test Lab backend were also present; neither was touched. The owner primary and Brokkr Operations calendars were clear for both 20:00–21:00 and 21:00–22:00 PST when checked at 20:37; calendar availability does not establish GPU availability or reserve a current-hour block.
+### Source and run integrity
 
-No inference was started because the latest GPU sample was 29%, the stable baseline refused at 33%, and no current-hour resource reservation/acknowledgment was received. RIGR was updated with the probe refusal and process identities. Until a resource window is cleared, there are no `read_unread`, `next_page`, total-reading, other-action, or invalid-response outcome counts for the new 2×2.
+- The event-3842 SQLite snapshot remained read-only and its post-run SHA-256 matches the sealed source: `bd119a71808db702d24f0355bb38597e10a151e64f93067e204d0c12b241f90c`.
+- The three evaluated states were the source snapshot, one legal `next_page` continuation, and one legal other-book read. They are **three related states from one resident history**, not three independent histories.
+- The corrected 2×2 completed 96 of 96 requests (24 per factorial cell, eight paired model seeds in each of three related states), with 56 offered actions per decision, no invalid responses, and no inference errors. The actual captured Ollama requests include each observation map, output schema and enum ordering, model seed, context/output limits, temperature and thinking mode.
+- All actual requests used `qwen3.8:27b`, context 4096, maximum output 640, temperature 0.65 and thinking disabled. Ollama was 0.40.25. The local tag digest read back in the same qualification window was `aaee06c39dcf2437cde036998d960e1fc1494b8191be7cc9657d01e509097813`.
+- The 2×2 run folders were written 21:09:45–21:12:13 PST; the 24-request neutral-order candidate folders were written 21:30:26–21:31:26 PST. The 9:00–10:00 p.m. PST operations reservation was released after testing. The model was no longer resident afterward. No processes were stopped. A later passive GPU sample was 41%; no further GPU work was attempted.
+- The first 64 model requests (source and next-page states, before schema-group canonicalization) are preserved as a **confounded pilot** and excluded from every result below. Their observation reversal also reordered `anyOf` schema groups. The harness now canonicalizes group order so the observation factor cannot silently change decoder group ordering.
 
-### Current-hour recheck, 2026-12-23
+### 2×2 results
 
-A private Brokkr Operations reservation was created for 20:52–21:00 PST; a calendar readback confirmed the event and the owner primary calendar had no overlapping event. A fresh authoritative `stable_gpu_baseline()` probe passed shortly before 20:54 PST: RTX 4090 utilization was 20%, 4,285 MiB used / 20,279 MiB free of 24,564 MiB, with three stable samples. No process was stopped. At 20:54:43 PST, the harness's no-new-decision boundary (125 seconds before the 21:00 reservation end) was only 42 seconds away. That did not leave enough time to run all 96 matched requests and retain the planned restoration margin. No model inference or trial request was launched. The unused reservation was quietly deleted and a bounded calendar search confirmed it was gone. This is a time-window deferral after a passing preflight, not a GPU-resource refusal; it produced no behavioral outcomes and does not change the recommendation below.
+Counts below aggregate the three related states, so each cell has 24 decisions:
 
-## Recommendation
+| Observation order | Decoder enum order | read_unread | next_page | Total reading | Other actions | Invalid / errors |
+|---|---|---:|---:|---:|---:|---:|
+| Normal | Normal | 11 | 4 | 15 | 9 | 0 / 0 |
+| Normal | Reversed | 11 | 4 | 15 | 9 | 0 / 0 |
+| Reversed | Normal | 18 | 2 | 20 | 4 | 0 / 0 |
+| Reversed | Reversed | 18 | 2 | 20 | 4 | 0 / 0 |
 
-**No application change.** The three related disposable states prove the factors can be independently manipulated across the original event-3842 observation, a one-page continuation, and another opened book, without changing legal choices within any state. No 2×2 model outcomes have been qualified. Keep the current resident action presentation unchanged. Resume only after a current GPU-hour reservation is confirmed and resource clearance is established. Any results must be described as three related states from one source history, not independent resident histories.
+The other-action counts were `idle=3, reflect=4, rest=2` under normal observation order and `idle=2, reflect=1, rest=1` under reversed observation order. No other action categories were selected.
+
+Effects are paired by model seed and averaged over the three related states before bootstrapping eight seed clusters. Positive observation-order differences mean reversed minus normal; decoder differences mean reversed enum minus normal. Intervals are descriptive bootstrap 95% intervals for this small experiment:
+
+| Metric | Observation-order difference | Decoder-enum difference | Interaction |
+|---|---:|---:|---:|
+| `read_unread` | +0.292 [ +0.083, +0.500 ] | 0.000 [0, 0] | 0.000 [0, 0] |
+| `next_page` | −0.083 [ −0.250, +0.083 ] | 0.000 [0, 0] | 0.000 [0, 0] |
+| Total reading | +0.208 [ +0.083, +0.292 ] | 0.000 [0, 0] | 0.000 [0, 0] |
+| Other actions | −0.208 [ −0.292, −0.083 ] | 0.000 [0, 0] | 0.000 [0, 0] |
+
+Differences are proportions per decision (for example, +0.208 is +20.8 percentage points). The signal is concentrated in unread-book opening: reversing observation order increased `read_unread`; sequential `next_page` changed less, with an interval that includes zero. Decoder enum reversal and the interaction had no observed effect in these 24 paired decisions per cell. Within-state total-reading differences were +3/8 in the source state, +3/8 after a new page, and −1/8 after opening another book. This context variation and single-history lineage limit generalization.
+
+### Candidate implementation and short model check
+
+The isolated branch now has an opt-in `candidate_action_order_seed` hook. It deterministically hashes the presentation seed, resident identity and world tick to reorder the offered-choice mapping. It preserves all 56 action IDs and their wording. Decoder schema groups are canonicalized independently of mapping insertion order; the candidate does not remove or suppress reading, movement, reflection or any other action. The constructor default is `None`, so the candidate order is not enabled by default or stored as a production setting.
+
+Focused candidate tests verified repeatability, changing order across seeds, exact action-set and wording preservation, identical non-choice context, and canonical schema-group structure. The full CPU suite after implementation ran **385 tests: 385 passed, 8 skipped, 0 failed**; the focused Sable suite ran **14 passed**.
+
+A short matched candidate check used the same model settings and model seeds 1–8 in each related state, with separate presentation seeds 10001–10008. It completed 24/24 requests, with all 56 legal actions in every request and no invalid responses or inference errors:
+
+| Candidate state | read_unread | next_page | Total reading | Other actions |
+|---|---:|---:|---:|---:|
+| Source | 2 | 1 | 3/8 | 5 |
+| After `next_page` | 2 | 2 | 4/8 | 4 |
+| After other-book read | 5 | 1 | 6/8 | 2 |
+| Aggregate | 9 | 4 | 13/24 | 11 |
+
+Aggregate candidate total reading (13/24) was two decisions below the normal-order factorial cell (15/24) and seven below the reversed-order cell (20/24). This is descriptive only; it is not evidence that the candidate improves behavior or should target a lower reading rate. Its short model check shows that a reproducible, changing action order can run with all choices preserved. It does not establish general neutrality across residents, histories or longer decision sequences.
+
+### Final recommendation
+
+**Change supported for isolated candidate evaluation; no production activation.** The verified result is an observation-order effect, not a decoder-enum effect. Keep the neutral-order implementation isolated for further qualification; do not select a fixed ordering to increase or decrease reading, and do not enable the candidate in Sable or any other live world. The existing run is a small single-history diagnostic, not a broad behavioral qualification.
+
+### Evidence integrity
+
+The full per-decision requests and responses remain in private local evidence under `D:\YGGDRASIL\data\qualification`; they are not included in Git because they contain resident observation context. SHA-256 values:
+
+| Private artifact | SHA-256 |
+|---|---|
+| 2×2 source-state requests | `9f9c62cbe86ffd652a3e8a91a5462a11b3dda28aa00d56c71f9539259c60d061` |
+| 2×2 next-page-state requests | `23c281c148202a609e7f464f59450cedbdb034059ee3cd09e402493a0cb9f49a` |
+| 2×2 other-book-state requests | `89ae1b557111b66ca2fb06cd50a755fd6aeea11dc6b70cb045aaade91b774364f` |
+| 2×2 sanitized analysis JSON | `6c04908582cdc29e70035dc992decd5498f7b3d4ea4b1408b1acf54aeeee66a5` |
+| Candidate source-state requests | `7cd15b1eed35fbadd4ec4e6cf1b71e9f98b81554f7ecd56822b4cd491684c6d4` |
+| Candidate next-page-state requests | `3383548f8174dd51b66af4f2ca764bd64d9dc5e718ca0356adbee7d3d03b24b0` |
+| Candidate other-book-state requests | `79d915935cd07e947049745a02b03b090ecf651aa19ba7b2a9ae4417c7ef7833` |
+
+The confounded 64-request pilot is also retained separately and is not part of these hashes or counts.

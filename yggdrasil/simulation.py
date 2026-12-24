@@ -1,5 +1,6 @@
 """Simulation clock, cognition scheduler and owner capabilities."""
 
+import hashlib
 import json
 import math
 import threading
@@ -59,12 +60,24 @@ class ObservationBudgetExceeded(ValueError):
     """The offered choices and authoritative context cannot fit the byte cap."""
 
 
+def neutral_action_order(choices, *, seed, resident_id, tick):
+    """Deterministically permute offered choices without changing their content."""
+    if (type(seed) is not int or not isinstance(resident_id, str)
+            or isinstance(tick, bool) or not isinstance(tick, (int, float))
+            or not math.isfinite(tick)):
+        raise ValueError("Neutral action ordering requires an integer seed, finite world tick and resident identity.")
+    context = f"ygg-action-order-v1\0{seed}\0{resident_id}\0{tick}".encode("utf-8")
+    ordered = sorted(choices, key=lambda action: (
+        hashlib.sha256(context + b"\0" + action.encode("utf-8")).digest(), action))
+    return {action: choices[action] for action in ordered}
+
+
 class Simulation:
     def __init__(self, store, provider, archive, *, clock=time.monotonic, sky_settings=None,
                  sky_factory=Sky, research_settings=None, research_factory=Research, held=False,
                  controlled=False, inference_latency=None, opportunities_enabled=True,
                  decision_guard=None, inference_broker=None, installation_id="local", compute_runtime=None,
-                 compute_admission=None):
+                 compute_admission=None, candidate_action_order_seed=None):
         self.store, self.provider, self.archive = store, provider, archive
         self.held = held
         self.controlled = controlled
@@ -77,6 +90,9 @@ class Simulation:
         if type(opportunities_enabled) is not bool:
             raise ValueError("Opportunity projection must be enabled or disabled explicitly.")
         self.opportunities_enabled = opportunities_enabled
+        if candidate_action_order_seed is not None and type(candidate_action_order_seed) is not int:
+            raise ValueError("Candidate action-order seed must be an integer or None.")
+        self.candidate_action_order_seed = candidate_action_order_seed
         self.controlled_inference_seconds = 0.0
         self.controlled_activity_seconds = 0.0
         self.controlled_scheduler_wait_seconds = 0.0
@@ -558,6 +574,9 @@ class Simulation:
             companion.save(db, self.pet)
         choices = offer(state, db, self.store, self.archive, self.habitat, self.presence, self.research,
                         self.ecology.animals, self.world_definition)
+        if self.candidate_action_order_seed is not None:
+            choices = neutral_action_order(choices, seed=self.candidate_action_order_seed,
+                                           resident_id=self.resident_id, tick=state["tick"])
         observation = self.observation(db, state, choices, remember_scene=True)
         context = context_summary(observation, choices, state["place"]) if self.diagnostics.enabled else None
         self.busy = True

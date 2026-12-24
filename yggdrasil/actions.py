@@ -282,13 +282,19 @@ def schema(choices):
         fields = sorted(REQUIRED.get(kind, set()))
         optional = sorted(OPTIONAL.get(kind, set()))
         groups.setdefault((tuple(fields), tuple(optional)), []).append(choice)
-    return {"anyOf": [
+    alternatives = [
         {"type": "object", "properties": {
             "choice": {"type": "string", "enum": options},
             **{field: FIELDS[field] for field in (*fields, *optional)},
         }, "required": ["choice", *fields], "additionalProperties": False}
         for (fields, optional), options in groups.items()
-    ]}
+    ]
+    # Group order must not change as a side effect of offered-action insertion
+    # order. The enum order within each group remains independently controlled.
+    alternatives.sort(key=lambda group: (
+        tuple(sorted(key for key in group["properties"] if key != "choice")),
+        tuple(sorted(group["required"]))))
+    return {"anyOf": alternatives}
 
 
 @dataclass

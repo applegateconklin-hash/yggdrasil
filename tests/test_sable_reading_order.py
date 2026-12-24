@@ -1,12 +1,43 @@
 import unittest
 from pathlib import Path
 
-from tools.qualify_sable_reading_choices import condition_schedule, fixture, ordered_schema
+from tools.analyze_sable_order_2x2 import _schema_shape
+from tools.qualify_sable_reading_choices import (bounded_request_timeout, condition_schedule,
+                                                  fixture, ordered_schema)
 from yggdrasil.actions import schema
 from yggdrasil.inference import Ollama
+from yggdrasil.simulation import neutral_action_order
 
 
 SNAPSHOT = Path(r"D:\YGGDRASIL\data\qualification\sable-reading-choices\sable-snapshot.sqlite3")
+
+
+class SableDeadlineTests(unittest.TestCase):
+    def test_inference_timeout_stays_before_restoration_margin(self):
+        # cutoff=300 and restore margin=125 gives a no-new-request boundary at
+        # 175. At 160, a 30 second configured timeout is bounded to 14 seconds.
+        self.assertEqual(bounded_request_timeout(30, 300, now=160), 14)
+
+    def test_request_is_refused_when_less_than_one_second_remains(self):
+        with self.assertRaisesRegex(TimeoutError, "[Rr]estoration margin"):
+            bounded_request_timeout(30, 300, now=174.1)
+
+
+class NeutralActionOrderTests(unittest.TestCase):
+    def test_seeded_order_is_reproducible_and_preserves_every_offer(self):
+        choices = {f"action-{index:02d}": f"description-{index}" for index in range(56)}
+        ordered = neutral_action_order(choices, seed=7, resident_id="resident-test", tick=120)
+        repeat = neutral_action_order(choices, seed=7, resident_id="resident-test", tick=120)
+        next_decision = neutral_action_order(choices, seed=7, resident_id="resident-test", tick=121)
+        self.assertEqual(list(ordered), list(repeat))
+        self.assertNotEqual(list(ordered), list(next_decision))
+        self.assertEqual(set(ordered), set(choices))
+        self.assertEqual(ordered, {key: choices[key] for key in ordered})
+
+    def test_invalid_candidate_seed_fails_closed(self):
+        with self.assertRaises(ValueError):
+            neutral_action_order({"reflect": "Reflect."}, seed=True,
+                                 resident_id="resident-test", tick=1)
 
 
 @unittest.skipUnless(SNAPSHOT.is_file(), "private event-3842 snapshot is not present")
@@ -58,6 +89,27 @@ class SableOrderFixtureTests(unittest.TestCase):
                 serialized = group["properties"]["choice"]["enum"]
                 self.assertEqual(serialized, sorted(serialized, key=position.__getitem__))
 
+    def test_observation_reversal_does_not_reorder_decoder_schema_groups(self):
+        _, _, variants = fixture(SNAPSHOT)
+        schemas = {name: ordered_schema(cell["observation"]["choices"], cell["enum_order"])
+                   for name, cell in variants.items()}
+        normal = "observation_normal__decoder_normal"
+        observation_reversed = "observation_reversed__decoder_normal"
+        decoder_reversed = "observation_normal__decoder_reversed"
+        self.assertEqual(schemas[normal], schemas[observation_reversed])
+        for name, value in schemas.items():
+            self.assertEqual(_schema_shape(value), _schema_shape(schemas[normal]), name)
+        normal_groups = schemas[normal]["anyOf"]
+        reverse_groups = schemas[decoder_reversed]["anyOf"]
+        self.assertEqual(len(normal_groups), len(reverse_groups))
+        for left, right in zip(normal_groups, reverse_groups):
+            self.assertEqual({k: v for k, v in left.items() if k != "properties"},
+                             {k: v for k, v in right.items() if k != "properties"})
+            self.assertEqual({k: v for k, v in left["properties"].items() if k != "choice"},
+                             {k: v for k, v in right["properties"].items() if k != "choice"})
+            self.assertEqual(right["properties"]["choice"]["enum"],
+                             list(reversed(left["properties"]["choice"]["enum"])))
+
     def test_second_disposable_state_uses_a_legal_next_page_action(self):
         _, source_choices, source = fixture(SNAPSHOT)
         next_page = "next_page:library-001-pg-20763"
@@ -70,6 +122,24 @@ class SableOrderFixtureTests(unittest.TestCase):
                          base_doc["current_reading_or_document"]["page"] + 1)
         self.assertEqual(derived_doc["recent_outcomes"][0]["action"], next_page)
         self.assertEqual(derived_doc["recent_outcomes"][0]["new_passage"], True)
+
+    def test_neutral_order_candidate_changes_order_only(self):
+        baseline_config, baseline_choices, baseline = fixture(SNAPSHOT)
+        candidate_config, candidate_choices, candidate = fixture(SNAPSHOT, action_order_seed=17)
+        repeat_config, repeat_choices, repeat = fixture(SNAPSHOT, action_order_seed=17)
+        base_doc = baseline["observation_normal__decoder_normal"]["observation"]
+        candidate_cell = candidate["observation_normal__decoder_normal"]
+        repeated_cell = repeat["observation_normal__decoder_normal"]
+        candidate_doc = candidate_cell["observation"]
+        self.assertEqual(candidate_config, baseline_config)
+        self.assertEqual(repeat_config, baseline_config)
+        self.assertEqual(set(candidate_choices), set(baseline_choices))
+        self.assertEqual(candidate_choices, baseline_choices)
+        self.assertNotEqual(list(candidate_doc["choices"]), list(base_doc["choices"]))
+        self.assertEqual(candidate_doc["choices"], repeated_cell["observation"]["choices"])
+        self.assertEqual({k: v for k, v in candidate_doc.items() if k != "choices"},
+                         {k: v for k, v in base_doc.items() if k != "choices"})
+        self.assertEqual(candidate_cell["enum_order"], list(candidate_doc["choices"]))
 
     def test_paired_seed_reaches_actual_ollama_chat_options(self):
         class CapturingOllama(Ollama):

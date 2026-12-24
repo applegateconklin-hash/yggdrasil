@@ -51,13 +51,31 @@ def compact_choices(choices):
 def ordered_schema(choices, enum_order):
     value = schema(choices)
     position = {choice: index for index, choice in enumerate(enum_order)}
+    # `schema()` preserves first-seen group order, which would otherwise make
+    # observation-map reversal silently reorder decoder alternatives too.
+    # Canonicalize groups by their non-choice fields so only the explicit
+    # decoder factor changes enum order.
+    value["anyOf"].sort(key=lambda group: (
+        tuple(sorted(key for key in group["properties"] if key != "choice")),
+        tuple(sorted(group["required"]))))
     for group in value["anyOf"]:
         enum = group["properties"]["choice"]["enum"]
         enum.sort(key=position.__getitem__)
     return value
 
 
-def fixture(snapshot, advance_action=None):
+def bounded_request_timeout(configured_timeout, cutoff, *, now=None, restore_margin=125):
+    """Bound an inference request so it cannot consume the restoration margin."""
+    current = time.time() if now is None else now
+    remaining = cutoff - restore_margin - current
+    # Keep at least one full second before the no-new-request boundary. The
+    # requests timeout is integer seconds, so rounding down alone is not enough.
+    if remaining <= 1:
+        raise TimeoutError("Restoration margin reached before next inference request")
+    return min(configured_timeout, int(remaining) - 1)
+
+
+def fixture(snapshot, advance_action=None, action_order_seed=None):
     """Prepare an isolated state, optionally deriving it through one legal action.
 
     The source is never opened writable. A derived state is created only after
@@ -69,14 +87,15 @@ def fixture(snapshot, advance_action=None):
         with closing(sqlite3.connect("file:" + snapshot.resolve().as_posix() + "?mode=ro", uri=True)) as source:
             with closing(sqlite3.connect(copied)) as target:
                 source.backup(target)
-        return _fixture_on_copy(copied, advance_action)
+        return _fixture_on_copy(copied, advance_action, action_order_seed)
 
 
-def _fixture_on_copy(snapshot, advance_action=None):
+def _fixture_on_copy(snapshot, advance_action=None, action_order_seed=None):
     with closing(Store(snapshot, create=False)) as store:
         sim = Simulation(store, NoInference(), LocalArchive(store),
                          clock=VirtualClock(store.state(store.db)["tick"]),
-                         held=True, controlled=True)
+                         held=True, controlled=True,
+                         candidate_action_order_seed=action_order_seed)
         try:
             with store.transaction() as db:
                 state = store.state(db)
@@ -140,11 +159,11 @@ def condition_schedule(ordered, seed_index, order_offset=0):
 
 
 def run(snapshot, output, execute, repeats, cutoff=None, reverse_blocks=False,
-        advance_action=None, order_offset=0):
+        advance_action=None, order_offset=0, action_order_seed=None):
     if "data/qualification" not in output.resolve().as_posix().lower():
         raise ValueError("Private output must be under data/qualification")
     output.mkdir(parents=True, exist_ok=True)
-    config, choices, variants = fixture(snapshot, advance_action)
+    config, choices, variants = fixture(snapshot, advance_action, action_order_seed)
     config = dict(config)
     private = output / "private-requests.jsonl"
     if private.exists():
@@ -175,8 +194,8 @@ def run(snapshot, output, execute, repeats, cutoff=None, reverse_blocks=False,
             offers = list(doc["choices"])
             enum_order = cell["enum_order"]
             result = per_condition[name]
-            if execute and time.time() >= cutoff - 125:
-                raise TimeoutError("Hard cutoff margin reached before next decision")
+            request_timeout = (bounded_request_timeout(config["timeout"], cutoff)
+                               if execute else None)
             decision = uuid.uuid4().hex
             output_schema = ordered_schema(doc["choices"], enum_order)
             request = {"model": config["model"], "system": SYSTEM,
@@ -197,7 +216,10 @@ def run(snapshot, output, execute, repeats, cutoff=None, reverse_blocks=False,
                     item["attempts"].append({"attempt": attempt + 1, "system": system})
                     provider.attempt_record = item["attempts"][-1]
                     try:
-                        config["timeout"] = min(config["timeout"], max(1, int(cutoff - time.time() - 10)))
+                        # Recompute immediately before inference; requests may
+                        # have been spent serializing the captured payload.
+                        config["timeout"] = bounded_request_timeout(
+                            config["timeout"], cutoff)
                         request_config = {**config, "seed": seed}
                         proposal, metrics = provider.complete(system, observation, output_schema, request_config)
                         choice = proposal.get("choice") if isinstance(proposal, dict) else None
