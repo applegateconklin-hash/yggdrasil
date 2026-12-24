@@ -45,6 +45,10 @@ At 2026-12-23 20:01:51 PST, passive telemetry reported RTX 4090 utilization **22
 
 No inference was started because the latest GPU sample was 29%, the stable baseline refused at 33%, and no current-hour resource reservation/acknowledgment was received. RIGR was updated with the probe refusal and process identities. Until a resource window is cleared, there are no `read_unread`, `next_page`, total-reading, other-action, or invalid-response outcome counts for the new 2×2.
 
+### Current-hour recheck, 2026-12-23
+
+A private Brokkr Operations reservation was created for 20:52–21:00 PST; a calendar readback confirmed the event and the owner primary calendar had no overlapping event. A fresh authoritative `stable_gpu_baseline()` probe passed shortly before 20:54 PST: RTX 4090 utilization was 20%, 4,285 MiB used / 20,279 MiB free of 24,564 MiB, with three stable samples. No process was stopped. At 20:54:43 PST, the harness's no-new-decision boundary (125 seconds before the 21:00 reservation end) was only 42 seconds away. That did not leave enough time to run all 96 matched requests and retain the planned restoration margin. No model inference or trial request was launched. The unused reservation was quietly deleted and a bounded calendar search confirmed it was gone. This is a time-window deferral after a passing preflight, not a GPU-resource refusal; it produced no behavioral outcomes and does not change the recommendation below.
+
 ## Recommendation
 
 **No application change.** The three related disposable states prove the factors can be independently manipulated across the original event-3842 observation, a one-page continuation, and another opened book, without changing legal choices within any state. No 2×2 model outcomes have been qualified. Keep the current resident action presentation unchanged. Resume only after a current GPU-hour reservation is confirmed and resource clearance is established. Any results must be described as three related states from one source history, not independent resident histories.
