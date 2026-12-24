@@ -48,6 +48,15 @@ def compact_choices(choices):
             for key in choices}
 
 
+def ordered_schema(choices, enum_order):
+    value = schema(choices)
+    position = {choice: index for index, choice in enumerate(enum_order)}
+    for group in value["anyOf"]:
+        enum = group["properties"]["choice"]["enum"]
+        enum.sort(key=position.__getitem__)
+    return value
+
+
 def fixture(snapshot):
     with tempfile.TemporaryDirectory(prefix="sable-reading-fixture-") as temporary:
         copied = Path(temporary) / "world.sqlite3"
@@ -73,35 +82,33 @@ def _fixture_on_copy(snapshot):
     base = json.loads(frame)
     if set(base["choices"]) != set(choices):
         raise AssertionError("Prepared legal offers differ")
-    variants = {"normal": base}
-
-    def add(name, edit):
+    original_order = list(base["choices"])
+    reversed_order = list(reversed(original_order))
+    variants = {}
+    for observation_reversed, decoder_reversed in ((False, False), (True, False),
+                                                    (False, True), (True, True)):
+        name = f"observation_{'reversed' if observation_reversed else 'normal'}__decoder_{'reversed' if decoder_reversed else 'normal'}"
         doc = json.loads(json.dumps(base, ensure_ascii=False))
-        edit(doc)
-        if set(doc["choices"]) != set(choices):
-            raise AssertionError(f"{name} changed legal choices")
-        variants[name] = doc
-
-    add("reverse_order", lambda doc: doc.__setitem__("choices", dict(reversed(list(doc["choices"].items())))))
-    add("balanced_wording", lambda doc: doc.__setitem__("choices", compact_choices(doc["choices"])))
-    add("without_current_reading", lambda doc: doc.__setitem__("current_reading_or_document", None))
-    if base.get("recent_events"):
-        add("without_recent_events", lambda doc: doc.__setitem__("recent_events", []))
-    if base.get("recalled_memory"):
-        add("without_recalled_memory", lambda doc: doc.__setitem__("recalled_memory", []))
-    if "cognitive" in base:
-        for section in ("episodic_memory", "semantic_memory", "journal"):
-            if base["cognitive"].get(section):
-                add("without_" + section, lambda doc, section=section: doc["cognitive"].__setitem__(section, []))
-    for name, doc in variants.items():
-        changed = [key for key in base if doc.get(key) != base[key]]
-        if name == "reverse_order":
-            if list(doc["choices"]) != list(reversed(list(base["choices"]))):
-                raise AssertionError("Order variant did not reverse offers")
-        elif name != "normal" and len(changed) != 1:
-            raise AssertionError(f"{name} changed multiple sections: {changed}")
-        if name == "normal" and changed:
-            raise AssertionError("Normal fixture changed")
+        if observation_reversed:
+            doc["choices"] = {key: base["choices"][key] for key in reversed_order}
+        enum_order = reversed_order if decoder_reversed else original_order
+        if set(doc["choices"]) != set(choices) or len(doc["choices"]) != len(choices):
+            raise AssertionError(f"{name} changed the legal action set")
+        if any(doc["choices"][key] != base["choices"][key] for key in original_order):
+            raise AssertionError(f"{name} changed action wording")
+        variants[name] = {"observation": doc, "enum_order": enum_order,
+                          "observation_reversed": observation_reversed,
+                          "decoder_reversed": decoder_reversed}
+    for item in variants.values():
+        doc = item["observation"]
+        assert set(doc["choices"]) == set(base["choices"])
+        assert {k: doc["choices"][k] for k in original_order} == base["choices"]
+        assert set(item["enum_order"]) == set(original_order)
+        expected = reversed_order if item["decoder_reversed"] else original_order
+        assert item["enum_order"] == expected
+        for key in base:
+            if key != "choices":
+                assert doc[key] == base[key], f"Non-order context changed: {key}"
     return config, choices, variants
 
 
@@ -130,19 +137,24 @@ def run(snapshot, output, execute, repeats, cutoff=None, reverse_blocks=False):
     ordered = list(variants.items())
     if reverse_blocks:
         ordered.reverse()
-    for name, doc in ordered:
+    for name, cell in ordered:
+        doc = cell["observation"]
         # Serialization is the actual user message sent to Ollama, including key order.
         observation = json.dumps(doc, ensure_ascii=False, separators=(",", ":"))
         offers = list(doc["choices"])
+        enum_order = cell["enum_order"]
         result = Counter()
         for repeat in range(repeats if execute else 1):
             if execute and time.time() >= cutoff - 125:
                 raise TimeoutError("Hard cutoff margin reached before next decision")
             decision = uuid.uuid4().hex
+            output_schema = ordered_schema(doc["choices"], enum_order)
+            seed = repeat + 1
             request = {"model": config["model"], "system": SYSTEM,
-                       "observation": observation, "output_schema": schema(doc["choices"]),
+                       "observation": observation, "output_schema": output_schema,
                        "options": {"num_ctx": config["context"], "num_predict": config["tokens"],
-                                   "temperature": 0.65}, "offer_order": offers,
+                                   "temperature": 0.65, "seed": seed},
+                       "observation_order": offers, "decoder_enum_order": enum_order,
                        "memory_exposure": {key: doc.get(key) for key in ("recalled_memory", "cognitive", "recent_events")}}
             item = {"decision_id": decision, "condition": name, "repeat": repeat,
                     "request": request, "attempts": []}
@@ -155,7 +167,7 @@ def run(snapshot, output, execute, repeats, cutoff=None, reverse_blocks=False):
                     provider.attempt_record = item["attempts"][-1]
                     try:
                         config["timeout"] = min(config["timeout"], max(1, int(cutoff - time.time() - 10)))
-                        proposal, metrics = provider.complete(system, observation, schema(doc["choices"]), config)
+                        proposal, metrics = provider.complete(system, observation, output_schema, config)
                         choice = proposal.get("choice") if isinstance(proposal, dict) else None
                         item["attempts"][-1].update({"response": proposal, "metrics": metrics,
                                                        "latency_ms": round((time.perf_counter()-started)*1000, 1),
@@ -174,8 +186,9 @@ def run(snapshot, output, execute, repeats, cutoff=None, reverse_blocks=False):
         summary["conditions"][name] = {"legal_count": len(offers),
                                        "same_legal_set": set(offers) == set(choices),
                                        "request_sha256": hashlib.sha256(observation.encode()).hexdigest(),
-                                       "changed_sections": (["choices.order"] if name == "reverse_order" else
-                                                            [key for key in doc if doc.get(key) != variants["normal"].get(key)]),
+                                       "observation_order": offers, "decoder_enum_order": enum_order,
+                                       "changed_sections": ["observation.choices.order"] * cell["observation_reversed"] +
+                                                           ["decoder.enum.order"] * cell["decoder_reversed"],
                                        "outcomes": dict(result)}
     (output / "public-summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary

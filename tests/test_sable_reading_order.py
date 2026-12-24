@@ -1,0 +1,47 @@
+import unittest
+from pathlib import Path
+
+from tools.qualify_sable_reading_choices import fixture, ordered_schema
+from yggdrasil.actions import schema
+
+
+SNAPSHOT = Path(r"D:\YGGDRASIL\data\qualification\sable-reading-choices\sable-snapshot.sqlite3")
+
+
+@unittest.skipUnless(SNAPSHOT.is_file(), "private event-3842 snapshot is not present")
+class SableOrderFixtureTests(unittest.TestCase):
+    def test_two_by_two_keeps_actions_words_and_context_identical(self):
+        config, choices, variants = fixture(SNAPSHOT)
+        self.assertEqual(len(choices), 56)
+        self.assertEqual(len(variants), 4)
+        baseline = variants["observation_normal__decoder_normal"]["observation"]
+        base_words = baseline["choices"]
+        base_context = {k: v for k, v in baseline.items() if k != "choices"}
+        for cell in variants.values():
+            self.assertEqual(set(cell["observation"]["choices"]), set(choices))
+            self.assertEqual(cell["observation"]["choices"], base_words)
+            self.assertEqual({k: v for k, v in cell["observation"].items() if k != "choices"}, base_context)
+            self.assertEqual(set(cell["enum_order"]), set(choices))
+
+    def test_factors_change_only_their_declared_order_surface(self):
+        _, choices, variants = fixture(SNAPSHOT)
+        normal = variants["observation_normal__decoder_normal"]
+        rev_obs = variants["observation_reversed__decoder_normal"]
+        rev_enum = variants["observation_normal__decoder_reversed"]
+        both = variants["observation_reversed__decoder_reversed"]
+        self.assertEqual(list(normal["observation"]["choices"]), list(normal["enum_order"]))
+        self.assertEqual(list(rev_obs["observation"]["choices"]), list(reversed(normal["enum_order"])))
+        self.assertEqual(rev_enum["observation"]["choices"], normal["observation"]["choices"])
+        self.assertEqual(rev_enum["enum_order"], list(reversed(normal["enum_order"])))
+        self.assertEqual(list(both["observation"]["choices"]), list(reversed(normal["enum_order"])))
+        self.assertEqual(both["enum_order"], list(reversed(normal["enum_order"])))
+        for cell in variants.values():
+            encoded = ordered_schema(cell["observation"]["choices"], cell["enum_order"])
+            position = {choice: index for index, choice in enumerate(cell["enum_order"])}
+            for group in encoded["anyOf"]:
+                serialized = group["properties"]["choice"]["enum"]
+                self.assertEqual(serialized, sorted(serialized, key=position.__getitem__))
+
+
+if __name__ == "__main__":
+    unittest.main()
