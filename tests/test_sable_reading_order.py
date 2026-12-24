@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 
-from tools.qualify_sable_reading_choices import fixture, ordered_schema
+from tools.qualify_sable_reading_choices import condition_schedule, fixture, ordered_schema
 from yggdrasil.actions import schema
 from yggdrasil.inference import Ollama
 
@@ -11,6 +11,21 @@ SNAPSHOT = Path(r"D:\YGGDRASIL\data\qualification\sable-reading-choices\sable-sn
 
 @unittest.skipUnless(SNAPSHOT.is_file(), "private event-3842 snapshot is not present")
 class SableOrderFixtureTests(unittest.TestCase):
+    def test_condition_order_is_interleaved_and_balanced_per_seed(self):
+        ordered = [(name, {}) for name in (
+            "observation_normal__decoder_normal",
+            "observation_reversed__decoder_normal",
+            "observation_normal__decoder_reversed",
+            "observation_reversed__decoder_reversed")]
+        for offset in range(4):
+            positions = {name: [] for name, _ in ordered}
+            for seed_index in range(8):
+                block = condition_schedule(ordered, seed_index, offset)
+                for position, (name, _) in enumerate(block):
+                    positions[name].append(position)
+            for values in positions.values():
+                self.assertEqual([values.count(position) for position in range(4)], [2, 2, 2, 2])
+
     def test_two_by_two_keeps_actions_words_and_context_identical(self):
         config, choices, variants = fixture(SNAPSHOT)
         self.assertEqual(len(choices), 56)

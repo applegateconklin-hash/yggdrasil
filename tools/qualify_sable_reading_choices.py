@@ -132,7 +132,15 @@ def write_private(path, value):
         handle.write(raw + "\n")
 
 
-def run(snapshot, output, execute, repeats, cutoff=None, reverse_blocks=False, advance_action=None):
+def condition_schedule(ordered, seed_index, order_offset=0):
+    if len(ordered) != 4 or type(seed_index) is not int or type(order_offset) is not int:
+        raise ValueError("The 2x2 schedule requires four conditions and integer offsets")
+    start = (seed_index + order_offset) % 4
+    return [ordered[(start + index) % 4] for index in range(4)]
+
+
+def run(snapshot, output, execute, repeats, cutoff=None, reverse_blocks=False,
+        advance_action=None, order_offset=0):
     if "data/qualification" not in output.resolve().as_posix().lower():
         raise ValueError("Private output must be under data/qualification")
     output.mkdir(parents=True, exist_ok=True)
@@ -150,20 +158,27 @@ def run(snapshot, output, execute, repeats, cutoff=None, reverse_blocks=False, a
     provider = CapturingOllama() if execute else None
     ordered = list(variants.items())
     if reverse_blocks:
-        ordered.reverse()
-    for name, cell in ordered:
-        doc = cell["observation"]
-        # Serialization is the actual user message sent to Ollama, including key order.
-        observation = json.dumps(doc, ensure_ascii=False, separators=(",", ":"))
-        offers = list(doc["choices"])
-        enum_order = cell["enum_order"]
-        result = Counter()
-        for repeat in range(repeats if execute else 1):
+        order_offset = (order_offset + 2) % 4
+    if type(order_offset) is not int or not 0 <= order_offset < 4:
+        raise ValueError("order_offset must be from 0 through 3")
+    summary["order_offset"] = order_offset
+    summary["seed_block_order"] = []
+    per_condition = {name: Counter() for name, _ in ordered}
+    for repeat in range(repeats):
+        seed = repeat + 1
+        schedule = condition_schedule(ordered, repeat, order_offset)
+        summary["seed_block_order"].append({"seed": seed, "conditions": [name for name, _ in schedule]})
+        for name, cell in schedule:
+            doc = cell["observation"]
+            # Serialization is the actual user message sent to Ollama, including key order.
+            observation = json.dumps(doc, ensure_ascii=False, separators=(",", ":"))
+            offers = list(doc["choices"])
+            enum_order = cell["enum_order"]
+            result = per_condition[name]
             if execute and time.time() >= cutoff - 125:
                 raise TimeoutError("Hard cutoff margin reached before next decision")
             decision = uuid.uuid4().hex
             output_schema = ordered_schema(doc["choices"], enum_order)
-            seed = repeat + 1
             request = {"model": config["model"], "system": SYSTEM,
                        "observation": observation, "output_schema": output_schema,
                        "options": {"num_ctx": config["context"], "num_predict": config["tokens"],
@@ -200,13 +215,17 @@ def run(snapshot, output, execute, repeats, cutoff=None, reverse_blocks=False, a
                     finally:
                         provider.attempt_record = None
             write_private(private, item)
+    for name, cell in ordered:
+        doc = cell["observation"]
+        offers = list(doc["choices"])
         summary["conditions"][name] = {"legal_count": len(offers),
                                        "same_legal_set": set(offers) == set(choices),
-                                       "request_sha256": hashlib.sha256(observation.encode()).hexdigest(),
-                                       "observation_order": offers, "decoder_enum_order": enum_order,
+                                       "request_sha256": hashlib.sha256(json.dumps(
+                                           doc, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest(),
+                                       "observation_order": offers, "decoder_enum_order": cell["enum_order"],
                                        "changed_sections": ["observation.choices.order"] * cell["observation_reversed"] +
                                                            ["decoder.enum.order"] * cell["decoder_reversed"],
-                                       "outcomes": dict(result)}
+                                       "outcomes": dict(per_condition[name])}
     (output / "public-summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary
 
@@ -220,9 +239,11 @@ if __name__ == "__main__":
     parser.add_argument("--cutoff", help="absolute UTC cutoff, ISO 8601; required with --execute")
     parser.add_argument("--reverse-blocks", action="store_true")
     parser.add_argument("--derive-by-action", help="derive a second disposable state using this currently offered action")
+    parser.add_argument("--order-offset", type=int, default=0,
+                        help="rotate the four-condition order by 0..3 for this saved-state variant")
     args = parser.parse_args()
     if not 1 <= args.repeats <= 32:
         parser.error("repeats must be 1..32")
     cutoff = datetime.fromisoformat(args.cutoff.replace("Z", "+00:00")).timestamp() if args.cutoff else None
     print(json.dumps(run(args.snapshot, args.output, args.execute, args.repeats, cutoff,
-                         args.reverse_blocks, args.derive_by_action), indent=2))
+                         args.reverse_blocks, args.derive_by_action, args.order_offset), indent=2))

@@ -7,6 +7,8 @@ import random
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from tools.qualify_sable_reading_choices import condition_schedule
+
 
 CELLS = (
     "observation_normal__decoder_normal",
@@ -26,6 +28,7 @@ def _load_run(path):
         raise ValueError(f"Run is not model-executed: {path.name}")
     indexed = defaultdict(dict)
     profile = None
+    observed_schedule = []
     for record in records:
         condition = record.get("condition")
         request = record.get("request", {})
@@ -36,6 +39,7 @@ def _load_run(path):
             raise ValueError("A nonnegative paired seed is missing")
         if seed in indexed[condition]:
             raise ValueError("Duplicate seed within condition")
+        observed_schedule.append((seed, condition))
         obs = request.get("observation")
         enum_order = request.get("decoder_enum_order")
         obs_order = request.get("observation_order")
@@ -96,10 +100,25 @@ def _load_run(path):
                 invalid += 1
             elif "error_type" in attempt:
                 error_count += 1
+        if len(record.get("attempts", [])) != 1:
+            raise ValueError("Matched sampling requires exactly one attempt per seed and condition")
         indexed[condition][seed] = {"choice": successful, "invalid_responses": invalid,
                                     "chat_attempts": chat_count, "errors": error_count,
                                     "observation": obs_doc, "schema": schema,
                                     "observation_order": obs_order, "enum_order": enum_order}
+    scheduled = summary.get("seed_block_order")
+    if not isinstance(scheduled, list):
+        raise ValueError("Interleaved seed-block order is missing")
+    expected_schedule = [(block.get("seed"), condition)
+                         for block in scheduled for condition in block.get("conditions", [])]
+    if observed_schedule != expected_schedule:
+        raise ValueError("Private request sequence differs from the recorded interleaved schedule")
+    order_offset = summary.get("order_offset")
+    for index, block in enumerate(scheduled):
+        expected_conditions = [name for name, _ in condition_schedule(list((name, None) for name in CELLS),
+                                                                      index, order_offset)]
+        if block.get("seed") != index + 1 or block.get("conditions") != expected_conditions:
+            raise ValueError("Recorded seed block is not the expected counterbalanced order")
     return summary, indexed, profile
 
 

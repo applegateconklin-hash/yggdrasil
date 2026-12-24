@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 
 from tools.analyze_sable_order_2x2 import CELLS, analyze
+from tools.qualify_sable_reading_choices import condition_schedule
 
 
 class SableOrderAnalysisTests(unittest.TestCase):
@@ -12,7 +13,12 @@ class SableOrderAnalysisTests(unittest.TestCase):
         base = ["read_unread:book", "next_page:book", "idle"]
         summary = {"trials_executed": True, "snapshot_sha256": "a" * 64,
                    "state_variant": "source", "conditions": {
-                       CELLS[0]: {"observation_order": base}}}
+                       CELLS[0]: {"observation_order": base}},
+                   "order_offset": 0,
+                   "seed_block_order": [{"seed": seed,
+                                         "conditions": [name for name, _ in condition_schedule(
+                                             [(name, None) for name in CELLS], seed - 1, 0)]}
+                                         for seed in (1, 2)]}
         (root / "public-summary.json").write_text(json.dumps(summary), encoding="utf-8")
         rows = []
         outcomes = {
@@ -20,7 +26,7 @@ class SableOrderAnalysisTests(unittest.TestCase):
             2: {CELLS[0]: "next_page:book", CELLS[1]: "next_page:book", CELLS[2]: "idle", CELLS[3]: "idle"},
         }
         for seed in (1, 2):
-            for condition in CELLS:
+            for condition, _ in condition_schedule([(name, None) for name in CELLS], seed - 1, 0):
                 reverse_observation = condition.startswith("observation_reversed")
                 reverse_decoder = condition.endswith("decoder_reversed")
                 observation_order = list(reversed(base)) if reverse_observation else base
