@@ -5,6 +5,7 @@ Requests and responses stay in the named private output directory.
 """
 
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import json
 import sqlite3
@@ -112,7 +113,7 @@ def write_private(path, value):
         handle.write(raw + "\n")
 
 
-def run(snapshot, output, execute, repeats):
+def run(snapshot, output, execute, repeats, cutoff=None, reverse_blocks=False):
     if "data/qualification" not in output.resolve().as_posix().lower():
         raise ValueError("Private output must be under data/qualification")
     output.mkdir(parents=True, exist_ok=True)
@@ -123,13 +124,20 @@ def run(snapshot, output, execute, repeats):
         raise FileExistsError("Refusing to append to an existing private diagnostic run")
     summary = {"snapshot_sha256": hashlib.sha256(snapshot.read_bytes()).hexdigest(),
                "conditions": {}, "model": config["model"], "trials_executed": bool(execute)}
+    if execute and cutoff is None:
+        raise ValueError("An absolute UTC cutoff is required for model trials")
     provider = CapturingOllama() if execute else None
-    for name, doc in variants.items():
+    ordered = list(variants.items())
+    if reverse_blocks:
+        ordered.reverse()
+    for name, doc in ordered:
         # Serialization is the actual user message sent to Ollama, including key order.
         observation = json.dumps(doc, ensure_ascii=False, separators=(",", ":"))
         offers = list(doc["choices"])
         result = Counter()
         for repeat in range(repeats if execute else 1):
+            if execute and time.time() >= cutoff - 125:
+                raise TimeoutError("Hard cutoff margin reached before next decision")
             decision = uuid.uuid4().hex
             request = {"model": config["model"], "system": SYSTEM,
                        "observation": observation, "output_schema": schema(doc["choices"]),
@@ -146,6 +154,7 @@ def run(snapshot, output, execute, repeats):
                     item["attempts"].append({"attempt": attempt + 1, "system": system})
                     provider.attempt_record = item["attempts"][-1]
                     try:
+                        config["timeout"] = min(config["timeout"], max(1, int(cutoff - time.time() - 10)))
                         proposal, metrics = provider.complete(system, observation, schema(doc["choices"]), config)
                         choice = proposal.get("choice") if isinstance(proposal, dict) else None
                         item["attempts"][-1].update({"response": proposal, "metrics": metrics,
@@ -165,7 +174,8 @@ def run(snapshot, output, execute, repeats):
         summary["conditions"][name] = {"legal_count": len(offers),
                                        "same_legal_set": set(offers) == set(choices),
                                        "request_sha256": hashlib.sha256(observation.encode()).hexdigest(),
-                                       "changed_sections": [key for key in doc if doc.get(key) != variants["normal"].get(key)],
+                                       "changed_sections": (["choices.order"] if name == "reverse_order" else
+                                                            [key for key in doc if doc.get(key) != variants["normal"].get(key)]),
                                        "outcomes": dict(result)}
     (output / "public-summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary
@@ -177,7 +187,10 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path)
     parser.add_argument("--execute", action="store_true", help="requires separate GPU clearance and cutoff")
     parser.add_argument("--repeats", type=int, default=16)
+    parser.add_argument("--cutoff", help="absolute UTC cutoff, ISO 8601; required with --execute")
+    parser.add_argument("--reverse-blocks", action="store_true")
     args = parser.parse_args()
     if not 1 <= args.repeats <= 32:
         parser.error("repeats must be 1..32")
-    print(json.dumps(run(args.snapshot, args.output, args.execute, args.repeats), indent=2))
+    cutoff = datetime.fromisoformat(args.cutoff.replace("Z", "+00:00")).timestamp() if args.cutoff else None
+    print(json.dumps(run(args.snapshot, args.output, args.execute, args.repeats, cutoff, args.reverse_blocks), indent=2))
