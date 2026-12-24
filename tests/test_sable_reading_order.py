@@ -3,6 +3,7 @@ from pathlib import Path
 
 from tools.qualify_sable_reading_choices import fixture, ordered_schema
 from yggdrasil.actions import schema
+from yggdrasil.inference import Ollama
 
 
 SNAPSHOT = Path(r"D:\YGGDRASIL\data\qualification\sable-reading-choices\sable-snapshot.sqlite3")
@@ -41,6 +42,31 @@ class SableOrderFixtureTests(unittest.TestCase):
             for group in encoded["anyOf"]:
                 serialized = group["properties"]["choice"]["enum"]
                 self.assertEqual(serialized, sorted(serialized, key=position.__getitem__))
+
+    def test_paired_seed_reaches_actual_ollama_chat_options(self):
+        class CapturingOllama(Ollama):
+            def __init__(self):
+                super().__init__()
+                self.chat_payload = None
+
+            def request(self, path, payload=None, timeout=3, inference=False):
+                if path == "/api/tags":
+                    return {"models": [{"name": "qwen3.8:27b"}]}
+                if path == "/api/show":
+                    return {"model_info": {"fixture": True},
+                            "modelfile": "FROM /models/blobs/sha256-" + "a" * 64,
+                            "thinking": {"values": [False]}}
+                if path == "/api/chat":
+                    self.chat_payload = payload
+                    return {"done": True, "message": {"content": '{"choice":"idle"}'}}
+                raise AssertionError(path)
+
+        provider = CapturingOllama()
+        provider.complete("system", "observation", {"type": "object"},
+                          {"model": "qwen3.8:27b", "context": 4096, "tokens": 640,
+                           "timeout": 30, "thinking": False, "seed": 7})
+        self.assertIsNotNone(provider.chat_payload)
+        self.assertEqual(provider.chat_payload["options"]["seed"], 7)
 
 
 if __name__ == "__main__":

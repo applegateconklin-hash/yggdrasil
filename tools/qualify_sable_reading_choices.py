@@ -167,7 +167,8 @@ def run(snapshot, output, execute, repeats, cutoff=None, reverse_blocks=False):
                     provider.attempt_record = item["attempts"][-1]
                     try:
                         config["timeout"] = min(config["timeout"], max(1, int(cutoff - time.time() - 10)))
-                        proposal, metrics = provider.complete(system, observation, output_schema, config)
+                        request_config = {**config, "seed": seed}
+                        proposal, metrics = provider.complete(system, observation, output_schema, request_config)
                         choice = proposal.get("choice") if isinstance(proposal, dict) else None
                         item["attempts"][-1].update({"response": proposal, "metrics": metrics,
                                                        "latency_ms": round((time.perf_counter()-started)*1000, 1),

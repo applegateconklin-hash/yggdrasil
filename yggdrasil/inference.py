@@ -151,6 +151,11 @@ class Ollama:
             raise InferenceError(f"Selected thinking mode {think!r} is unavailable for {model}.")
         generation_options = {"num_ctx": config["context"], "num_predict": config["tokens"],
                               "temperature": config.get("temperature", 0.65)}
+        # Ollama applies this seed to sampling only when it is present in the
+        # actual /api/chat options payload. Qualification diagnostics must not
+        # label a trial as seeded unless this field reaches the transport.
+        if type(config.get("seed")) is int:
+            generation_options["seed"] = config["seed"]
         if self.cpu_threads is not None:
             generation_options.update(num_gpu=0, num_thread=self.cpu_threads)
         result = self.request("/api/chat", {
