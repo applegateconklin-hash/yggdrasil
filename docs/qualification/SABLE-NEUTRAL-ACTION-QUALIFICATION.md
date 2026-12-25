@@ -49,6 +49,10 @@ The isolated candidate now derives opportunity cards from the original stable of
 
 A fresh read-only check at 11:09:03 PST on December 25, 2026 reported RTX 4090 utilization **19%**, memory **5,459 / 24,564 MiB**, P8, 37°C, and about 17.9 W instantaneous draw. `ollama ps` showed no resident model. `nvidia-smi` still listed active desktop/application compute processes and three PIDs without sufficient permissions to identify, including active OrcaSlicer processes in the ordinary process inventory. The preceding 10:55 sample was 29% and 5,403 MiB. One later lower sample does not establish a stable recovered baseline or clear those owners; the prior PCIe-loss cause is still unresolved. No inference was launched.
 
+### Fresh guarded recheck — December 25, 2026
+
+At 11:17:47 PST, the qualification's `stable_gpu_baseline()` guard collected two samples and refused before creating a worker or sending inference: utilization was 22% on the first sample, then 30% on the second, above the existing 25% limit. At refusal, 19,176 MiB of 24,564 MiB VRAM was free (above the 18,432 MiB minimum), temperature was 37°C, and power was approximately 18 W. The guard had observed no primary Ollama model on its first sample; the refusal occurred before the second sample's Ollama check. The process inventory contained 38 compute-associated PIDs, including desktop applications and OrcaSlicer; `GCC.exe` and `GBT_DL_LIB.exe` had no resolved executable path. This is not a stable quiet baseline, so recovery and resource clearance remain unverified. No inference, worker, lease, or receipt was created, and no process was changed.
+
 Consequently, this assignment has no current-candidate action counts, reading/crafting/movement/inspection/reflection/waiting selections, invalid-response rate, effect size, uncertainty interval, or between-state behavioral variance. The previous Sable 2×2 evidence remains the only model-based effect isolation: it found an observation-order effect in a small one-history reading fixture and no observed decoder-enum effect. It cannot qualify this broader candidate.
 
 ## Evidence hashes
