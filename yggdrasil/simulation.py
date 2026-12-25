@@ -64,9 +64,15 @@ def neutral_action_order(choices, *, seed, resident_id, tick):
     """Deterministically permute offered choices without changing their content."""
     if (type(seed) is not int or not isinstance(resident_id, str)
             or isinstance(tick, bool) or not isinstance(tick, (int, float))
-            or not math.isfinite(tick)):
+            or (isinstance(tick, float) and not math.isfinite(tick))):
         raise ValueError("Neutral action ordering requires an integer seed, finite world tick and resident identity.")
-    context = f"ygg-action-order-v1\0{seed}\0{resident_id}\0{tick}".encode("utf-8")
+    if isinstance(tick, int):
+        tick_key = str(tick)
+    elif tick.is_integer():
+        tick_key = str(int(tick))
+    else:
+        tick_key = tick.hex()
+    context = f"ygg-action-order-v2\0{seed}\0{resident_id}\0{tick_key}".encode("utf-8")
     ordered = sorted(choices, key=lambda action: (
         hashlib.sha256(context + b"\0" + action.encode("utf-8")).digest(), action))
     return {action: choices[action] for action in ordered}
@@ -578,16 +584,21 @@ class Simulation:
             companion.save(db, self.pet)
         choices = offer(state, db, self.store, self.archive, self.habitat, self.presence, self.research,
                         self.ecology.animals, self.world_definition)
+        # Keep the legal offer map in its ordinary order for response validation
+        # and decoder schema construction. Only the model-visible observation
+        # choice map is permuted by the opt-in presentation candidate.
+        presentation_choices = choices
         self._opportunity_projection_choices = None
         if self.candidate_action_order_seed is not None:
             # Build the derived opportunity cards from stable legal-offer order.
             # Otherwise reordering the full offer map can change which cards
             # survive encode_observation's byte-budget trimming.
             self._opportunity_projection_choices = choices
-            choices = neutral_action_order(choices, seed=self.candidate_action_order_seed,
-                                           resident_id=self.resident_id, tick=state["tick"])
+            presentation_choices = neutral_action_order(
+                choices, seed=self.candidate_action_order_seed,
+                resident_id=self.resident_id, tick=state["tick"])
         try:
-            observation = self.observation(db, state, choices, remember_scene=True)
+            observation = self.observation(db, state, presentation_choices, remember_scene=True)
         finally:
             self._opportunity_projection_choices = None
         context = context_summary(observation, choices, state["place"]) if self.diagnostics.enabled else None

@@ -4,6 +4,12 @@
 
 **Completed diagnostic; no production change recommended.** The corrected matched model comparison and short opt-in candidate check completed. The candidate remains uninstalled. No Sable live world was opened or modified.
 
+## RIGR source-review erratum — December 25, 2026
+
+The 24-request short neutral-candidate check described below changed both the observation choice-map order and the decoder enum order. Its action counts (13 reading selections out of 24) are therefore confounded and cannot be attributed to observation-order neutralization alone. The earlier statement that this check supported isolated candidate evaluation is superseded: the candidate is **NO-GO for behavioral adoption** until decoder order is held at the production baseline and a matched comparison is run. The separate 2×2 factorial results below still independently varied observation order and decoder enum order as described; their small, related-state limitations remain.
+
+Source review also found that the candidate's schema-group sorting changed default decoder-group presentation even with the candidate disabled, and that tick hashing distinguished numerically equal values `42` and `42.0`. These were corrected in the follow-on neutral-action qualification branch. This erratum preserves the original request and response evidence; it corrects its interpretation and records the implementation defects without rewriting historical trial data.
+
 ## Source and fixture
 
 - Candidate branch: `codex/sable-reading-order-2x2`

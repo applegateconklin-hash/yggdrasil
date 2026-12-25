@@ -39,6 +39,17 @@ class NeutralActionOrderTests(unittest.TestCase):
         self.assertEqual(set(ordered), set(choices))
         self.assertEqual(ordered, {key: choices[key] for key in ordered})
 
+    def test_numeric_tick_representation_does_not_change_presentation_order(self):
+        choices = {f"action-{index:02d}": f"description-{index}" for index in range(56)}
+        integer_tick = neutral_action_order(choices, seed=7, resident_id="resident-test", tick=42)
+        float_tick = neutral_action_order(choices, seed=7, resident_id="resident-test", tick=42.0)
+        self.assertEqual(list(integer_tick), list(float_tick))
+
+    def test_default_decoder_schema_keeps_original_first_seen_group_order(self):
+        value = schema({"proposal": "Propose a building.", "idle": "Wait."})
+        self.assertEqual([group["properties"]["choice"]["enum"] for group in value["anyOf"]],
+                         [["proposal"], ["idle"]])
+
     def test_invalid_candidate_seed_fails_closed(self):
         with self.assertRaises(ValueError):
             neutral_action_order({"reflect": "Reflect."}, seed=True,
@@ -144,7 +155,8 @@ class SableOrderFixtureTests(unittest.TestCase):
         self.assertEqual(candidate_doc["choices"], repeated_cell["observation"]["choices"])
         self.assertEqual({k: v for k, v in candidate_doc.items() if k != "choices"},
                          {k: v for k, v in base_doc.items() if k != "choices"})
-        self.assertEqual(candidate_cell["enum_order"], list(candidate_doc["choices"]))
+        self.assertEqual(candidate_cell["enum_order"], list(baseline_choices))
+        self.assertEqual(schema(candidate_choices), schema(baseline_choices))
 
     def test_workshop_state_is_prepared_on_disposable_copy(self):
         before = __import__("hashlib").sha256(SNAPSHOT.read_bytes()).hexdigest()
@@ -217,6 +229,8 @@ class SableOrderFixtureTests(unittest.TestCase):
                     base_doc = baseline["observation_normal__decoder_normal"]["observation"]
                     candidate_doc = candidate["observation_normal__decoder_normal"]["observation"]
                     self.assertEqual(candidate_choices, baseline_choices)
+                    self.assertEqual(candidate["observation_normal__decoder_normal"]["enum_order"],
+                                     list(baseline_choices))
                     self.assertEqual(candidate_doc["choices"], base_doc["choices"])
                     self.assertNotEqual(list(candidate_doc["choices"]), list(base_doc["choices"]))
                     self.assertEqual({k: v for k, v in candidate_doc.items() if k != "choices"},

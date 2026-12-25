@@ -14,7 +14,8 @@ from contextlib import closing
 from tools.mimir_accelerated import VirtualClock
 from tools.qualify_sable_reading_choices import (CapturingOllama, NoInference,
                                                   bounded_request_timeout, fixture,
-                                                  ordered_schema, write_private)
+                                                  write_private)
+from yggdrasil.actions import schema as action_schema
 from yggdrasil.knowledge import LocalArchive
 from yggdrasil.simulation import Simulation
 from yggdrasil.store import Store
@@ -145,14 +146,16 @@ def prepare_matched(snapshot, output, *, repeats=8, scenarios=tuple(SCENARIOS)):
                 neutral_order = list(neutral_doc["choices"])
                 if existing_order != neutral_order:
                     scenario_summary["order_changed_pairs"] += 1
+                # Compare presentation order while holding the constrained
+                # decoder enum at the ordinary offered-action order.
                 pair = (("existing_order", normal_doc, existing_order, None),
-                        ("neutral_order", neutral_doc, neutral_order, presentation_seed))
+                        ("neutral_order", neutral_doc, existing_order, presentation_seed))
                 if (repeat + scenario_index) % 2:
                     pair = tuple(reversed(pair))
                 for condition, doc, enum_order, pseed in pair:
                     request = {"model": normal_config["model"], "system": SYSTEM,
                                "observation": json.dumps(doc, ensure_ascii=False, separators=(",", ":")),
-                               "output_schema": ordered_schema(doc["choices"], enum_order),
+                               "output_schema": action_schema(normal_choices),
                                "options": {"num_ctx": normal_config["context"],
                                            "num_predict": normal_config["tokens"],
                                            "temperature": 0.65, "seed": model_seed},
@@ -228,7 +231,7 @@ def run(snapshot, output, *, execute, repeats, cutoff, advance_action=None,
                    "scenario": scenario, "scenario_label": spec["label"],
                    "state_variant": {"derived_action": effective_action,
                                      "place_override": effective_place},
-                   "profile": profile, "candidate": "deterministic SHA-256 order by presentation seed, resident ID and world tick",
+                   "profile": profile, "candidate": "deterministic SHA-256 order v2 by presentation seed, resident ID and canonical world tick",
                    "model_seed_offset": model_seed_offset,
                    "presentation_seed_offset": presentation_seed_offset,
                    "trials_executed": bool(execute), "scheduled": repeats, "accepted": 0,
@@ -251,10 +254,11 @@ def run(snapshot, output, *, execute, repeats, cutoff, advance_action=None,
             if len(offered) != len(baseline_choices) or set(offered) != set(baseline_choices):
                 raise ValueError("Candidate omitted or duplicated an offered action")
             observation = json.dumps(doc, ensure_ascii=False, separators=(",", ":"))
-            output_schema = ordered_schema(doc["choices"], offered)
+            decoder_order = list(baseline_choices)
+            output_schema = action_schema(baseline_choices)
             item = {"seed": model_seed, "presentation_seed": presentation_seed,
                     "condition": "candidate_neutral_order", "observation_order": offered,
-                    "decoder_enum_order": offered, "observation": doc,
+                    "decoder_enum_order": decoder_order, "observation": doc,
                     "output_schema": output_schema, "attempts": []}
             if execute:
                 attempt = {"attempt": 1, "system": SYSTEM}

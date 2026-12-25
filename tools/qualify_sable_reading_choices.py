@@ -123,8 +123,9 @@ def _fixture_on_copy(snapshot, advance_action=None, action_order_seed=None, plac
     base = json.loads(frame)
     if set(base["choices"]) != set(choices):
         raise AssertionError("Prepared legal offers differ")
-    original_order = list(base["choices"])
-    reversed_order = list(reversed(original_order))
+    original_order = list(choices)
+    presentation_order = list(base["choices"])
+    reversed_order = list(reversed(presentation_order))
     variants = {}
     for observation_reversed, decoder_reversed in ((False, False), (True, False),
                                                     (False, True), (True, True)):
@@ -132,7 +133,7 @@ def _fixture_on_copy(snapshot, advance_action=None, action_order_seed=None, plac
         doc = json.loads(json.dumps(base, ensure_ascii=False))
         if observation_reversed:
             doc["choices"] = {key: base["choices"][key] for key in reversed_order}
-        enum_order = reversed_order if decoder_reversed else original_order
+        enum_order = list(reversed(original_order)) if decoder_reversed else original_order
         if set(doc["choices"]) != set(choices) or len(doc["choices"]) != len(choices):
             raise AssertionError(f"{name} changed the legal action set")
         if any(doc["choices"][key] != base["choices"][key] for key in original_order):
@@ -145,7 +146,7 @@ def _fixture_on_copy(snapshot, advance_action=None, action_order_seed=None, plac
         assert set(doc["choices"]) == set(base["choices"])
         assert {k: doc["choices"][k] for k in original_order} == base["choices"]
         assert set(item["enum_order"]) == set(original_order)
-        expected = reversed_order if item["decoder_reversed"] else original_order
+        expected = list(reversed(original_order)) if item["decoder_reversed"] else original_order
         assert item["enum_order"] == expected
         for key in base:
             if key != "choices":
