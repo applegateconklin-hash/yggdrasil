@@ -164,6 +164,23 @@ class SableOrderFixtureTests(unittest.TestCase):
             context_without_presentation_order(
                 {key: value for key, value in right.items() if key != "choices"}))
 
+    def test_unfinished_project_fixture_uses_validated_resident_action(self):
+        before = __import__("hashlib").sha256(SNAPSHOT.read_bytes()).hexdigest()
+        _, choices, variants = fixture(
+            SNAPSHOT, advance_action="intent_start",
+            advance_data={"title": "Map the woodland paths", "body": "Survey the north trail."})
+        doc = variants["observation_normal__decoder_normal"]["observation"]
+        self.assertTrue(any(item.get("title") == "Map the woodland paths"
+                            for item in doc.get("intentions", [])))
+        self.assertTrue(any(key.startswith("intent_update:") for key in choices))
+        self.assertEqual(before, __import__("hashlib").sha256(SNAPSHOT.read_bytes()).hexdigest())
+
+    def test_companion_fixture_has_supported_interaction_choices(self):
+        _, choices, variants = fixture(SNAPSHOT, place_override="garden")
+        doc = variants["observation_normal__decoder_normal"]["observation"]
+        self.assertTrue(doc.get("companion"))
+        self.assertTrue(any(key.startswith("meet_companion:") for key in choices))
+
     def test_paired_seed_reaches_actual_ollama_chat_options(self):
         class CapturingOllama(Ollama):
             def __init__(self):
