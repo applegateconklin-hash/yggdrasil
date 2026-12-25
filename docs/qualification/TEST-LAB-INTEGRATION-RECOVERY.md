@@ -1,0 +1,43 @@
+# Test Lab sealed bundle deployment recovery
+
+**Disposition:** An isolated service selection is sufficient. Do not change the installed 046.07a Test Lab, production YGGDRASIL, or either resident world. A future owner-approved service at a separate loopback port can run the reviewed 96-request bundle from commit `60047ee0eaf89146b766304e999156a1b606e053`. This plan does not authorize GPU time or inference.
+
+## Observed installation and source
+
+At 2026-12-25 13:41 PST the existing standalone Test Lab was PID 23692, `pythonw.exe -m yggdrasil --test-lab-only --data C:\Users\d1g1t\AppData\Local\YGGDRASIL\TestLab\data\lab.sqlite3 --port 18765 --ollama-port 18766`. It listened only on `127.0.0.1:18765`. `GET /api/test-lab/ready` reported `mode=standalone-test-lab`, `api_version=3`, PID 23692. The desktop shortcut `C:\Users\d1g1t\OneDrive\Desktop\YGGDRASIL Test Lab.lnk` targets Python 3.12 `pythonw.exe` with argument `D:\YGGDRASIL\data\release-recovery\046-07a-production-20261220-083338\YGGDRASIL-046.07a-6114e50261c0\tools\launch_test_lab.pyw` and that package as working directory. Its `release.json` records version `046.07a`, source `6114e50261c0c3e30919eb345a09d9f54738ab8a`. The live `/test-lab-console.js` SHA-256 was `7edf890cde60a5c3e8ecfaff0c321a9421486bb981834d645a7898dd9b272fec`, identical to that package. The service process's launch command does not expose its working directory, so the shortcut and served-byte match jointly establish the selected package.
+
+The installed Test Lab root is `C:\Users\d1g1t\AppData\Local\YGGDRASIL\TestLab\data\.test-lab`; it contains a 32-byte private `clearance.key`, `lab.sqlite3`, `worker.lock`, and prior run directories. Its database had zero saved configurations, runs, and clearances when inspected read-only. Production YGGDRASIL was separately listening on `127.0.0.1:8765` with Ollama on `127.0.0.1:11434`; neither is part of this service selection.
+
+Commit `60047ee` raises the standalone Test Lab API to 4. Relative to source `6114e502`, the relevant changed source files are `tools/launch_test_lab.pyw`, `tools/test_lab_worker.py`, `web/test-lab-console.js`, `web/test-lab-standalone.js`, `yggdrasil/server.py`, and `yggdrasil/test_lab.py`; `tools/sable_neutral_bundle_runner.py` is new. The UI imports exactly `public-summary.json` and `private-matched-requests.jsonl`. The backend and worker pin the reviewed SHA-256 values `eb81fabbdf693263ed29246d21db2de4f6a3d33cc3166e045d2bb5440507f54d` and `f6a601771e452e2a20d95bb8f17d5e9c1893e689f49108548edf192b03cdfa09`, plus source snapshot hash `bd119a71808db702d24f0355bb38597e10a151e64f93067e204d0c12b241f90c`. The exact files are in `D:\YGGDRASIL\data\qualification\sable-neutral-offline-20261225-v4`. The authorized GPU path remains local Administrator Start, a signed single-use receipt, worker and global GPU leases, stable telemetry, model digest/residency checks, and the stop margin. The published integration is qualified offline; no live model behavior is claimed.
+
+## Disposable verification
+
+Using the clean `60047ee` worktree, a separate `python -m yggdrasil --test-lab-only` instance ran on `127.0.0.1:18865` with isolated Ollama port 18866 and data at `D:\YGGDRASIL\data\qualification\test-lab-integration-recovery-20261225\lab.sqlite3`. The local Administrator browser imported the two exact files. The UI reported 48 pairs across six states and no inference. It saved the fixed Qwen GPU profile (48 requests per condition, context 4096, output 640, temperature 0.65, thinking off) with a test-only 14:15 PST stop cutoff. Reloading the page recovered the saved configuration and sealed bundle ID `7533616e0f44b575e70eb29d20873076ba9bf45958a27bd62df9890fd795c693`.
+
+The read-only readiness preview reported READY for configuration, complete hash-verified bundle, cutoff/margin, local model inventory, host memory, and free Test Lab worker lease. Exact model manifest/digest was UNKNOWN until Start. The GPU baseline was BLOCKED by the existing fail-closed preflight. No Start was attempted. The disposable root had no `clearance.key`, run, or clearance row; database integrity was `ok`. The UI's Stop Test Lab backend command shut down the disposable server with exit code 0. Port 18865 closed; ports 18765 and 8765 remained open. The current 60047ee tests cover signed receipt binding and missing/tampered/expired/reused receipt refusals with test fixtures. A live receipt cannot be issued without starting the GPU authorization path, so this check confirms the protected route and refusal boundary, not a real owner receipt.
+
+## Minimum correction after explicit owner approval
+
+1. **Preserve the current state.** Record PIDs, listener ports, the shortcut target/arguments/working directory, installed `release.json`, live API version and served JS hash. Ensure the old Test Lab worker is idle. Use SQLite's online backup API to copy the live `...\TestLab\data\.test-lab\lab.sqlite3` into a timestamped private backup directory. Separately copy its `clearance.key`, run/bundle evidence, `logs\backend.log`, and shortcut file with ACLs preserved. Hash the copies and retain them privately. Do not copy its private key into the new service.
+2. **Stage only a new Test Lab service.** Materialize the exact tracked source at `60047ee` in a new versioned, immutable source directory; verify its Git archive/manifest and hashes before selection. Give it a new private data root and a new 32-byte key generated through `test_lab_clearance.key_at(root, create=True)` under owner control. Use `--test-lab-only --data <new-root>\lab.sqlite3 --port 18865 --ollama-port 18866`, working directory the new source root, loopback only. Do not switch the production process, its 8765 listener, its database, or its shortcut. Do not redirect the existing Test Lab shortcut or copy the old Lab database by default. Select the new service explicitly at `http://127.0.0.1:18865/`; a separately named shortcut may be created only with owner approval.
+3. **Verify before a run.** Check `GET /api/test-lab/ready` returns API 4 and the selected PID. Compare the served JS SHA-256 with the staged file. Import only the reviewed two-file bundle from local Administrator, confirm its two pinned file hashes and six-state/48-pair summary, save and reload the 2 × 48 profile, and check readiness. Verify the new key exists without printing its bytes. Confirm zero runs and receipts before Start. If any check fails, stop this new service gracefully and leave old services untouched.
+4. **Separate experiment approval.** The owner/RIGR must approve the new source/data/port selection and key provisioning, then separately approve a specific exclusive model-inference window and stop cutoff. Start only through the local Administrator UI after GPU readiness is READY. Start must create and consume its own signed single-use receipt; do not generate or insert one manually. If GPU baseline remains BLOCKED, do not start.
+
+## Rollback and verification commands
+
+Rollback of the service-selection change is to stop only the new `18865` Test Lab from its local UI, confirm its PID and listener exited, and use the original `18765` shortcut/service. Preserve the new root and run evidence for review. Restore the original shortcut only if a separately approved shortcut edit was actually made. Restore the old Lab database/key from the private backup only if those files were unexpectedly changed, after its own service has stopped and SQLite integrity is checked; never overwrite an active database or discard newer runs.
+
+Read-only verification commands (PowerShell, substitute actual paths):
+
+```powershell
+git -C C:\Users\d1g1t\.codex\worktrees\sable-reading-order-2x2 rev-parse HEAD
+Get-FileHash D:\YGGDRASIL\data\qualification\sable-neutral-offline-20261225-v4\public-summary.json,D:\YGGDRASIL\data\qualification\sable-neutral-offline-20261225-v4\private-matched-requests.jsonl -Algorithm SHA256
+Invoke-RestMethod http://127.0.0.1:18765/api/test-lab/ready
+Invoke-RestMethod http://127.0.0.1:18865/api/test-lab/ready
+Get-NetTCPConnection -State Listen -LocalPort 8765,18765,18865 -ErrorAction SilentlyContinue | Select-Object LocalAddress,LocalPort,OwningProcess
+ollama ps
+```
+
+For the online SQLite backup, use Python `sqlite3.connect('file:<old-lab-db>?mode=ro', uri=True).backup(sqlite3.connect(<new-private-backup-db>))`, then close both connections and require `PRAGMA integrity_check = ok` on the backup. The old Test Lab key and evidence need separate ACL-preserving copies. Do not use a raw copy of an active SQLite main file as the only backup.
+
+**Approvals required:** owner permission for the new isolated service and key, any new shortcut, and a later exclusive GPU run. This document grants none of those permissions.
