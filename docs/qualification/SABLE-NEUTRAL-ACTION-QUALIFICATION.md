@@ -40,7 +40,7 @@ The isolated candidate now derives opportunity cards from the original stable of
 ## CPU verification
 
 - Corrected Sable suite before paired-runner work: **20 passed**. The current focused suite, including the paired runner, is **25 passed**.
-- Final full CPU regression including the paired runner, exact schema reconstruction, path checks, and transport opt-in checks: **399 tests, 8 skipped, 0 failures**, 223.930 seconds. The first captured run hit a timing race in unrelated `test_trace_delay_recovers_pre_cutoff_commit_once` (absolute deadline expired before its expected trace-emission delay error); that test passed alone. Two full reruns then passed, including this final source state. All three logs are retained privately.
+- Final full CPU regression including the paired runner, paired effect analysis, exact schema reconstruction, path checks, and transport opt-in checks: **400 tests, 8 skipped, 0 failures**, 224.921 seconds. The first captured run hit a timing race in unrelated `test_trace_delay_recovers_pre_cutoff_commit_once` (absolute deadline expired before its expected trace-emission delay error); that test passed alone. Subsequent complete reruns passed, including this final source state. All logs are retained privately.
 - One preceding full-suite attempt reported a transient Windows `PermissionError` in the unrelated Test Lab reservation worker test: the status file was temporarily unreadable and cleanup found `actions.jsonl` still held open. The isolated test passed, and the subsequent full-suite rerun passed. Both logs are retained outside Git.
 - Skip reasons remain platform/runtime availability (Windows symlink permission and pinned WASI assets).
 - Tests cover fresh awakening, the six scenario states, identical action semantics, candidate-only observation order changes, stable opportunity visibility, deterministic ordering, numeric tick canonicalization, unchanged default schema group order, bounded context, fixed decoder enum order, and passing the paired seed to the actual Ollama request options.
@@ -85,6 +85,7 @@ The corrected offline-preparation artifacts are a separate immutable revision:
 | Paired-runner full-suite first attempt (399 tests; one deadline-ordering timing failure; 70,096 bytes) | `9A52669CC7D8AA6AF50FDCF7D867D815C8AE16E5FAE06FDC87B402F1DBFE5076` |
 | Paired-runner full-suite repeat (399 tests, 8 skipped, no failures; 69,208 bytes) | `2F3CFF5CDE3CCBA9F8576E134F51702F42F2D3A02674CFA167E878279B753026` |
 | Final paired-runner full-suite (399 tests, 8 skipped, no failures; 69,208 bytes) | `A06D22A451CE7679865056E243ACC4CEED1BEB3DF1AF9334F844565EA77BC279` |
+| Paired-effect-analysis final full suite (400 tests, 8 skipped, no failures; 69,394 bytes) | `D3B76CDD698CCAB4E5723A7C0CB0093A74E9E2D8B2690860C796270A5C8A41E0` |
 
 ## Recommendation and next gate
 

@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import random
 import stat
 import time
 
@@ -205,6 +206,77 @@ def _action_category(prefix):
     return "other"
 
 
+ACTION_CATEGORIES = ("read_unread", "next_page", "other_reading", "crafting", "movement",
+                    "inspection", "reflection", "waiting", "other", "invalid")
+
+
+def _bootstrap_interval(values, seed, *, samples=5000):
+    if not values:
+        return None
+    rng = random.Random(seed)
+    means = []
+    count = len(values)
+    for _ in range(samples):
+        means.append(sum(values[rng.randrange(count)] for _ in range(count)) / count)
+    means.sort()
+    return [means[int((samples - 1) * .025)], means[int((samples - 1) * .975)]]
+
+
+def analyze_paired_outcomes(outcomes, bundle_sha256):
+    """Return paired category risk differences, clustered by model seed."""
+    pair_outcomes = defaultdict(dict)
+    for item in outcomes:
+        key = (item["scenario"], item["repeat"])
+        pair_outcomes[key][item["condition"]] = item
+    seed_values = defaultdict(lambda: defaultdict(list))
+    state_values = defaultdict(lambda: defaultdict(list))
+    complete_pairs = 0
+    state_pair_counts = Counter()
+    for (scenario, repeat), pair in pair_outcomes.items():
+        if set(pair) != CONDITIONS:
+            continue
+        left, right = pair["existing_order"], pair["neutral_order"]
+        if left.get("outcome") not in {"selected", "invalid"} or right.get("outcome") not in {"selected", "invalid"}:
+            continue
+        complete_pairs += 1
+        state_pair_counts[scenario] += 1
+        for category in ACTION_CATEGORIES:
+            old = float(left.get("category") == category)
+            new = float(right.get("category") == category)
+            state_values[scenario][category].append(new - old)
+            seed_values[repeat][category].append(new - old)
+
+    effects = {"estimand": "paired risk difference: neutral minus existing, percentage points",
+               "complete_pairs": complete_pairs,
+               "seed_cluster_count": len(seed_values),
+               "bootstrap": "5,000 percentile resamples of model-seed clusters; deterministic from bundle SHA-256",
+               "overall": {}, "by_state": {}}
+    seed_base = int(bundle_sha256[:16], 16)
+    for category_index, category in enumerate(ACTION_CATEGORIES):
+        clustered_means = [sum(seed_values[seed][category]) / len(seed_values[seed][category])
+                           for seed in sorted(seed_values) if seed_values[seed][category]]
+        overall_mean = sum(clustered_means) / len(clustered_means) if clustered_means else None
+        overall_ci = _bootstrap_interval(clustered_means, seed_base + category_index) if clustered_means else None
+        effects["overall"][category] = {
+            "paired_seed_clusters": len(clustered_means),
+            "risk_difference_percentage_points": round(overall_mean * 100, 3) if overall_mean is not None else None,
+            "percentile_95_ci_percentage_points": [round(value * 100, 3) for value in overall_ci] if overall_ci else None,
+        }
+    for scenario_index, scenario in enumerate(("fresh", "reading", "workshop", "project", "companion", "many_actions")):
+        effects["by_state"][scenario] = {"complete_pairs": state_pair_counts.get(scenario, 0), "categories": {}}
+        for category_index, category in enumerate(ACTION_CATEGORIES):
+            values = state_values[scenario][category]
+            mean = sum(values) / len(values) if values else None
+            interval = (_bootstrap_interval(values, seed_base + 100 + scenario_index * 100 + category_index)
+                        if values else None)
+            effects["by_state"][scenario]["categories"][category] = {
+                "paired_seeds": len(values),
+                "risk_difference_percentage_points": round(mean * 100, 3) if mean is not None else None,
+                "percentile_95_ci_percentage_points": [round(value * 100, 3) for value in interval] if interval else None,
+            }
+    return effects
+
+
 def execute_bundle(bundle_dir, output_dir, *, provider, guard, cutoff_epoch,
                    now=time.time, restore_margin=RESTORE_MARGIN_SECONDS,
                    request_timeout=180):
@@ -236,6 +308,7 @@ def execute_bundle(bundle_dir, output_dir, *, provider, guard, cutoff_epoch,
               "bundle_sha256": summary["private_requests_sha256"],
               "profile": summary["profile"], "started_utc": datetime.now(timezone.utc).isoformat()}
     outcomes = {condition: Counter() for condition in CONDITIONS}
+    paired_outcomes = []
     failures = []
     started = time.perf_counter()
     try:
@@ -274,9 +347,15 @@ def execute_bundle(bundle_dir, output_dir, *, provider, guard, cutoff_epoch,
                         action = choice.partition(":")[0]
                         outcome[action] += 1
                         outcome["category:" + _action_category(action)] += 1
+                        paired_outcomes.append({"scenario": row["scenario"], "repeat": row["repeat"],
+                                                "condition": row["condition"], "outcome": "selected",
+                                                "category": _action_category(action), "choice_prefix": action})
                         status["accepted"] += 1
                     else:
                         outcome["invalid"] += 1
+                        paired_outcomes.append({"scenario": row["scenario"], "repeat": row["repeat"],
+                                                "condition": row["condition"], "outcome": "invalid",
+                                                "category": "invalid"})
                         status["invalid_responses"] += 1
                 except BaseException as exc:
                     attempt.update({"error_type": type(exc).__name__, "error": str(exc),
@@ -284,6 +363,8 @@ def execute_bundle(bundle_dir, output_dir, *, provider, guard, cutoff_epoch,
                                     "ended_utc": datetime.now(timezone.utc).isoformat()})
                     status["inference_errors"] += 1
                     failures.append(attempt["error_type"] + ": " + attempt["error"])
+                    paired_outcomes.append({"scenario": row["scenario"], "repeat": row["repeat"],
+                                            "condition": row["condition"], "outcome": "error"})
                     trace.write(json.dumps(attempt, ensure_ascii=False, separators=(",", ":")) + "\n")
                     trace.flush()
                     raise
@@ -310,6 +391,7 @@ def execute_bundle(bundle_dir, output_dir, *, provider, guard, cutoff_epoch,
         "accepted": sum(value for key, value in values.items() if not key.startswith("category:")),
         "invalid": values.get("invalid", 0)} for condition, values in outcomes.items()}
     status["inference_errors_details"] = failures
+    status["paired_category_effects"] = analyze_paired_outcomes(paired_outcomes, summary["private_requests_sha256"])
     status["private_trace_sha256"] = _sha(trace_path.read_bytes()) if trace_path.exists() else None
     (output / "public-summary.json").write_text(json.dumps(status, indent=2) + "\n", encoding="utf-8")
     return status

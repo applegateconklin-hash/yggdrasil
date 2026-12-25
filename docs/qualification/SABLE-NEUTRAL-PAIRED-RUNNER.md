@@ -10,7 +10,7 @@ The runner accepts the exact `prepare_matched` directory containing `public-summ
 
 Execution order rotates the six state fixtures across eight seed blocks. Each pair is adjacent and existing-first versus neutral-first is balanced. Each sealed request is sent once, with no retry. The runner checks its injected guard before and after every request, enforces a 120-second restoration margin, checks the instrumented provider's actual `/api/chat` payload against the sealed request, writes a private request/response trace, and retains partial trace and a BLOCKED summary after refusals or errors.
 
-The result groups valid action selections by exact action prefix and broad categories: `read_unread`, `next_page`, other reading, crafting, movement, inspection, reflection, waiting, and other. Invalid model responses are counted separately. No behavioral effect size or confidence interval is reported until model responses exist.
+The result groups valid action selections by exact action prefix and broad categories: `read_unread`, `next_page`, other reading, crafting, movement, inspection, reflection, waiting, and other. Invalid model responses are counted separately. The paired analyzer reports neutral-minus-existing risk differences in percentage points by category and state. For the overall estimate it first averages within each reused model-seed cluster across states, then bootstraps the eight seed clusters (5,000 deterministic percentile resamples). State-specific estimates use the eight paired seeds within that state. Incomplete or failed pairs are omitted from effect estimates and represented in the status/error counts. Synthetic test estimates validate arithmetic only and are not behavioral evidence.
 
 ## Authorization and integration boundary
 
@@ -20,7 +20,7 @@ The existing Test Lab UI/backend does not yet expose a sealed Sable bundle run m
 
 ## Offline verification
 
-Focused CPU tests use only a synthetic provider and fake guard. They verify 96 calls across both conditions, preserved exact payload and seed, hash mismatch refusal, wire mismatch refusal, and no provider call when the restoration margin is unavailable. Synthetic choices are test plumbing only, not autonomous resident behavior evidence. No Ollama request, GPU sample, worker process, receipt, or shared GPU lease was created.
+Focused CPU tests use only a synthetic provider and fake guard. They verify 96 calls across both conditions, preserved exact payload and seed, hash mismatch refusal, wire mismatch refusal, restoration-margin refusal, and seed-clustered effect arithmetic. Synthetic choices are test plumbing only, not autonomous resident behavior evidence. No Ollama request, GPU sample, worker process, receipt, or shared GPU lease was created.
 
 ## Next safe step
 

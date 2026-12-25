@@ -13,7 +13,8 @@ from tools.qualify_sable_neutral_order import (SCENARIOS, context_without_presen
                                                 create_fresh_source, prepare_matched, scenario_fixture)
 from tools.qualify_sable_reading_choices import (bounded_request_timeout, condition_schedule,
                                                   fixture, ordered_schema)
-from tools.sable_neutral_bundle_runner import execute_bundle, validate_bundle
+from tools.sable_neutral_bundle_runner import (analyze_paired_outcomes, execute_bundle,
+                                               validate_bundle)
 from tools.test_lab_worker import LabOllama
 from yggdrasil.actions import schema
 from yggdrasil.inference import Ollama
@@ -345,6 +346,10 @@ class SealedNeutralBundleRunnerTests(unittest.TestCase):
         self.assertEqual(result["actions"]["existing_order"]["accepted"], 48)
         self.assertEqual(result["actions"]["neutral_order"]["accepted"], 48)
         self.assertEqual(result["bundle_sha256"], summary["private_requests_sha256"])
+        effects = result["paired_category_effects"]
+        self.assertEqual(effects["complete_pairs"], 48)
+        self.assertEqual(effects["seed_cluster_count"], 8)
+        self.assertEqual(effects["by_state"]["fresh"]["complete_pairs"], 8)
 
     def test_restoration_margin_refuses_before_any_provider_call_and_seals_partial(self):
         provider, guard = self.Provider(), self.Guard()
@@ -388,6 +393,22 @@ class SealedNeutralBundleRunnerTests(unittest.TestCase):
             seeded.request("/api/chat", payload)
         self.assertEqual(seeded.last_chat_payload["options"], payload["options"])
         self.assertFalse(seeded.last_chat_payload["think"])
+
+    def test_effect_estimator_clusters_reused_seed_across_states(self):
+        outcomes = []
+        for repeat in range(8):
+            for scenario in ("fresh", "reading", "workshop", "project", "companion", "many_actions"):
+                outcomes.extend((
+                    {"scenario": scenario, "repeat": repeat, "condition": "existing_order",
+                     "outcome": "selected", "category": "read_unread"},
+                    {"scenario": scenario, "repeat": repeat, "condition": "neutral_order",
+                     "outcome": "selected", "category": "movement"}))
+        effects = analyze_paired_outcomes(outcomes, "a" * 64)
+        self.assertEqual(effects["complete_pairs"], 48)
+        self.assertEqual(effects["seed_cluster_count"], 8)
+        self.assertEqual(effects["overall"]["movement"]["risk_difference_percentage_points"], 100.0)
+        self.assertEqual(effects["overall"]["read_unread"]["risk_difference_percentage_points"], -100.0)
+        self.assertEqual(effects["by_state"]["project"]["categories"]["movement"]["paired_seeds"], 8)
 
 
 if __name__ == "__main__":
