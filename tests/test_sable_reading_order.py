@@ -1,8 +1,12 @@
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from contextlib import closing
+import sqlite3
 
 from tools.analyze_sable_order_2x2 import _schema_shape
-from tools.qualify_sable_neutral_order import context_without_presentation_order
+from tools.qualify_sable_neutral_order import (SCENARIOS, context_without_presentation_order,
+                                                create_fresh_source, scenario_fixture)
 from tools.qualify_sable_reading_choices import (bounded_request_timeout, condition_schedule,
                                                   fixture, ordered_schema)
 from yggdrasil.actions import schema
@@ -151,18 +155,20 @@ class SableOrderFixtureTests(unittest.TestCase):
         self.assertIn("inspect:workbench", choices)
         self.assertEqual(before, __import__("hashlib").sha256(SNAPSHOT.read_bytes()).hexdigest())
 
-    def test_candidate_changes_only_choice_and_opportunity_card_order(self):
-        _, _, baseline = fixture(SNAPSHOT, place_override="workshop")
+    def test_candidate_reorders_choices_without_changing_opportunity_visibility(self):
+        _, _, baseline = fixture(SNAPSHOT, advance_action="intent_start",
+                                 advance_data={"title": "Map the woodland paths",
+                                               "body": "Survey the north trail."})
         _, _, candidate = fixture(SNAPSHOT, action_order_seed=331,
-                                  place_override="workshop")
+                                  advance_action="intent_start",
+                                  advance_data={"title": "Map the woodland paths",
+                                                "body": "Survey the north trail."})
         left = baseline["observation_normal__decoder_normal"]["observation"]
         right = candidate["observation_normal__decoder_normal"]["observation"]
         self.assertEqual(left["choices"], right["choices"])
         self.assertNotEqual(list(left["choices"]), list(right["choices"]))
-        self.assertEqual(context_without_presentation_order(
-            {key: value for key, value in left.items() if key != "choices"}),
-            context_without_presentation_order(
-                {key: value for key, value in right.items() if key != "choices"}))
+        self.assertEqual({key: value for key, value in left.items() if key != "choices"},
+                         {key: value for key, value in right.items() if key != "choices"})
 
     def test_unfinished_project_fixture_uses_validated_resident_action(self):
         before = __import__("hashlib").sha256(SNAPSHOT.read_bytes()).hexdigest()
@@ -180,6 +186,60 @@ class SableOrderFixtureTests(unittest.TestCase):
         doc = variants["observation_normal__decoder_normal"]["observation"]
         self.assertTrue(doc.get("companion"))
         self.assertTrue(any(key.startswith("meet_companion:") for key in choices))
+
+    def test_fresh_scenario_uses_ordinary_awakening_without_inherited_reading(self):
+        original_hash = __import__("hashlib").sha256(SNAPSHOT.read_bytes()).hexdigest()
+        with TemporaryDirectory(prefix="sable-fresh-fixture-test-") as temporary:
+            fresh = create_fresh_source(SNAPSHOT, Path(temporary) / "fresh.sqlite3")
+            _, choices, variants = scenario_fixture(SNAPSHOT, "fresh", source_override=fresh)
+            doc = variants["observation_normal__decoder_normal"]["observation"]
+            self.assertNotIn("awaken", choices)
+            self.assertIsNone(doc.get("current_reading_or_document"))
+            self.assertFalse(any(key.startswith(("read_unread:", "next_page:"))
+                                 for key in choices))
+            self.assertEqual(doc["identity"]["name"], "Alder")
+            with closing(sqlite3.connect(fresh)) as db:
+                self.assertEqual(db.execute("SELECT count(*) FROM reading_progress").fetchone()[0], 0)
+                self.assertEqual(db.execute("SELECT count(*) FROM local_passages").fetchone()[0], 0)
+                self.assertEqual(db.execute("SELECT count(*) FROM intentions").fetchone()[0], 0)
+        self.assertEqual(original_hash, __import__("hashlib").sha256(SNAPSHOT.read_bytes()).hexdigest())
+
+    def test_all_requested_scenarios_preserve_actions_and_candidate_only_reorders(self):
+        with TemporaryDirectory(prefix="sable-scenario-fixtures-test-") as temporary:
+            fresh = create_fresh_source(SNAPSHOT, Path(temporary) / "fresh.sqlite3")
+            for name in SCENARIOS:
+                with self.subTest(scenario=name):
+                    source = fresh if name == "fresh" else None
+                    baseline_config, baseline_choices, baseline = scenario_fixture(
+                        SNAPSHOT, name, source_override=source)
+                    candidate_config, candidate_choices, candidate = scenario_fixture(
+                        SNAPSHOT, name, action_order_seed=515, source_override=source)
+                    base_doc = baseline["observation_normal__decoder_normal"]["observation"]
+                    candidate_doc = candidate["observation_normal__decoder_normal"]["observation"]
+                    self.assertEqual(candidate_choices, baseline_choices)
+                    self.assertEqual(candidate_doc["choices"], base_doc["choices"])
+                    self.assertNotEqual(list(candidate_doc["choices"]), list(base_doc["choices"]))
+                    self.assertEqual({k: v for k, v in candidate_doc.items() if k != "choices"},
+                                     {k: v for k, v in base_doc.items() if k != "choices"})
+                    encoded = __import__("json").dumps(candidate_doc, ensure_ascii=False,
+                                                       separators=(",", ":")).encode("utf-8")
+                    budget = min(12_000, max(4_300,
+                                 3 * (candidate_config["context"] - candidate_config["tokens"] - 1024)))
+                    self.assertLessEqual(len(encoded), budget)
+                    if name == "many_actions":
+                        self.assertEqual(len(baseline_choices), 56)
+                    if name == "workshop":
+                        self.assertEqual(candidate_doc["location"], "The Foundry")
+                    if name == "project":
+                        self.assertTrue(candidate_doc.get("intentions"))
+                    if name == "companion":
+                        self.assertTrue(candidate_doc.get("companion"))
+
+    def test_candidate_order_is_opt_in_and_default_fixture_remains_normal(self):
+        config, choices, variants = fixture(SNAPSHOT)
+        normal = variants["observation_normal__decoder_normal"]
+        self.assertEqual(list(normal["observation"]["choices"]), list(choices))
+        self.assertEqual(normal["enum_order"], list(choices))
 
     def test_paired_seed_reaches_actual_ollama_chat_options(self):
         class CapturingOllama(Ollama):

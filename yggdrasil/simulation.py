@@ -90,6 +90,7 @@ class Simulation:
         if type(opportunities_enabled) is not bool:
             raise ValueError("Opportunity projection must be enabled or disabled explicitly.")
         self.opportunities_enabled = opportunities_enabled
+        self._opportunity_projection_choices = None
         if candidate_action_order_seed is not None and type(candidate_action_order_seed) is not int:
             raise ValueError("Candidate action-order seed must be an integer or None.")
         self.candidate_action_order_seed = candidate_action_order_seed
@@ -318,7 +319,10 @@ class Simulation:
             (self.store.resident_id, self.store.resident_id))]
         scene = describe(state, self.habitat, self.ecology.animals, self.world_definition)
         changes = scene_changes(self.previous_perception, scene)
-        opportunities = (opportunity_projection(db, state, choices, scene, changes, self.previous_perception)
+        projection_choices = self._opportunity_projection_choices
+        opportunities = (opportunity_projection(
+            db, state, choices if projection_choices is None else projection_choices,
+            scene, changes, self.previous_perception)
                          if self.opportunities_enabled else None)
         if remember_scene:
             self.previous_perception = scene
@@ -574,10 +578,18 @@ class Simulation:
             companion.save(db, self.pet)
         choices = offer(state, db, self.store, self.archive, self.habitat, self.presence, self.research,
                         self.ecology.animals, self.world_definition)
+        self._opportunity_projection_choices = None
         if self.candidate_action_order_seed is not None:
+            # Build the derived opportunity cards from stable legal-offer order.
+            # Otherwise reordering the full offer map can change which cards
+            # survive encode_observation's byte-budget trimming.
+            self._opportunity_projection_choices = choices
             choices = neutral_action_order(choices, seed=self.candidate_action_order_seed,
                                            resident_id=self.resident_id, tick=state["tick"])
-        observation = self.observation(db, state, choices, remember_scene=True)
+        try:
+            observation = self.observation(db, state, choices, remember_scene=True)
+        finally:
+            self._opportunity_projection_choices = None
         context = context_summary(observation, choices, state["place"]) if self.diagnostics.enabled else None
         self.busy = True
         self.phase = "thinking"
