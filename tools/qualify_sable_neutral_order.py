@@ -14,7 +14,7 @@ from yggdrasil.simulation import SYSTEM
 
 
 def run(snapshot, output, *, execute, repeats, cutoff, advance_action=None,
-        model_seed_offset=0, presentation_seed_offset=10_000):
+        model_seed_offset=0, presentation_seed_offset=10_000, place_override=None):
     output = Path(output)
     if "data/qualification" not in output.resolve().as_posix().lower():
         raise ValueError("Private output must be under data/qualification")
@@ -22,7 +22,8 @@ def run(snapshot, output, *, execute, repeats, cutoff, advance_action=None,
     private = output / "private-requests.jsonl"
     if private.exists():
         raise FileExistsError("Refusing to append to an existing candidate run")
-    baseline_config, baseline_choices, baseline_variants = fixture(snapshot, advance_action)
+    baseline_config, baseline_choices, baseline_variants = fixture(
+        snapshot, advance_action, place_override=place_override)
     baseline_doc = baseline_variants["observation_normal__decoder_normal"]["observation"]
     profile = {"model": baseline_config["model"], "context": baseline_config["context"],
                "output_tokens": baseline_config["tokens"], "temperature": 0.65,
@@ -31,7 +32,7 @@ def run(snapshot, output, *, execute, repeats, cutoff, advance_action=None,
     counts = Counter()
     summary = {"format": "sable-neutral-order-candidate-v1",
                "snapshot_sha256": hashlib.sha256(Path(snapshot).read_bytes()).hexdigest(),
-               "state_variant": "source" if advance_action is None else advance_action,
+        "state_variant": {"derived_action": advance_action, "place_override": place_override},
                "profile": profile, "candidate": "deterministic SHA-256 order by presentation seed, resident ID and world tick",
                "model_seed_offset": model_seed_offset,
                "presentation_seed_offset": presentation_seed_offset,
@@ -40,7 +41,8 @@ def run(snapshot, output, *, execute, repeats, cutoff, advance_action=None,
     for index in range(repeats):
         model_seed = model_seed_offset + index + 1
         presentation_seed = presentation_seed_offset + index + 1
-        config, choices, variants = fixture(snapshot, advance_action, presentation_seed)
+        config, choices, variants = fixture(snapshot, advance_action, presentation_seed,
+                                            place_override=place_override)
         if config != baseline_config or set(choices) != set(baseline_choices):
             raise ValueError("Candidate changed matched configuration or offered action set")
         cell = variants["observation_normal__decoder_normal"]
@@ -99,6 +101,10 @@ if __name__ == "__main__":
     parser.add_argument("--cutoff", required=True,
                         help="absolute UTC cutoff in ISO-8601 form")
     parser.add_argument("--derive-by-action")
+    parser.add_argument("--place", choices=("home", "library", "crossroads", "garden",
+                                                "workshop", "arrival", "north-wood", "west-wood",
+                                                "wildflowers", "river-bridge", "east-bank", "lookout",
+                                                "west-clearing"))
     parser.add_argument("--model-seed-offset", type=int, default=0)
     parser.add_argument("--presentation-seed-offset", type=int, default=10_000)
     args = parser.parse_args()
@@ -107,4 +113,5 @@ if __name__ == "__main__":
                          repeats=args.repeats, cutoff=cutoff,
                          advance_action=args.derive_by_action,
                          model_seed_offset=args.model_seed_offset,
-                         presentation_seed_offset=args.presentation_seed_offset), indent=2))
+                         presentation_seed_offset=args.presentation_seed_offset,
+                         place_override=args.place), indent=2))

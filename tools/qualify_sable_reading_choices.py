@@ -75,7 +75,7 @@ def bounded_request_timeout(configured_timeout, cutoff, *, now=None, restore_mar
     return min(configured_timeout, int(remaining) - 1)
 
 
-def fixture(snapshot, advance_action=None, action_order_seed=None):
+def fixture(snapshot, advance_action=None, action_order_seed=None, place_override=None):
     """Prepare an isolated state, optionally deriving it through one legal action.
 
     The source is never opened writable. A derived state is created only after
@@ -87,10 +87,10 @@ def fixture(snapshot, advance_action=None, action_order_seed=None):
         with closing(sqlite3.connect("file:" + snapshot.resolve().as_posix() + "?mode=ro", uri=True)) as source:
             with closing(sqlite3.connect(copied)) as target:
                 source.backup(target)
-        return _fixture_on_copy(copied, advance_action, action_order_seed)
+        return _fixture_on_copy(copied, advance_action, action_order_seed, place_override)
 
 
-def _fixture_on_copy(snapshot, advance_action=None, action_order_seed=None):
+def _fixture_on_copy(snapshot, advance_action=None, action_order_seed=None, place_override=None):
     with closing(Store(snapshot, create=False)) as store:
         sim = Simulation(store, NoInference(), LocalArchive(store),
                          clock=VirtualClock(store.state(store.db)["tick"]),
@@ -101,6 +101,13 @@ def _fixture_on_copy(snapshot, advance_action=None, action_order_seed=None):
                 state = store.state(db)
                 if not state["config"]["paused"]:
                     raise ValueError("Snapshot must be paused")
+                if place_override is not None:
+                    from yggdrasil.world import PLACES
+                    if place_override not in PLACES:
+                        raise ValueError("Disposable fixture location is not a supported place")
+                    state["place"] = place_override
+                    db.execute("UPDATE world SET state=? WHERE id=1",
+                               (json.dumps(state, ensure_ascii=False, separators=(",", ":")),))
                 if advance_action is not None:
                     _, offered, _, *_ = sim.prepare_decision(db, state)
                     if advance_action not in offered:

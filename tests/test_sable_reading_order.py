@@ -141,6 +141,15 @@ class SableOrderFixtureTests(unittest.TestCase):
                          {k: v for k, v in base_doc.items() if k != "choices"})
         self.assertEqual(candidate_cell["enum_order"], list(candidate_doc["choices"]))
 
+    def test_workshop_state_is_prepared_on_disposable_copy(self):
+        before = __import__("hashlib").sha256(SNAPSHOT.read_bytes()).hexdigest()
+        _, choices, variants = fixture(SNAPSHOT, place_override="workshop")
+        doc = variants["observation_normal__decoder_normal"]["observation"]
+        self.assertEqual(doc["location"], "The Foundry")
+        self.assertIn("craft", choices)
+        self.assertIn("inspect:workbench", choices)
+        self.assertEqual(before, __import__("hashlib").sha256(SNAPSHOT.read_bytes()).hexdigest())
+
     def test_paired_seed_reaches_actual_ollama_chat_options(self):
         class CapturingOllama(Ollama):
             def __init__(self):
