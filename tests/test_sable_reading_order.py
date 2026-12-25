@@ -2,6 +2,7 @@ import unittest
 from pathlib import Path
 
 from tools.analyze_sable_order_2x2 import _schema_shape
+from tools.qualify_sable_neutral_order import context_without_presentation_order
 from tools.qualify_sable_reading_choices import (bounded_request_timeout, condition_schedule,
                                                   fixture, ordered_schema)
 from yggdrasil.actions import schema
@@ -149,6 +150,19 @@ class SableOrderFixtureTests(unittest.TestCase):
         self.assertIn("craft", choices)
         self.assertIn("inspect:workbench", choices)
         self.assertEqual(before, __import__("hashlib").sha256(SNAPSHOT.read_bytes()).hexdigest())
+
+    def test_candidate_changes_only_choice_and_opportunity_card_order(self):
+        _, _, baseline = fixture(SNAPSHOT, place_override="workshop")
+        _, _, candidate = fixture(SNAPSHOT, action_order_seed=331,
+                                  place_override="workshop")
+        left = baseline["observation_normal__decoder_normal"]["observation"]
+        right = candidate["observation_normal__decoder_normal"]["observation"]
+        self.assertEqual(left["choices"], right["choices"])
+        self.assertNotEqual(list(left["choices"]), list(right["choices"]))
+        self.assertEqual(context_without_presentation_order(
+            {key: value for key, value in left.items() if key != "choices"}),
+            context_without_presentation_order(
+                {key: value for key, value in right.items() if key != "choices"}))
 
     def test_paired_seed_reaches_actual_ollama_chat_options(self):
         class CapturingOllama(Ollama):

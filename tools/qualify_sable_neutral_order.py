@@ -13,6 +13,21 @@ from tools.qualify_sable_reading_choices import (CapturingOllama, bounded_reques
 from yggdrasil.simulation import SYSTEM
 
 
+def context_without_presentation_order(value):
+    """Canonicalize only the action-card order inside opportunity projection."""
+    if isinstance(value, dict):
+        result = {key: context_without_presentation_order(item) for key, item in value.items()}
+        if isinstance(value.get("opportunities"), dict):
+            for key in ("here", "routes"):
+                cards = result["opportunities"].get(key)
+                if isinstance(cards, list):
+                    result["opportunities"][key] = sorted(cards, key=lambda item: item.get("action", ""))
+        return result
+    if isinstance(value, list):
+        return [context_without_presentation_order(item) for item in value]
+    return value
+
+
 def run(snapshot, output, *, execute, repeats, cutoff, advance_action=None,
         model_seed_offset=0, presentation_seed_offset=10_000, place_override=None):
     output = Path(output)
@@ -47,10 +62,10 @@ def run(snapshot, output, *, execute, repeats, cutoff, advance_action=None,
             raise ValueError("Candidate changed matched configuration or offered action set")
         cell = variants["observation_normal__decoder_normal"]
         doc = cell["observation"]
-        if ({k: v for k, v in doc.items() if k != "choices"}
-                != {k: v for k, v in baseline_doc.items() if k != "choices"}
+        if (context_without_presentation_order({k: v for k, v in doc.items() if k != "choices"})
+                != context_without_presentation_order({k: v for k, v in baseline_doc.items() if k != "choices"})
                 or doc["choices"] != baseline_doc["choices"]):
-            raise ValueError("Candidate changed action wording or non-order context")
+            raise ValueError("Candidate changed action wording or non-presentation context")
         offered = list(doc["choices"])
         if len(offered) != len(baseline_choices) or set(offered) != set(baseline_choices):
             raise ValueError("Candidate omitted or duplicated an offered action")
