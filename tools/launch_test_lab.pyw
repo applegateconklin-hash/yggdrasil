@@ -14,7 +14,7 @@ import webbrowser
 
 
 PROJECT = Path(__file__).resolve().parents[1]
-API_VERSION = 3  # Match yggdrasil.test_lab.TEST_LAB_API_VERSION and the standalone browser.
+API_VERSION = 4  # Match yggdrasil.test_lab.TEST_LAB_API_VERSION and the standalone browser.
 PORT = 18765
 OLLAMA_PORT = 18766
 ORIGIN = f"http://127.0.0.1:{PORT}"

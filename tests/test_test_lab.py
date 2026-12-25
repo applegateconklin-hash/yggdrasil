@@ -2,6 +2,7 @@
 
 from contextlib import closing
 from hashlib import sha256
+import base64
 import http.client
 import json
 import os
@@ -10,6 +11,7 @@ import runpy
 import subprocess
 import sys
 import socket
+from datetime import datetime, timedelta, timezone
 from tempfile import TemporaryDirectory
 from threading import RLock, Thread
 import time
@@ -20,11 +22,12 @@ from types import SimpleNamespace
 from yggdrasil.test_lab import TEST_LAB_API_VERSION, TestLab, validate_config
 from yggdrasil.server import LocalServer, WatchtowerServer
 from yggdrasil.knowledge import LocalArchive
-from yggdrasil.simulation import Simulation
+from yggdrasil.simulation import SYSTEM, Simulation
+from yggdrasil.actions import schema as action_schema
 from yggdrasil.store import FileLease, Store
 from yggdrasil.watchtower import DeviceAccess
 from tests.support import MockProvider
-from tools.test_lab_worker import Control, append_bounded, write_json
+from tools.test_lab_worker import Control, append_bounded, materialize_sable_actions, write_json
 from tools.mimir_accelerated import run_until_actions
 
 
@@ -38,12 +41,56 @@ def config():
                       "cognitive": switches.copy()} for name in ("A", "B")]}
 
 
+def synthetic_sable_bundle():
+    profile = {"model": "qwen3.8:27b", "thinking": False,
+               "context": 4096, "output_tokens": 640, "temperature": 0.65}
+    scenarios = {name: {"paired_seeds": 8, "requests_prepared": 16, "order_changed_pairs": 8}
+                 for name in ("fresh", "reading", "workshop", "project", "companion", "many_actions")}
+    records = []
+    for scenario in scenarios:
+        for repeat in range(8):
+            enum_order = ["idle", "read_unread:book"]
+            enum_choices = {key: key for key in enum_order}
+            output_schema = action_schema(enum_choices)
+            for condition, order in (("existing_order", enum_order),
+                                     ("neutral_order", list(reversed(enum_order)))):
+                choices = {key: key for key in order}
+                observation = json.dumps({"choices": choices, "fixture_state": scenario}, separators=(",", ":"))
+                request = {"model": profile["model"], "system": SYSTEM,
+                           "observation": observation, "output_schema": output_schema,
+                           "options": {"num_ctx": 4096, "num_predict": 640,
+                                       "temperature": 0.65, "seed": 1000 + repeat},
+                           "observation_order": order, "decoder_enum_order": enum_order,
+                           "presentation_seed": 500 + repeat}
+                encoded = json.dumps(request, ensure_ascii=False, sort_keys=True,
+                                     separators=(",", ":")).encode("utf-8")
+                records.append({"scenario": scenario, "repeat": repeat, "condition": condition,
+                                "model_seed": 1000 + repeat, "trial_executed": False,
+                                "request": request, "request_sha256": sha256(encoded).hexdigest()})
+    raw = b"".join(json.dumps(item, ensure_ascii=False, separators=(",", ":")).encode("utf-8") + b"\n"
+                   for item in records)
+    summary = {"format": "sable-neutral-action-matched-preflight-v1", "trial_executed": False,
+               "inference_contacted": False, "profile": profile,
+               "source_snapshot_sha256": "a" * 64, "private_requests_sha256": sha256(raw).hexdigest(),
+               "total_requests_prepared": 96, "scenarios": scenarios}
+    return (json.dumps(summary, separators=(",", ":")).encode("utf-8"), raw)
+
+
 class TestLabTests(unittest.TestCase):
     def setUp(self):
         temporary = TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.lab = TestLab(self.root / "lab", mock_enabled=True)
+
+    def allow_synthetic_sable_bundle(self, summary_raw, requests_raw):
+        """Keep the Test Lab's exact hash gate intact while isolating synthetic tests."""
+        from tools import sable_neutral_bundle_runner as runner
+        self.enterContext(patch.multiple(
+            runner,
+            APPROVED_SUMMARY_SHA256=sha256(summary_raw).hexdigest(),
+            APPROVED_REQUESTS_SHA256=sha256(requests_raw).hexdigest(),
+            APPROVED_SOURCE_SNAPSHOT_SHA256=json.loads(summary_raw)["source_snapshot_sha256"]))
 
     def test_validation_rejects_unavailable_or_unsafe_options(self):
         sample = config()
@@ -56,6 +103,107 @@ class TestLabTests(unittest.TestCase):
         sample["model"] = "https://remote.example/model"
         with self.assertRaisesRegex(ValueError, "installed local"):
             validate_config(sample, mock_enabled=True)
+
+    def test_sealed_sable_import_is_hash_verified_and_profile_is_pinned(self):
+        summary_raw, requests_raw = synthetic_sable_bundle()
+        self.allow_synthetic_sable_bundle(summary_raw, requests_raw)
+        imported = self.lab.import_sable_bundle({
+            "public_summary_b64": base64.b64encode(summary_raw).decode("ascii"),
+            "private_requests_b64": base64.b64encode(requests_raw).decode("ascii")})
+        self.assertEqual(imported["requests"], 96)
+        self.assertEqual(imported["pairs"], 48)
+        bundle_id = sha256(summary_raw + b"\0" + requests_raw).hexdigest()
+        self.assertEqual(imported["bundle_id"], bundle_id)
+        config_value = config()
+        config_value.update(name="Sable neutral action order", model="qwen3.8:27b", device="gpu",
+                            decisions=48, context=4096, tokens=640, temperature=0.65,
+                            thinking=False, fixture="fresh", speed="fast",
+                            sable_bundle_id=bundle_id,
+                            sable_window_end_utc=(datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat())
+        config_value["arms"][0]["name"] = "Existing order"
+        config_value["arms"][1]["name"] = "Neutral order"
+        saved = self.lab.save({"config": config_value})
+        self.assertEqual(saved["config"]["sable_bundle_id"], bundle_id)
+        self.assertEqual(len(self.lab._sable_bundle_path(bundle_id).joinpath(
+            "private-matched-requests.jsonl").read_bytes()), len(requests_raw))
+        changed = json.loads(json.dumps(config_value)); changed["tokens"] = 641
+        with self.assertRaisesRegex(ValueError, "exact 2 × 48"):
+            validate_config(changed, mock_enabled=True)
+        changed = json.loads(json.dumps(config_value))
+        changed["arms"][0]["cognitive"]["memory"] = True
+        changed["arms"][1]["cognitive"]["memory"] = True
+        with self.assertRaisesRegex(ValueError, "do not apply per-arm world features"):
+            validate_config(changed, mock_enabled=True)
+        tampered = self.lab._sable_bundle_path(bundle_id) / "private-matched-requests.jsonl"
+        tampered.write_bytes(tampered.read_bytes() + b" ")
+        with self.assertRaisesRegex(ValueError, "hash"):
+            self.lab.save({"id": saved["id"], "config": config_value})
+
+    def test_sealed_sable_import_rejects_unapproved_self_consistent_bundle(self):
+        summary_raw, requests_raw = synthetic_sable_bundle()
+        with self.assertRaisesRegex(ValueError, "reviewed offline preparation hashes"):
+            self.lab.import_sable_bundle({
+                "public_summary_b64": base64.b64encode(summary_raw).decode("ascii"),
+                "private_requests_b64": base64.b64encode(requests_raw).decode("ascii")})
+        bundle_root = self.lab.root / "sable-bundles"
+        self.assertEqual(list(bundle_root.iterdir()), [])
+
+    def test_sealed_model_choices_are_not_exported_as_simulated_world_actions(self):
+        run = self.root / "sealed-run"
+        evidence = run / "sable-evidence"
+        evidence.mkdir(parents=True)
+        (evidence / "private-execution.jsonl").write_text(json.dumps({
+            "condition": "existing_order", "response": {"choice": "read_unread:book-a"},
+            "valid": True, "started_utc": "2026-12-25T00:00:00+00:00",
+            "ended_utc": "2026-12-25T00:00:01+00:00", "scenario": "reading",
+            "repeat": 0, "model_seed": 11, "latency_ms": 1000,
+            "request_sha256": "a" * 64}) + "\n", encoding="utf-8")
+        counts = materialize_sable_actions(run)
+        self.assertEqual(counts["existing_order"], 1)
+        record = json.loads((run / "arm-1" / "actions.jsonl").read_text(encoding="utf-8"))
+        self.assertIsNone(record["tick"])
+        self.assertEqual(record["kind"], "read_unread")
+        self.assertEqual(record["summary"], "read_unread:book-a")
+        csv_text = (run / "arm-1" / "actions.csv").read_text(encoding="utf-8-sig")
+        self.assertIn("read_unread:book-a", csv_text)
+        self.assertNotIn("T+0", csv_text)
+
+    def test_sealed_sable_owner_start_receipt_binds_bundle_and_deadline(self):
+        summary_raw, requests_raw = synthetic_sable_bundle()
+        self.allow_synthetic_sable_bundle(summary_raw, requests_raw)
+        imported = self.lab.import_sable_bundle({
+            "public_summary_b64": base64.b64encode(summary_raw).decode("ascii"),
+            "private_requests_b64": base64.b64encode(requests_raw).decode("ascii")})
+        config_value = config()
+        config_value.update(name="Sable neutral action order", model="qwen3.8:27b", device="gpu",
+                            decisions=48, context=4096, tokens=640, temperature=0.65,
+                            thinking=False, fixture="fresh", speed="fast",
+                            sable_bundle_id=imported["bundle_id"],
+                            sable_window_end_utc=(datetime.now(timezone.utc) + timedelta(minutes=30)).isoformat())
+        config_value["arms"][0]["name"] = "Existing order"
+        config_value["arms"][1]["name"] = "Neutral order"
+        saved = self.lab.save({"config": config_value})
+        (self.lab.root / "clearance.key").write_bytes(b"k" * 32)
+        def completed_fake_worker(command, **_kwargs):
+            # The owner-start test is about receipt binding, not worker
+            # execution.  Model a worker that wrote readiness then exited.
+            Path(command[-1], "worker-ready").write_text("mock-ready", encoding="utf-8")
+            return SimpleNamespace(pid=os.getpid(), poll=lambda: 0)
+        with patch("yggdrasil.test_lab.stable_gpu_baseline", return_value={"mock": True}), \
+                patch("yggdrasil.test_lab.Ollama") as ollama, \
+                patch("yggdrasil.test_lab.subprocess.Popen", side_effect=completed_fake_worker):
+            ollama.return_value.status.return_value = {"reachable": True, "models": ["qwen3.8:27b"]}
+            started = self.lab.start_owner({"config_id": saved["id"], "request_id": "a" * 32})
+        run = self.lab.root / "runs" / started["id"]
+        receipt = json.loads((run / "clearance.json").read_text(encoding="utf-8"))
+        from yggdrasil.test_lab_clearance import verify_local_start_receipt
+        verified = verify_local_start_receipt(self.lab.root, receipt, config=saved["config"],
+                                               config_id=saved["id"], run_id=started["id"],
+                                               request_id="a" * 32)
+        self.assertEqual(verified["config_sha256"], sha256(
+            json.dumps(saved["config"], sort_keys=True, separators=(",", ":")).encode()).hexdigest())
+        self.assertTrue((run / "launch.json").is_file())
+        self.assertFalse((run / "fixture.sqlite3").exists())
 
     def test_direct_worker_requires_backend_launch_before_creating_a_fixture(self):
         run = self.root / "lab" / "runs" / ("a" * 32)
@@ -502,6 +650,11 @@ class TestLabTests(unittest.TestCase):
         status, ready = post("/api/test-lab/readiness", {"config": config()}, token)
         self.assertEqual(status, 200)
         self.assertEqual(ready["state"], "READY")
+        self.assertEqual(post("/api/test-lab/sable-bundle/import", {}, token,
+                              "http://unrelated.example")[0], 403)
+        status, refused_import = post("/api/test-lab/sable-bundle/import", {}, token)
+        self.assertEqual(status, 400)
+        self.assertIn("sealed Sable bundle", refused_import["error"])
         self.assertEqual(post("/api/test-lab/not-an-operation", {}, token)[0], 404)
         saved = self.lab.save({"config": config()})
         run_id = self.lab.start({"config_id": saved["id"], "request_id": "d" * 32})["id"]
@@ -547,12 +700,19 @@ class TestLabTests(unittest.TestCase):
         self.assertIn('node("strong", "Advanced")', source)
         self.assertIn('advanced.append(features)', source)
         self.assertIn('advanced.append(settingsSection)', source)
+        self.assertIn('Captured model profile and stop cutoff', source)
+        self.assertIn('Latest valid model choice', source)
+        self.assertIn('sealed ? "Model choice" : "Action"', source)
+        self.assertIn('"Not simulated"', source)
         self.assertIn('"Where the files go"', source)
         self.assertIn('test-lab/config/${id}/delete', source)
         self.assertEqual(self.lab.capabilities(owner_gpu=True)["run_root"], str(self.lab.root / "runs"))
         self.assertIsNone(self.lab.capabilities(owner_gpu=False)["run_root"])
 
     def test_launcher_rejects_stale_backend_without_console_asset(self):
+        standalone_source = (Path(__file__).resolve().parents[1] / "web" /
+                             "test-lab-standalone.js").read_text(encoding="utf-8")
+        self.assertIn(f"identity.api_version !== {TEST_LAB_API_VERSION}", standalone_source)
         launcher = runpy.run_path(str(Path(__file__).resolve().parents[1] /
                                       "tools" / "launch_test_lab.pyw"))
         ready = launcher["ready"]
@@ -605,6 +765,10 @@ class TestLabTests(unittest.TestCase):
         self.assertIn("Opportunity projection", source)
         self.assertIn("Distinct local reading passages", source)
         self.assertIn("GPU forecast exceeds the available window.", source)
+        self.assertIn("does not instantiate a world, apply cognition switches", source)
+        self.assertIn("Prepared requests per condition", source)
+        self.assertIn("Captured request conditions", source)
+        self.assertIn('control.disabled = true', source)
 
     def test_standalone_initialization_surfaces_api_errors(self):
         source = (Path(__file__).resolve().parents[1] / "web" / "test-lab-standalone.js").read_text(

@@ -48,7 +48,7 @@ if (!ready.ok || identity.mode !== "standalone-test-lab") {
   connectionState("Backend unavailable");
   throw new Error("Standalone Test Lab identity check failed.");
 }
-if (identity.api_version !== 3) {
+if (identity.api_version !== 4) {
   connection.textContent = "Test Lab backend update required";
   report("The Test Lab backend is older than this interface. Stop it after its worker finishes, then reopen the launcher.");
   document.querySelector("#shutdown").addEventListener("click", async () => {

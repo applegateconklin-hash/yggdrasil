@@ -2,6 +2,8 @@
 
 from contextlib import closing
 from datetime import datetime, timezone
+import base64
+import binascii
 import hashlib
 import json
 import os
@@ -23,7 +25,7 @@ from .inference import Ollama, permitted_model
 from .resource_governance import AdmissionRefused
 from .store import FileLease
 from .test_lab_clearance import (make_local_start_receipt, stable_gpu_baseline,
-                                 verify_local_start_receipt)
+                                 utc_value, verify_local_start_receipt)
 
 
 class ResourceAdmissionError(ValueError):
@@ -31,15 +33,17 @@ class ResourceAdmissionError(ValueError):
 
 
 FIXTURES = ("fresh", "journals", "reading", "projects", "intentions_v2")
-TEST_LAB_API_VERSION = 3
+TEST_LAB_API_VERSION = 4
 KINDS = ("mock", "cpu", "gpu")
 RUN_FILES = frozenset({"status.json", "config.json", "report.md", "results.json", "sha256.json",
                        "source_receipt.json", "profile.json", "forecast.json",
                        "clearance_receipt.json", "release.json", "resources.jsonl",
                        "gpu_baseline.json", "model-load.json",
                        "residency.jsonl",
-                       "preflight-inference.jsonl"})
+                       "preflight-inference.jsonl", "sable-inference.jsonl"})
 ARM_FILES = frozenset({"actions.csv", "actions.jsonl", "inference.jsonl", "result.json"})
+SABLE_FILES = frozenset({"public-summary.json", "private-execution.jsonl"})
+SABLE_BUNDLE_BYTES = 2 * 1024 * 1024
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS configs (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, body TEXT NOT NULL,
@@ -63,10 +67,12 @@ def clean_id(value):
 
 
 def validate_config(value, *, mock_enabled=False):
-    if not isinstance(value, dict) or set(value) != {
+    base_fields = {
         "name", "model", "device", "cpu_threads", "context", "tokens", "temperature",
         "thinking", "decisions", "fixture", "speed", "arms"
-    }:
+    }
+    sable_fields = {"sable_bundle_id", "sable_window_end_utc"}
+    if not isinstance(value, dict) or set(value) not in (base_fields, base_fields | sable_fields):
         raise ValueError("The experiment configuration is incomplete.")
     if not isinstance(value["name"], str) or not 1 <= len(value["name"].strip()) <= 80:
         raise ValueError("Name the experiment in 80 characters or fewer.")
@@ -114,6 +120,32 @@ def validate_config(value, *, mock_enabled=False):
         if not isinstance(cognitive, dict) or set(cognitive) != set(SWITCHES) or any(
                 type(v) is not bool for v in cognitive.values()):
             raise ValueError("Supply all supported cognitive workspace switches as Booleans.")
+    if "sable_bundle_id" in value:
+        bundle_id = value["sable_bundle_id"]
+        if not isinstance(bundle_id, str) or not re.fullmatch(r"[0-9a-f]{64}", bundle_id):
+            raise ValueError("Import a hash-verified sealed Sable bundle before saving this experiment.")
+        try:
+            utc_value(value["sable_window_end_utc"])
+        except (TypeError, ValueError) as exc:
+            raise ValueError("Set the sealed comparison's planned stop cutoff as an ISO 8601 UTC timestamp.") from exc
+        if (value["device"] != "gpu" or value["model"] != "qwen3.8:27b" or
+                value["context"] != 4096 or value["tokens"] != 640 or
+                value["temperature"] != 0.65 or value["thinking"] is not False or
+                value["decisions"] != 48 or len(arms) != 2 or value["speed"] != "fast" or
+                [arm["name"] for arm in arms] != ["Existing order", "Neutral order"]):
+            raise ValueError("Sealed Sable comparison requires its exact 2 × 48 Qwen 27B GPU profile.")
+        arm_settings = [{key: item for key, item in arm.items() if key != "name"} for arm in arms]
+        normalized_arm_settings = [{
+            "opportunities": arm["opportunities"], "habituation": arm["habituation"],
+            "journal_limit": arm.get("journal_limit"),
+            "correspondence": arm.get("correspondence", "home_terminal"),
+            "cognitive": arm["cognitive"]} for arm in arms]
+        sealed_arm_settings = {"opportunities": True, "habituation": False,
+                               "journal_limit": None, "correspondence": "home_terminal",
+                               "cognitive": dict.fromkeys(SWITCHES, False)}
+        if (arm_settings[0] != arm_settings[1] or
+                any(item != sealed_arm_settings for item in normalized_arm_settings)):
+            raise ValueError("Sealed Sable requests do not apply per-arm world features; keep the identical neutral metadata defaults.")
     result = json.loads(json.dumps(value))
     for arm in result["arms"]:
         arm.setdefault("journal_limit", None)
@@ -198,7 +230,27 @@ class TestLab:
             return self._readiness_result(observed, expires, checks, None)
 
         try:
-            if config["fixture"].startswith("saved:"):
+            if "sable_bundle_id" in config:
+                bundle_path = self._sable_bundle_path(config["sable_bundle_id"])
+                from tools.sable_neutral_bundle_runner import validate_approved_bundle
+                summary, rows = validate_approved_bundle(bundle_path)
+                bundle_raw = ((bundle_path / "public-summary.json").read_bytes() + b"\0" +
+                              (bundle_path / "private-matched-requests.jsonl").read_bytes())
+                if hashlib.sha256(bundle_raw).hexdigest() != config["sable_bundle_id"] or len(rows) != 96:
+                    raise ValueError("The sealed Sable bundle identity does not match its imported files.")
+                checks.append(self._check("Sealed Sable request bundle", "READY",
+                                          "The complete hash-verified 96-request bundle is present; Start rechecks it in the worker.",
+                                          {"bundle_id": config["sable_bundle_id"],
+                                           "request_sha256": summary["private_requests_sha256"],
+                                           "requests": len(rows)}))
+                remaining = utc_value(config["sable_window_end_utc"]).timestamp() - time.time()
+                window_state = "READY" if 120 < remaining <= 3600 else "BLOCKED"
+                checks.append(self._check("Configured stop cutoff and restore margin", window_state,
+                                          "The configured cutoff leaves more than 120 seconds and no more than one hour. This does not reserve GPU time or verify owner authorization." if window_state == "READY" else
+                                          "Set a stop cutoff at least 120 seconds and no more than one hour ahead. This does not reserve GPU time or verify owner authorization.",
+                                          {"seconds_to_end": round(remaining, 1), "restore_margin_seconds": 120,
+                                           "owner_authorization_verified": False}))
+            elif config["fixture"].startswith("saved:"):
                 fixture_id = clean_id(config["fixture"].removeprefix("saved:"))
                 previous = self.root / "runs" / fixture_id
                 fixture_file = previous / "fixture.sqlite3"
@@ -319,7 +371,8 @@ class TestLab:
                 "SELECT id FROM runs ORDER BY created DESC LIMIT 50")
                 if (self.root / "runs" / row["id"] / "fixture.sqlite3").is_file()
                 and self.status(row["id"]).get("state") == "COMPLETE"]
-        return {"fixtures": list(FIXTURES) + saved, "features": {key: True for key in SWITCHES} | {
+        return {"fixtures": list(FIXTURES) + saved, "sable_bundle_import": True,
+                "features": {key: True for key in SWITCHES} | {
                     "opportunities": True, "habituation": False},
                 "models": models["models"], "ollama_reachable": models["reachable"],
                 "mock_available": self.mock_enabled, "gpu_calendar_bridge": False,
@@ -341,8 +394,71 @@ class TestLab:
             raise ValueError("Save the experiment configuration first.")
         return validate_config(json.loads(row[0]), mock_enabled=self.mock_enabled)["device"]
 
+    def _sable_bundle_path(self, bundle_id):
+        if not isinstance(bundle_id, str) or not re.fullmatch(r"[0-9a-f]{64}", bundle_id):
+            raise ValueError("The sealed Sable bundle identity is invalid.")
+        root = self.root / "sable-bundles"
+        target = root / bundle_id
+        try:
+            if self._is_reparse(root) or not root.is_dir() or self._is_reparse(target) or not target.is_dir():
+                raise ValueError("The sealed Sable bundle is unavailable or redirected.")
+            if target.resolve(strict=True).parent != root.resolve(strict=True):
+                raise ValueError("The sealed Sable bundle is outside its designated Test Lab folder.")
+            for name in ("public-summary.json", "private-matched-requests.jsonl"):
+                candidate = target / name
+                if self._is_reparse(candidate) or not candidate.is_file():
+                    raise ValueError("The sealed Sable bundle is incomplete or redirected.")
+        except OSError as exc:
+            raise ValueError("The sealed Sable bundle path could not be verified safely.") from exc
+        return target
+
+    def import_sable_bundle(self, data):
+        """Import and verify the two sealed inputs; this does not contact a model."""
+        if not isinstance(data, dict) or set(data) != {"public_summary_b64", "private_requests_b64"}:
+            raise ValueError("Supply the public summary and private request file from one sealed Sable bundle.")
+        try:
+            summary_raw = base64.b64decode(data["public_summary_b64"], validate=True)
+            requests_raw = base64.b64decode(data["private_requests_b64"], validate=True)
+        except (binascii.Error, ValueError, TypeError) as exc:
+            raise ValueError("The sealed Sable bundle upload is not valid base64.") from exc
+        if not summary_raw or not requests_raw or len(summary_raw) > 128 * 1024 or len(requests_raw) > SABLE_BUNDLE_BYTES:
+            raise ValueError("The sealed Sable bundle files are empty or exceed their size limits.")
+        root = self.root / "sable-bundles"
+        root.mkdir(exist_ok=True)
+        if self._is_reparse(root):
+            raise ValueError("The sealed Sable bundle folder is redirected.")
+        bundle_id = hashlib.sha256(summary_raw + b"\0" + requests_raw).hexdigest()
+        staging = root / (".import-" + uuid4().hex)
+        target = root / bundle_id
+        staging.mkdir()
+        try:
+            (staging / "public-summary.json").write_bytes(summary_raw)
+            (staging / "private-matched-requests.jsonl").write_bytes(requests_raw)
+            from tools.sable_neutral_bundle_runner import validate_approved_bundle
+            summary, rows = validate_approved_bundle(staging)
+            if summary.get("private_requests_sha256") != hashlib.sha256(requests_raw).hexdigest() or len(rows) != 96:
+                raise ValueError("The sealed Sable request digest or prepared request count is inconsistent.")
+            if target.exists():
+                self._sable_bundle_path(bundle_id)
+                existing_summary = (target / "public-summary.json").read_bytes()
+                existing_requests = (target / "private-matched-requests.jsonl").read_bytes()
+                if hashlib.sha256(existing_summary + b"\0" + existing_requests).hexdigest() != bundle_id:
+                    raise ValueError("An existing sealed Sable bundle has changed; it was preserved.")
+            else:
+                staging.replace(target)
+        finally:
+            if staging.exists():
+                shutil.rmtree(staging)
+        return {"bundle_id": bundle_id, "request_sha256": summary["private_requests_sha256"],
+                "requests": len(rows), "pairs": len(rows) // 2,
+                "scenarios": sorted(summary["scenarios"]), "verified": True}
+
     def save(self, data):
         body = validate_config(data.get("config"), mock_enabled=self.mock_enabled)
+        if "sable_bundle_id" in body:
+            bundle_path = self._sable_bundle_path(body["sable_bundle_id"])
+            from tools.sable_neutral_bundle_runner import validate_approved_bundle
+            validate_approved_bundle(bundle_path)
         identifier = data.get("id")
         if identifier is not None:
             clean_id(identifier)
@@ -426,6 +542,14 @@ class TestLab:
             if safe_folder:
                 available.extend(f"arm-{index}/{name}" for name in sorted(ARM_FILES)
                                  if regular_file(folder / name))
+        sable_folder = path.parent / "sable-evidence"
+        try:
+            safe_sable = sable_folder.is_dir() and not self._is_reparse(sable_folder)
+        except OSError:
+            safe_sable = False
+        if safe_sable:
+            available.extend(f"sable-evidence/{name}" for name in sorted(SABLE_FILES)
+                             if regular_file(sable_folder / name))
         result["exports_available"] = available
         return result
 
@@ -607,6 +731,17 @@ class TestLab:
             if row is None:
                 raise ValueError("Save the experiment configuration first.")
             config = validate_config(json.loads(row[0]), mock_enabled=self.mock_enabled)
+            if "sable_bundle_id" in config:
+                remaining = utc_value(config["sable_window_end_utc"]).timestamp() - time.time()
+                if not 120 < remaining <= 3600:
+                    raise ValueError("The sealed comparison stop cutoff must have more than 120 seconds and no more than one hour remaining at Start.")
+                bundle_path = self._sable_bundle_path(config["sable_bundle_id"])
+                from tools.sable_neutral_bundle_runner import validate_approved_bundle
+                summary, rows = validate_approved_bundle(bundle_path)
+                bundle_raw = ((bundle_path / "public-summary.json").read_bytes() + b"\0" +
+                              (bundle_path / "private-matched-requests.jsonl").read_bytes())
+                if hashlib.sha256(bundle_raw).hexdigest() != config["sable_bundle_id"] or len(rows) != 96:
+                    raise ValueError("The sealed Sable request bundle changed after configuration save.")
             receipt = None
             if config["device"] == "gpu":
                 if set(data) != {"config_id", "request_id", "clearance_id"}:
@@ -816,6 +951,8 @@ class TestLab:
         if len(parts) == 1 and parts[0] in RUN_FILES:
             path = self.root / "runs" / identifier / parts[0]
         elif len(parts) == 2 and re.fullmatch(r"arm-[1-4]", parts[0]) and parts[1] in ARM_FILES:
+            path = self.root / "runs" / identifier / parts[0] / parts[1]
+        elif len(parts) == 2 and parts[0] == "sable-evidence" and parts[1] in SABLE_FILES:
             path = self.root / "runs" / identifier / parts[0] / parts[1]
         else:
             raise ValueError("Unsupported Test Lab export.")

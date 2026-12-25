@@ -45,6 +45,17 @@ const formatNum = value => Number.isFinite(value) ? new Intl.NumberFormat(undefi
 const seconds = value => Number.isFinite(value) ? `${formatNum(value)} s` : "Unavailable";
 const isNum = value => typeof value === "number" && Number.isFinite(value);
 const currentZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "Local time zone unknown";
+const localInputValue = value => {
+  if (!value) return "";
+  const date = new Date(value); if (Number.isNaN(date.getTime())) return "";
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+const encodeBase64 = buffer => {
+  const bytes = new Uint8Array(buffer); let binary = "";
+  for (let offset = 0; offset < bytes.length; offset += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + 0x8000, bytes.length)));
+  return btoa(binary);
+};
 
 function recordedDate(value) {
   if (typeof value !== "string") return {label: "Timestamp unavailable", title: "Timestamp unavailable"};
@@ -266,6 +277,11 @@ export function createTestLabConsole({api, report, onNavigate}) {
   function acceptedProgress(status) {
     const cfg = recordConfig(status);
     if (!cfg || !Array.isArray(cfg.arms) || !isNum(cfg.decisions)) return null;
+    if (cfg.sable_bundle_id) {
+      const conditions = status.sable_progress || {};
+      return {sealed: true, accepted: Object.values(conditions).reduce((sum, item) => sum + (item.accepted || 0), 0),
+        target: 96, cfg, conditions};
+    }
     const target = cfg.arms.length * cfg.decisions;
     const arms = Array.isArray(status.arms) ? status.arms : [];
     if (arms.some(arm => !isNum(arm.qualified))) return null;
@@ -299,6 +315,8 @@ export function createTestLabConsole({api, report, onNavigate}) {
       node("p", `Recorded configuration snapshot${configSnapshot?.name ? ` · ${configSnapshot.name}` : ""}`, "muted"));
     const badge = node("span", runState(state), `status-badge status-${getStatusClass(state)}`);
     hero.append(identity, badge); panel.append(hero);
+    if (configSnapshot?.sable_bundle_id)
+      panel.append(node("p", "Sealed model-choice comparison · prepared disposable observations only; no world actions or simulated time are executed.", "muted"));
     if (s.resident_activity) {
       const active = ACTIVE.has(state);
       const activity = node("section", undefined, "activity-summary");
@@ -326,12 +344,14 @@ export function createTestLabConsole({api, report, onNavigate}) {
     if (progress) {
       const overall = node("article", undefined, "metric-card"); overall.append(node("span", "Overall accepted decisions"),
         node("strong", `${formatNum(progress.accepted)} / ${formatNum(progress.target)}`),
-        node("small", `${progress.cfg.arms.length} arms × ${progress.cfg.decisions} decisions · recorded target`));
+        node("small", progress.sealed ? "96 sealed model-choice requests · invalid responses are reported separately" :
+          `${progress.cfg.arms.length} arms × ${progress.cfg.decisions} decisions · recorded target`));
       const bar = node("progress"); bar.max = progress.target; bar.value = Math.min(progress.accepted, progress.target);
       bar.setAttribute("aria-label", `Overall accepted decisions: ${progress.accepted} of ${progress.target}`); overall.append(bar); metrics.append(overall);
     } else metrics.append(metric("Overall accepted decisions", "Unavailable", "Recorded target unavailable"));
     metrics.append(metric("Wall time", seconds(s.wall_seconds), "Recorded elapsed time"),
-      metric("Simulated time", seconds(s.simulated_seconds), "Recorded simulated time"));
+      metric("Simulated time", progress?.sealed ? "Not applicable" : seconds(s.simulated_seconds),
+        progress?.sealed ? "Prepared observations; simulation was not advanced" : "Recorded simulated time"));
     progressBox.append(metrics);
     if (s.journal_policy) {
       const policy = s.journal_policy;
@@ -344,6 +364,16 @@ export function createTestLabConsole({api, report, onNavigate}) {
     if (progress) {
       const armGrid = node("div", undefined, "arm-progress-grid");
       for (let index = 0; index < progress.cfg.arms.length; index++) {
+        if (progress.sealed) {
+          const key = index === 0 ? "existing_order" : "neutral_order";
+          const item = progress.conditions[key] || {responses: 0, accepted: 0, invalid: 0};
+          const card = node("article", undefined, "arm-progress");
+          card.append(node("strong", `Arm ${index + 1} · ${progress.cfg.arms[index].name}`),
+            node("p", `${item.responses} / 48 requests · ${item.accepted} valid choices · ${item.invalid} invalid`));
+          const bar = node("progress"); bar.max = 48; bar.value = Math.min(item.responses, 48);
+          bar.setAttribute("aria-label", `${progress.cfg.arms[index].name}: ${item.responses} of 48 requests`);
+          card.append(bar); armGrid.append(card); continue;
+        }
         const finished = progress.arms.find(arm => arm.index === index + 1);
         const live = ACTIVE.has(state) && progress.currentIndex === index + 1 && !finished;
         const currentKnown = isNum(progress.currentIndex) && index + 1 === progress.currentIndex &&
@@ -378,6 +408,23 @@ export function createTestLabConsole({api, report, onNavigate}) {
       "The run ended before comparison results were produced.", "empty-note"));
     else compare.append(makeComparison(armResults));
     panel.append(compare);
+    if (s.sable_result?.paired_category_effects) {
+      const section = node("section", undefined, "comparison-section");
+      section.append(node("h3", "Paired action-category effects"),
+        node("p", `Neutral minus existing order · ${s.sable_result.paired_category_effects.complete_pairs} complete pairs · ` +
+          `${s.sable_result.paired_category_effects.seed_cluster_count} independent seed clusters`, "muted"));
+      const table = node("table", undefined, "comparison-table");
+      const head = node("thead"), row = node("tr");
+      for (const label of ["Category", "Risk difference (percentage points)", "95% percentile interval"]) row.append(node("th", label));
+      head.append(row); table.append(head); const body = node("tbody");
+      for (const [name, values] of Object.entries(s.sable_result.paired_category_effects.overall || {})) {
+        const line = node("tr"); line.append(node("th", name),
+          node("td", isNum(values.risk_difference_percentage_points) ? formatNum(values.risk_difference_percentage_points) : "Unavailable"),
+          node("td", Array.isArray(values.percentile_95_ci_percentage_points) ? values.percentile_95_ci_percentage_points.map(formatNum).join(" to ") : "Unavailable"));
+        body.append(line);
+      }
+      table.append(body); section.append(table); panel.append(section);
+    }
     const resourceDetails = node("details", undefined, "resource-details");
     resourceDetails.append(node("summary", "Reported resources"));
     const resourceRows = node("div", undefined, "resource-row");
@@ -396,7 +443,8 @@ export function createTestLabConsole({api, report, onNavigate}) {
       ["Configuration SHA-256", s.config_sha256 || "Unavailable"], ["Model digest", s.model_digest || "Unavailable"],
       ["Inference latency", isNum(s.last_latency_seconds) ? seconds(s.last_latency_seconds) : "Unavailable"],
       ["Inference rate", isNum(s.tokens_per_second) ? `${formatNum(s.tokens_per_second)} tokens/s` : "Unavailable"],
-      ["Latest accepted action", s.last_action?.display || s.last_action?.summary || "Unavailable"], ["Detailed backend error", s.error || "None recorded"]]) {
+      [configSnapshot?.sable_bundle_id ? "Latest valid model choice" : "Latest accepted action",
+        s.last_action?.display || s.last_action?.summary || "Unavailable"], ["Detailed backend error", s.error || "None recorded"]]) {
       table.append(node("dt", label), node("dd", value));
     }
     tech.append(table); panel.append(tech);
@@ -416,6 +464,10 @@ export function createTestLabConsole({api, report, onNavigate}) {
     const rows = [
       ["Accepted decisions", arm => isNum(arm.qualified) ? arm.qualified : null, "decisions"],
       ["Recorded actions", arm => isNum(arm.durable) ? arm.durable : null, "actions"],
+      ["read_unread", arm => isNum(arm.actions?.categories?.read_unread) ? arm.actions.categories.read_unread : null, "choices"],
+      ["next_page", arm => isNum(arm.actions?.categories?.next_page) ? arm.actions.categories.next_page : null, "choices"],
+      ["Total reading", arm => isNum(arm.actions?.total_reading) ? arm.actions.total_reading : null, "choices"],
+      ["Invalid responses", arm => isNum(arm.actions?.invalid) ? arm.actions.invalid : null, "responses"],
       ["Wall time", arm => isNum(arm.wall_seconds) ? arm.wall_seconds : null, "s"],
       ["Moves", arm => arm.measure?.kinds && isNum(arm.measure.kinds.move) ? arm.measure.kinds.move : null, "actions"],
       ["Distinct environmental interactions", arm => isNum(arm.measure?.unique_environment_interactions) ? arm.measure.unique_environment_interactions : null, "interactions"],
@@ -460,13 +512,16 @@ export function createTestLabConsole({api, report, onNavigate}) {
       field("Execution mode", selectInput("device", [["cpu", "CPU"], ["gpu", caps?.can_start_gpu ? "GPU" : "GPU · local owner only"],
         ...(caps?.mock_available ? [["mock", "Mock fixture"]] : [])], draft.device),
         draft.device === "gpu" ? "Local Administrator Start creates and consumes one signed receipt for this exact run. No calendar or after-hours check is added. The existing private key must be present; a missing key blocks Start. GPU telemetry, model profile and the worker lease are checked at Start and during the run." : ""),
-      field("Accepted decisions per arm", textInput("decisions", draft.decisions, "number"), "1–1,000 per arm."),
-      field("Arm count", selectInput("arm_count", [1, 2, 3, 4].map(n => [String(n), String(n)]), draft.arms.length)));
+      field(draft.sable_bundle_id ? "Prepared requests per condition" : "Accepted decisions per arm",
+        textInput("decisions", draft.decisions, "number"), draft.sable_bundle_id ?
+          "48 sealed requests per condition; invalid model responses are counted separately." : "1–1,000 per arm."),
+      field(draft.sable_bundle_id ? "Condition count" : "Arm count",
+        selectInput("arm_count", [1, 2, 3, 4].map(n => [String(n), String(n)]), draft.arms.length)));
     experiment.append(primaryFields);
     const summary = node("p", undefined, "draft-total"); summary.dataset.role = "draft-total";
     experiment.append(summary);
     const presetRow = node("div", undefined, "actions-row");
-    presetRow.append(button("Preset · 2 × 1,000 memory OFF / ON", () => {
+    if (!draft.sable_bundle_id) presetRow.append(button("Preset · 2 × 1,000 memory OFF / ON", () => {
       readDraftForm(); draft.device = caps?.can_start_gpu ? "gpu" : "cpu"; draft.decisions = 1000;
       draft.speed = "fast"; draft.arms = [blankArm("Memory OFF"), blankArm("Memory ON", true)];
       renderConfigure(true); showTab("configure");
@@ -487,7 +542,45 @@ export function createTestLabConsole({api, report, onNavigate}) {
         setMessage("Imported an editable draft. Save validates every setting before any experiment can start.", "success");
       } catch (error) { setMessage(error.message || String(error), "error"); }
     });
-    presetRow.append(button("Import configuration JSON", () => importFile.click(), "secondary"), importFile);
+    if (!draft.sable_bundle_id) presetRow.append(button("Import configuration JSON", () => importFile.click(), "secondary"), importFile);
+    const sableFile = node("input"); sableFile.type = "file"; sableFile.multiple = true;
+    sableFile.accept = "application/json,.json,application/x-ndjson,.jsonl"; sableFile.hidden = true;
+    sableFile.addEventListener("change", async () => {
+      try {
+        const files = [...(sableFile.files || [])];
+        if (!files.length || files.length !== 2 || files.some(file => file.size > 2 * 1024 * 1024))
+          throw new Error("Select exactly public-summary.json and private-matched-requests.jsonl; each must be under 2 MiB.");
+        const summaryFile = files.find(file => file.name === "public-summary.json");
+        const requestFile = files.find(file => file.name === "private-matched-requests.jsonl");
+        if (!summaryFile || !requestFile) throw new Error("The selected folder must contain the exact two sealed Sable bundle files.");
+        const [summaryBuffer, requestBuffer] = await Promise.all([summaryFile.arrayBuffer(), requestFile.arrayBuffer()]);
+        const verified = await api("test-lab/sable-bundle/import", {
+          public_summary_b64: encodeBase64(summaryBuffer),
+          private_requests_b64: encodeBase64(requestBuffer)});
+        if (!verified.verified || verified.requests !== 96 || verified.pairs !== 48)
+          throw new Error("The backend did not verify the complete 96-request bundle.");
+        if (!confirmDiscard()) return;
+        draftId = undefined; draft = {...initial(), name: "Sable neutral action order · 96 requests",
+          model: "qwen3.8:27b", device: "gpu", decisions: 48, context: 4096, tokens: 640,
+          temperature: .65, thinking: false, fixture: "fresh", speed: "fast",
+          arms: [blankArm("Existing order"), blankArm("Neutral order")],
+          sable_bundle_id: verified.bundle_id, sable_window_end_utc: ""};
+        savedDraft = ""; readiness = undefined; renderConfigure(true); showTab("configure");
+        setMessage(`Verified and imported 48 matched pairs across ${verified.scenarios.length} disposable states. No inference was run.`, "success");
+      } catch (error) { setMessage(error.message || String(error), "error"); }
+      finally { sableFile.value = ""; }
+    });
+    if (!draft.sable_bundle_id) presetRow.append(button("Import sealed Sable bundle", () => {
+      if (!caps?.can_start_gpu) throw new Error("Sealed Sable bundles can be imported from the local Windows Administrator session.");
+      sableFile.click();
+    }, "secondary"), sableFile);
+    if (draft.sable_bundle_id) {
+      experiment.append(node("p", `Sealed request bundle · ${draft.sable_bundle_id} · 96 model choices · GPU only`, "muted"));
+      experiment.append(button("Clear sealed bundle", () => {
+        readDraftForm(); delete draft.sable_bundle_id; delete draft.sable_window_end_utc;
+        savedDraft = ""; readiness = undefined; renderConfigure(true);
+      }, "secondary"));
+    }
     experiment.append(presetRow); form.append(experiment);
 
     const advanced = node("details", undefined, "form-section advanced-settings");
@@ -497,7 +590,9 @@ export function createTestLabConsole({api, report, onNavigate}) {
     advancedSummary.append(node("strong", "Advanced"), node("span", undefined, "advanced-summary-values"));
     advanced.append(advancedSummary);
     const features = node("section", undefined, "form-section feature-section");
-    features.append(node("h2", "Arm features"), node("p", "Select each capability independently for each arm.", "muted"));
+    features.append(node("h2", "Arm features"), node("p", draft.sable_bundle_id ?
+      "The sealed requests already contain the captured prompt and observation. World feature switches do not run in this comparison." :
+      "Select each capability independently for each arm.", "muted"));
     const featureNote = node("p", "Habituation is unavailable in this candidate.", "feature-unavailable"); features.append(featureNote);
     const tableWrap = node("div", undefined, "feature-matrix-wrap");
     const matrix = node("table", undefined, "feature-matrix");
@@ -558,17 +653,37 @@ export function createTestLabConsole({api, report, onNavigate}) {
         ["portable", "Portable"]], arm.correspondence || "home_terminal"))));
     correspondenceSection.append(correspondenceFields); advanced.append(correspondenceSection);
     const settingsSection = node("section", undefined, "form-section advanced-model-settings");
-    settingsSection.append(node("h2", "Model and execution settings"));
+    settingsSection.append(node("h2", draft.sable_bundle_id ? "Captured model profile and stop cutoff" : "Model and execution settings"));
     const settings = node("div", undefined, "field-grid advanced-grid");
-    settings.append(field("CPU threads", textInput("cpu_threads", draft.cpu_threads, "number"), "1–32."),
-      field("Context window", textInput("context", draft.context, "number"), "1,024–32,768 tokens."),
-      field("Maximum output", textInput("tokens", draft.tokens, "number"), "64–4,096 tokens."),
-      field("Temperature", textInput("temperature", draft.temperature, "number"), "0–2."),
-      field("Thinking mode", selectInput("thinking", [["false", "Off"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]], draft.thinking)),
-      field("Disposable fixture", selectInput("fixture", (caps?.fixtures || ["fresh"]).map(f => [f,
-        f.startsWith("saved:") ? `Saved fixture · ${f.slice(6, 14)}` : f.replaceAll("_", " ")]), draft.fixture)),
-      field("Simulation pace", selectInput("speed", [["fast", "Fastest valid"], ["normal", "Normal activity pace"]], draft.speed)));
-    settingsSection.append(settings); advanced.append(settingsSection); form.append(advanced);
+    if (draft.sable_bundle_id) {
+      settings.append(field("Context window", textInput("context", draft.context, "number"), "Captured request value · 4,096."),
+        field("Maximum output", textInput("tokens", draft.tokens, "number"), "Captured request value · 640."),
+        field("Temperature", textInput("temperature", draft.temperature, "number"), "Captured request value · 0.65."),
+        field("Thinking mode", selectInput("thinking", [["false", "Off"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]], draft.thinking)));
+    } else {
+      settings.append(field("CPU threads", textInput("cpu_threads", draft.cpu_threads, "number"), "1–32."),
+        field("Context window", textInput("context", draft.context, "number"), "1,024–32,768 tokens."),
+        field("Maximum output", textInput("tokens", draft.tokens, "number"), "64–4,096 tokens."),
+        field("Temperature", textInput("temperature", draft.temperature, "number"), "0–2."),
+        field("Thinking mode", selectInput("thinking", [["false", "Off"], ["low", "Low"], ["medium", "Medium"], ["high", "High"]], draft.thinking)),
+        field("Disposable fixture", selectInput("fixture", (caps?.fixtures || ["fresh"]).map(f => [f,
+          f.startsWith("saved:") ? `Saved fixture · ${f.slice(6, 14)}` : f.replaceAll("_", " ")]), draft.fixture)),
+        field("Simulation pace", selectInput("speed", [["fast", "Fastest valid"], ["normal", "Normal activity pace"]], draft.speed)));
+    }
+    if (draft.sable_bundle_id) {
+      const end = textInput("sable_window_end", localInputValue(draft.sable_window_end_utc), "datetime-local");
+      settings.append(field("Planned latest stop time (local time)", end,
+        "This cutoff is not a GPU reservation or owner authorization. The worker stops before the 120-second restoration margin; Start still requires the existing owner receipt and GPU checks."));
+    }
+    settingsSection.append(settings); advanced.append(settingsSection);
+    if (draft.sable_bundle_id) {
+      features.replaceChildren(node("h2", "Captured request conditions"),
+        node("p", "The sealed system prompt, observation, schema, model profile, and legal-action set are the inference inputs. This comparison does not instantiate a world, apply cognition switches, execute actions, or advance simulated time.", "muted"),
+        node("p", "Existing order · Neutral order", "muted"));
+      journalSection.remove();
+      correspondenceSection.remove();
+    }
+    form.append(advanced);
     const validation = node("div", undefined, "draft-validation"); validation.setAttribute("aria-live", "polite");
     form.append(validation);
     const readinessBox = node("section", undefined, "config-readiness"); readinessBox.dataset.role = "readiness";
@@ -576,7 +691,9 @@ export function createTestLabConsole({api, report, onNavigate}) {
     if (readiness) renderReadiness(readinessBox);
     form.append(readinessBox);
     const footer = node("div", undefined, "configure-footer");
-    const hint = node("p", "Start validates the selected local model, fixture, and active resource conditions.", "muted"); hint.dataset.role = "start-hint";
+    const hint = node("p", draft.sable_bundle_id ?
+      "Start rechecks the sealed bundle and existing local-owner receipt, model, and GPU controls; it does not start a world." :
+      "Start validates the selected local model, fixture, and active resource conditions.", "muted"); hint.dataset.role = "start-hint";
     const actions = node("div", undefined, "configure-actions");
     actions.append(button("Check readiness", () => checkReadiness(), "secondary"),
       button("Duplicate", () => duplicateConfig(), "secondary"),
@@ -598,13 +715,18 @@ export function createTestLabConsole({api, report, onNavigate}) {
         draftForm?.querySelector(`[name="${CSS.escape(name)}"]`)?.focus({preventScroll: true});
       }
     });
+    if (draft.sable_bundle_id) {
+      for (const control of form.querySelectorAll("input, select"))
+        if (!["name", "sable_window_end"].includes(control.name)) control.disabled = true;
+      for (const control of features.querySelectorAll("button")) control.disabled = true;
+    }
     updateDraftPresentation();
   }
 
   function readDraftForm() {
     if (!draftForm) return draft;
     const data = new FormData(draftForm);
-    const arms = draft.arms.map((arm, index) => ({
+    const arms = draft.sable_bundle_id ? draft.arms.map(arm => ({...arm, cognitive: {...arm.cognitive}})) : draft.arms.map((arm, index) => ({
       name: String(data.get(`arm_${index}_name`) ?? arm.name).trim(),
       opportunities: data.has(`arm_${index}_opportunities`), habituation: false,
       journal_limit: data.get(`arm_${index}_journal_mode`) === "unlimited" ? null : Number(data.get(`arm_${index}_journal_limit`)),
@@ -615,16 +737,23 @@ export function createTestLabConsole({api, report, onNavigate}) {
       device: String(data.get("device") ?? draft.device), cpu_threads: Number(data.get("cpu_threads") ?? draft.cpu_threads),
       context: Number(data.get("context") ?? draft.context), tokens: Number(data.get("tokens") ?? draft.tokens),
       temperature: Number(data.get("temperature") ?? draft.temperature),
-      thinking: data.get("thinking") === "false" ? false : String(data.get("thinking")),
+      thinking: data.has("thinking") ? (data.get("thinking") === "false" ? false : String(data.get("thinking"))) : draft.thinking,
       decisions: Number(data.get("decisions") ?? draft.decisions), fixture: String(data.get("fixture") ?? draft.fixture),
-      speed: String(data.get("speed") ?? draft.speed), arms};
+      speed: String(data.get("speed") ?? draft.speed), arms,
+      ...(draft.sable_bundle_id ? {sable_bundle_id: draft.sable_bundle_id,
+        sable_window_end_utc: data.get("sable_window_end") ?
+          new Date(data.get("sable_window_end")).toISOString() : draft.sable_window_end_utc} : {})};
     return draft;
   }
   function updateDraftPresentation() {
     const total = root.querySelector('[data-role="draft-total"]');
-    if (total) total.textContent = `${draft.arms.length} arms × ${formatNum(draft.decisions)} = ${formatNum(draft.arms.length * draft.decisions)} accepted decisions`;
+    if (total) total.textContent = draft.sable_bundle_id ?
+      `${draft.arms.length} conditions × ${formatNum(draft.decisions)} = ${formatNum(draft.arms.length * draft.decisions)} prepared requests · invalid responses counted separately` :
+      `${draft.arms.length} arms × ${formatNum(draft.decisions)} = ${formatNum(draft.arms.length * draft.decisions)} accepted decisions`;
     const advanced = root.querySelector(".advanced-summary-values");
-    if (advanced) advanced.textContent = `Arm features · context ${formatNum(draft.context)} · output ${formatNum(draft.tokens)} · ${draft.fixture}`;
+    if (advanced) advanced.textContent = draft.sable_bundle_id ?
+      `Sealed request inputs · context ${formatNum(draft.context)} · output ${formatNum(draft.tokens)} · thinking off` :
+      `Arm features · context ${formatNum(draft.context)} · output ${formatNum(draft.tokens)} · ${draft.fixture}`;
     renderHeading();
     if (draftForm) {
       const errors = validateDraft(draft);
@@ -635,7 +764,9 @@ export function createTestLabConsole({api, report, onNavigate}) {
       start.disabled = errors.length > 0 || restricted;
       draftForm.querySelector('[data-role="start-hint"]').textContent = restricted ?
         "GPU runs can be started from the local owner session." : errors[0] ||
-        "Start validates the selected local model, fixture, and active resource conditions.";
+        (draft.sable_bundle_id ?
+          "Start rechecks the sealed bundle and existing local-owner receipt, model, and GPU controls; it does not start a world." :
+          "Start validates the selected local model, fixture, and active resource conditions.");
     }
     readiness = undefined;
     renderRail();
@@ -649,6 +780,15 @@ export function createTestLabConsole({api, report, onNavigate}) {
     if (value.arms.some(arm => arm.journal_limit !== null && (!Number.isInteger(arm.journal_limit) || arm.journal_limit < 0 || arm.journal_limit > 1000))) errors.push("Journal allowance must be Unlimited or 0–1,000 per world hour.");
     if (value.arms.some(arm => !["disabled", "home_terminal", "portable"].includes(arm.correspondence || "home_terminal"))) errors.push("Choose a correspondence mode for each arm.");
     if (value.device === "gpu" && !caps?.can_start_gpu) errors.push("GPU starts are restricted to the local owner session.");
+    if (value.sable_bundle_id) {
+      if (value.device !== "gpu" || value.model !== "qwen3.8:27b" || value.decisions !== 48 ||
+          value.arms.length !== 2 || value.arms[0].name !== "Existing order" || value.arms[1].name !== "Neutral order" ||
+          value.context !== 4096 || value.tokens !== 640 || value.temperature !== .65 || value.thinking !== false || value.speed !== "fast")
+        errors.push("The sealed Sable profile is fixed to 2 × 48 Qwen 27B GPU requests, 4096 context, 640 output, temperature 0.65, thinking off, and fastest pace.");
+      const end = Date.parse(value.sable_window_end_utc || "");
+      if (!Number.isFinite(end) || end - Date.now() < 120000 || end - Date.now() > 3600000)
+        errors.push("Set a planned stop cutoff between two minutes and one hour from now; this does not authorize or reserve GPU time.");
+    }
     return errors;
   }
   function renderReadiness(target) {
@@ -775,9 +915,13 @@ export function createTestLabConsole({api, report, onNavigate}) {
       const list = panel.querySelector(".activity-list"); if (list) list.scrollTop = list.scrollHeight; }, "secondary");
     resume.hidden = followLatest;
     toolbar.append(field("Arm", armSelect), followLabel, resume); panel.append(toolbar);
-    const summary = node("p", "Event IDs identify world records; event count is not the accepted-decision count.", "muted"); panel.append(summary);
+    const sealed = Boolean(cfg?.sable_bundle_id);
+    const summary = node("p", sealed ?
+      "Each row is one model response to a prepared observation; choices were not executed as world actions." :
+      "Event IDs identify world records; event count is not the accepted-decision count.", "muted"); panel.append(summary);
     const listWrap = node("div", undefined, "activity-table-wrap"); const table = node("table", undefined, "activity-table");
-    const head = node("thead"), tr = node("tr"); for (const label of ["Simulated time", "Arm", "Action", "Description", "Event ID"]) tr.append(node("th", label));
+    const head = node("thead"), tr = node("tr"); for (const label of [sealed ? "Request time" : "Simulated time", "Arm",
+      sealed ? "Model choice" : "Action", "Description", "Event ID"]) tr.append(node("th", label));
     head.append(tr); table.append(head); const body = node("tbody"); body.className = "activity-list"; table.append(body); listWrap.append(table); panel.append(listWrap);
     listWrap.addEventListener("scroll", () => {
       if (listWrap.scrollHeight - listWrap.scrollTop - listWrap.clientHeight > 24 && followLatest) {
@@ -794,7 +938,8 @@ export function createTestLabConsole({api, report, onNavigate}) {
     for (const row of result.actions || []) {
       activityRows.push(row); afterEvent = Math.max(afterEvent, row.event_id);
       const tr = node("tr");
-      const tick = isNum(row.tick) ? `T+${formatNum(row.tick)} s` : "Unavailable";
+      const tick = cfg?.sable_bundle_id ? "Not simulated" :
+        isNum(row.tick) ? `T+${formatNum(row.tick)} s` : "Unavailable";
       tr.append(node("td", row.utc ? new Date(row.utc).toLocaleString() + ` · ${tick}` : tick),
         node("td", `Arm ${armForActivity}`), node("td", row.kind || "Unavailable"),
         node("td", row.display || row.summary || "Unavailable"), node("td", `#${row.event_id}`)); body.append(tr);
@@ -832,6 +977,10 @@ export function createTestLabConsole({api, report, onNavigate}) {
         ["model-load.json", "Local model load"], ["residency.jsonl", "GPU model residency"],
         ["release.json", "GPU release receipt"], ["preflight-inference.jsonl", "Preflight inference trace"]]],
     ];
+    if (statusData.config?.sable_bundle_id) groups.push(["Sealed Sable comparison", [
+      ["sable-evidence/public-summary.json", "Paired results and effect estimates"],
+      ["sable-inference.jsonl", "Instrumented Ollama wire trace"],
+      ["sable-evidence/private-execution.jsonl", "Full sealed requests and responses · local owner only"]]]);
     for (const [title, entries] of groups) {
       const section = node("section", undefined, "evidence-group"); section.append(node("h2", title));
       for (const [path, label] of entries) section.append(evidenceRow(path, label, available.has(path)));

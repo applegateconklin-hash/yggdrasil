@@ -461,6 +461,10 @@ class LocalHandler(BaseHTTPRequestHandler):
         return mode == ("lab" if self.private_transport else "admin")
 
     def send_lab_export(self, session, identifier, item):
+        if (item == "sable-evidence/private-execution.jsonl" and
+                (session[0] != "admin" or self.private_transport)):
+            self.response(403, {"error": "Private sealed Sable request traces are available only from the local Windows Administrator session."})
+            return
         path = self.server.test_lab.export(identifier, item)
         with path.open("rb") as source:
             with self.server.flow:
@@ -698,10 +702,10 @@ class LocalHandler(BaseHTTPRequestHandler):
         else:
             self.response(404, {"error": "Unknown resource."})
 
-    def read_json(self):
+    def read_json(self, *, max_bytes=8192):
         length = self.headers.get("Content-Length", "")
-        if not length.isdecimal() or len(length) > 5 or not 0 < int(length) <= 8192:
-            raise Rejected("Request body must be 1 to 8192 bytes.")
+        if not length.isdecimal() or len(length) > 7 or not 0 < int(length) <= max_bytes:
+            raise Rejected(f"Request body must be 1 to {max_bytes} bytes.")
         try:
             data = json.loads(self.rfile.read(int(length)).decode("utf-8"))
         except (UnicodeError, ValueError, RecursionError):
@@ -720,7 +724,7 @@ class LocalHandler(BaseHTTPRequestHandler):
         return False
 
     def handle_post(self, path):
-        data = self.read_json()
+        data = self.read_json(max_bytes=2_200_000 if path == "/api/test-lab/sable-bundle/import" else 8192)
         if self.restrict_post(path, data):
             return
         if path == "/api/session":
@@ -754,6 +758,10 @@ class LocalHandler(BaseHTTPRequestHandler):
             section = path.removeprefix("/api/test-lab/")
             if section == "config/save":
                 result = lab.save(data)
+            elif section == "sable-bundle/import":
+                if mode != "admin" or self.private_transport:
+                    raise RequestDenied(403, "Import sealed Sable bundles from the local Windows Administrator session.")
+                result = lab.import_sable_bundle(data)
             elif section == "config/duplicate":
                 result = lab.duplicate(data)
             elif section.startswith("config/") and section.endswith("/delete"):

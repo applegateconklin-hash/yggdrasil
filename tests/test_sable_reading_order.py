@@ -351,6 +351,38 @@ class SealedNeutralBundleRunnerTests(unittest.TestCase):
         self.assertEqual(effects["seed_cluster_count"], 8)
         self.assertEqual(effects["by_state"]["fresh"]["complete_pairs"], 8)
 
+    def test_worker_scoped_output_pause_and_progress_hooks(self):
+        import hashlib
+        from unittest.mock import patch
+        from tools import sable_neutral_bundle_runner as runner
+        run_root = Path(self.temporary.name) / "data" / "qualification" / "worker-run"
+        run_root.mkdir()
+        provider, guard = self.Provider(), self.Guard()
+        before, progress = [], []
+        summary_raw = (self.bundle / "public-summary.json").read_bytes()
+        requests_raw = (self.bundle / "private-matched-requests.jsonl").read_bytes()
+        summary = json.loads(summary_raw)
+        with patch.multiple(runner,
+                            APPROVED_SUMMARY_SHA256=hashlib.sha256(summary_raw).hexdigest(),
+                            APPROVED_REQUESTS_SHA256=hashlib.sha256(requests_raw).hexdigest(),
+                            APPROVED_SOURCE_SNAPSHOT_SHA256=summary["source_snapshot_sha256"]):
+            result = execute_bundle(self.bundle, run_root / "sable-evidence", provider=provider, guard=guard,
+                                    cutoff_epoch=time.time() + 60, restore_margin=0,
+                                    permitted_output_root=run_root,
+                                    before_request=lambda: before.append(True),
+                                    on_progress=lambda ordinal, total, row, attempt:
+                                        progress.append((ordinal, total, row["condition"], attempt["valid"])),
+                                    require_approved=True)
+        self.assertEqual(result["state"], "COMPLETE")
+        self.assertEqual(len(before), 96)
+        self.assertEqual(len(progress), 96)
+        self.assertEqual(progress[-1][0:2], (96, 96))
+        self.assertTrue((run_root / "sable-evidence" / "private-execution.jsonl").is_file())
+        with self.assertRaisesRegex(ValueError, "direct Sable evidence child"):
+            execute_bundle(self.bundle, run_root / "elsewhere" / "sable-evidence", provider=self.Provider(),
+                           guard=self.Guard(), cutoff_epoch=time.time() + 60, restore_margin=0,
+                           permitted_output_root=run_root)
+
     def test_restoration_margin_refuses_before_any_provider_call_and_seals_partial(self):
         provider, guard = self.Provider(), self.Guard()
         out = Path(self.temporary.name) / "data" / "qualification" / "refused"

@@ -34,6 +34,7 @@ from yggdrasil.store import FileLease, Store
 from yggdrasil.test_lab import validate_config
 from yggdrasil.test_lab_clearance import (config_hash, gpu_snapshot, stable_gpu_baseline,
                                            utc_value, verify_local_start_receipt)
+from tools.sable_neutral_bundle_runner import execute_bundle, validate_approved_bundle
 
 
 class LabStopped(RuntimeError):
@@ -69,6 +70,20 @@ def write_json(path, value):
 def digest(path):
     with path.open("rb") as source:
         return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def verified_sable_bundle(test_lab_root, bundle_id):
+    root = Path(test_lab_root).resolve(strict=True)
+    bundles = root / "sable-bundles"
+    bundle = bundles / bundle_id
+    if bundles.is_symlink() or bundle.is_symlink() or bundle.resolve(strict=True).parent != bundles.resolve(strict=True):
+        raise ValueError("The sealed Sable bundle path is redirected or outside Test Lab storage.")
+    summary, rows = validate_approved_bundle(bundle)
+    identity = hashlib.sha256((bundle / "public-summary.json").read_bytes() + b"\0" +
+                              (bundle / "private-matched-requests.jsonl").read_bytes()).hexdigest()
+    if identity != bundle_id or len(rows) != 96:
+        raise ValueError("The sealed Sable bundle identity or request count changed after Start.")
+    return bundle, summary, rows
 
 
 def resources():
@@ -364,6 +379,53 @@ def export_csv(trace_path, output):
                              offer.get("mail_unread", ""), offer.get("place", "")))
 
 
+def materialize_sable_actions(root):
+    """Create run-scoped action views from the durable sealed execution trace."""
+    source = root / "sable-evidence" / "private-execution.jsonl"
+    names = {"existing_order": (1, "Existing order"), "neutral_order": (2, "Neutral order")}
+    files = {}
+    counts = {condition: 0 for condition in names}
+    try:
+        with source.open(encoding="utf-8") as incoming:
+            for line in incoming:
+                if not line.strip():
+                    continue
+                attempt = json.loads(line)
+                condition = attempt.get("condition")
+                if condition not in names:
+                    continue
+                index, label = names[condition]
+                folder = root / f"arm-{index}"
+                folder.mkdir(exist_ok=True)
+                handle = files.get(condition)
+                if handle is None:
+                    handle = (folder / "actions.jsonl").open("w", encoding="utf-8")
+                    files[condition] = handle
+                choice = (attempt.get("response") or {}).get("choice")
+                valid = attempt.get("valid") is True
+                prefix = choice.partition(":")[0] if isinstance(choice, str) and valid else "invalid_model_response"
+                row = {"event_id": counts[condition] + 1,
+                       "utc": attempt.get("ended_utc") or attempt.get("started_utc"),
+                       "tick": None, "kind": prefix,
+                       "summary": choice if valid else "Invalid model response",
+                       "details": {"condition": label, "scenario": attempt.get("scenario"),
+                                   "pair": (attempt.get("repeat", -1) + 1),
+                                   "model_seed": attempt.get("model_seed"),
+                                   "valid": valid, "latency_ms": attempt.get("latency_ms"),
+                                   "request_sha256": attempt.get("request_sha256")}}
+                handle.write(json.dumps(row, ensure_ascii=False, separators=(",", ":")) + "\n")
+                handle.flush()
+                counts[condition] += 1
+    finally:
+        for handle in files.values():
+            handle.close()
+    for condition, (index, _) in names.items():
+        folder = root / f"arm-{index}"
+        if (folder / "actions.jsonl").is_file():
+            export_csv(folder / "actions.jsonl", folder / "actions.csv")
+    return counts
+
+
 def required_gpu_seconds(measured_probe_seconds, requested_decisions):
     if measured_probe_seconds <= 0 or not 1 <= requested_decisions <= 2000:
         raise ValueError("A measured positive latency and bounded decision count are required.")
@@ -619,6 +681,39 @@ def run_arm(root, index, arm, source, source_hash, config, control, guard, provi
 
 
 def report(root, config, status):
+    if "sable_bundle_id" in config:
+        result = status.get("sable_result") or {}
+        lines = [f"# Test Lab: {config['name']}", "", f"State: {status['state']}",
+                 "Experiment: sealed matched Sable neutral-action-order requests",
+                 f"Bundle ID: `{config['sable_bundle_id']}`",
+                 f"Window end (UTC): `{config.get('sable_window_end_utc', 'unavailable')}`",
+                 f"Device/model: {config['device']} / {config['model']}",
+                 f"Profile: context {config['context']}, output {config['tokens']}, "
+                 f"temperature {config['temperature']}, thinking {config['thinking']}",
+                 "Prepared observations are evaluated directly; no world simulation time is advanced.", "",
+                 "| Presentation condition | Responses | Valid choices | Invalid responses | Total reading |",
+                 "| --- | ---: | ---: | ---: | ---: |"]
+        for condition, label in (("existing_order", "Existing order"), ("neutral_order", "Neutral order")):
+            item = result.get("actions", {}).get(condition, {})
+            categories = item.get("categories", {})
+            lines.append(f"| {label} | {item.get('accepted', 0) + item.get('invalid', 0)} | "
+                         f"{item.get('accepted', 0)} | {item.get('invalid', 0)} | "
+                         f"{item.get('total_reading', 0)} |")
+        effects = result.get("paired_category_effects", {}).get("overall", {})
+        lines.extend(("", "Paired risk difference is neutral order minus existing order, in percentage points.",
+                      "| Category | Difference (pp) | 95% percentile interval (pp) |", "| --- | ---: | ---: |"))
+        for category, effect in effects.items():
+            difference = effect.get("risk_difference_percentage_points")
+            interval = effect.get("percentile_95_ci_percentage_points")
+            lines.append(f"| {category} | {difference if difference is not None else 'Unavailable'} | "
+                         f"{interval if interval is not None else 'Unavailable'} |")
+        lines.extend(("", f"Accepted {result.get('accepted', 0)} / 96 requests; "
+                      f"complete pairs {result.get('paired_category_effects', {}).get('complete_pairs', 0)}; "
+                      f"seed clusters {result.get('paired_category_effects', {}).get('seed_cluster_count', 0)}.",
+                      "Observed choices are model outputs for sealed disposable observations; they are not executed world actions.",
+                      "No candidate is installed or activated by this run.", ""))
+        (root / "report.md").write_text("\n".join(lines), encoding="utf-8")
+        return
     lines = [f"# Test Lab: {config['name']}", "", f"State: {status['state']}",
              f"Fixture SHA-256: `{status.get('fixture_sha256', 'unavailable')}`",
              f"Device/model: {config['device']} / {config['model']}",
@@ -673,11 +768,16 @@ def main():
     gpu_lease = None
     gpu_baseline = None
     clearance = None
+    sealed_sable = "sable_bundle_id" in config
     status = {"state": "starting", "began_utc": datetime.now(timezone.utc).isoformat(),
-              "config": config, "arms": [], "completed": 0, "requested": config["decisions"]}
+              "config": config, "arms": [], "completed": 0,
+              "requested": 96 if sealed_sable else config["decisions"],
+              "experiment_kind": "sable_neutral_action_order" if sealed_sable else "simulation"}
     if synthetic_gpu:
         status["synthetic_gpu_mock_transport"] = True
     cutoff = time.time() + (600 if config["device"] == "mock" else 4 * 3600)
+    if sealed_sable:
+        cutoff = min(cutoff, utc_value(config["sable_window_end_utc"]).timestamp())
     control = Control(root, status, cutoff)
     lease = None
     try:
@@ -689,6 +789,8 @@ def main():
             verify_local_start_receipt(Path(os.environ["YGG_TEST_LAB_ROOT"]), clearance,
                                        config=config, config_id=launch.get("config_id"),
                                        run_id=launch.get("run_id"), request_id=launch.get("request_id"))
+            if sealed_sable:
+                verified_sable_bundle(Path(os.environ["YGG_TEST_LAB_ROOT"]), config["sable_bundle_id"])
             with (root / "gpu-started").open("x", encoding="ascii") as started:
                 started.write("single-use owner receipt\n")
             gpu_lease = FileLease(Path(tempfile.gettempdir()) / "brokkr-yggdrasil-gpu.lock")
@@ -723,14 +825,20 @@ def main():
         project = Path(__file__).resolve().parents[1]
         source_files = [Path(__file__), *(project / "yggdrasil" / name for name in (
             "simulation.py", "test_lab.py", "test_lab_clearance.py", "inference.py",
-            "actions.py", "cognitive.py")),
+            "actions.py", "cognitive.py")), project / "tools" / "sable_neutral_bundle_runner.py",
             Path(__file__).resolve().parent / "mimir_accelerated.py", project / "web" / "test-lab.js",
             project / "web" / "test-lab-standalone.js", project / "web" / "test-lab-console.js"]
         write_json(root / "source_receipt.json", {str(path.relative_to(Path(__file__).resolve().parents[1])):
                                                    digest(path) for path in source_files})
         control.update(config_sha256=config_hash(config), source_sha256=digest(Path(__file__)))
         control.update(gpu_start_mode="single_use_owner_receipt" if config["device"] == "gpu" else None)
-        source, source_hash = prepare(root, config)
+        if sealed_sable:
+            bundle_path, bundle_summary, bundle_rows = verified_sable_bundle(
+                Path(os.environ["YGG_TEST_LAB_ROOT"]), config["sable_bundle_id"])
+            source = None
+            source_hash = bundle_summary["source_snapshot_sha256"]
+        else:
+            source, source_hash = prepare(root, config)
         control.update(fixture_sha256=source_hash)
         @contextmanager
         def inference_service():
@@ -773,33 +881,94 @@ def main():
                     guard.check()
                     control.update(gpu_residency=verify_gpu_residency(
                         client, config, model_digest, root, "preflight"))
-                for index, arm in enumerate(config["arms"], 1):
-                    control.check_cancel()
-                    guard.check()
-                    if config["device"] == "gpu" and not synthetic_gpu:
-                        present = next((item for item in client.request("/api/tags", timeout=3)["models"]
-                                        if item.get("name") == config["model"]), None)
-                        if present is None or present.get("digest") != model_digest:
-                            raise RuntimeError("The installed model digest changed during the GPU comparison.")
-                        control.update(gpu_residency=verify_gpu_residency(
-                            client, config, model_digest, root, f"arm-{index}-start"))
-                    with (root / f"arm-{index}-inference.jsonl").open("w", encoding="utf-8") as wire:
-                        provider = FixtureInference(wire) if client is None else LabOllama(client.port, config, wire)
+                if sealed_sable:
+                    if client is None:
+                        raise RuntimeError("Sealed Sable execution requires the verified local Ollama service.")
+                    condition_names = {"existing_order": "Existing order", "neutral_order": "Neutral order"}
+                    progress = {condition: {"responses": 0, "accepted": 0, "invalid": 0}
+                                for condition in condition_names}
+                    with (root / "sable-inference.jsonl").open("w", encoding="utf-8") as wire:
+                        provider = LabOllama(client.port, config, wire, allow_seeded_requests=True)
                         guard.add(provider)
-                        result = run_arm(root, index, arm, source, source_hash, config, control, guard, provider)
-                    shutil.move(root / f"arm-{index}-inference.jsonl",
-                                root / f"arm-{index}" / "inference.jsonl")
-                    status["arms"].append(result)
-                    guard.check()
-                    if config["device"] == "gpu" and not synthetic_gpu:
-                        control.update(gpu_residency=verify_gpu_residency(
-                            client, config, model_digest, root, f"arm-{index}-end"))
-                    if index < len(config["arms"]):
-                        control.update(state="running", completed=0, current_arm=index + 1)
-                    if result["disposition"] != "COMPLETE":
-                        if result["disposition"] == "CANCELLED":
-                            raise LabStopped(result.get("error", "An arm was cancelled."))
-                        raise RuntimeError(result.get("error", "An arm failed validation or missed its target."))
+
+                        def sable_progress(ordinal, total, row, attempt):
+                            condition = row["condition"]
+                            item = progress[condition]
+                            item["responses"] += 1
+                            if attempt.get("valid"):
+                                item["accepted"] += 1
+                            elif "valid" in attempt:
+                                item["invalid"] += 1
+                            action = (attempt.get("response") or {}).get("choice")
+                            control.update(state="running", current_arm=1 if condition == "existing_order" else 2,
+                                           completed=sum(value["accepted"] for value in progress.values()),
+                                           requested=96, response_count=ordinal, sable_progress=progress,
+                                           resident_activity=(f"Sealed request · {row['scenario']} state · "
+                                                              f"pair {row['repeat'] + 1}/8 · {condition_names[condition]}"),
+                                           last_latency_seconds=provider.last_latency_seconds,
+                                           tokens_per_second=provider.tokens_per_second,
+                                           last_action=({"summary": action, "choice": action,
+                                                         "scenario": row["scenario"],
+                                                         "condition": condition} if action else None))
+
+                        result = execute_bundle(
+                            bundle_path, root / "sable-evidence", provider=provider, guard=guard,
+                            cutoff_epoch=cutoff, permitted_output_root=root,
+                            before_request=control.wait_if_paused, on_progress=sable_progress,
+                            require_approved=True)
+                    materialized_counts = materialize_sable_actions(root)
+                    status["sable_result"] = result
+                    status["sable_materialized_responses"] = materialized_counts
+                    status["sable_progress"] = progress
+                    status["sable_bundle_sha256"] = config["sable_bundle_id"]
+                    status["completed"] = result["accepted"]
+                    status["response_count"] = result["accepted"] + result["invalid_responses"]
+                    status["requested"] = 96
+                    for index, condition in enumerate(("existing_order", "neutral_order"), 1):
+                        actions = result["actions"][condition]
+                        arm = {"arm": condition_names[condition], "index": index,
+                               "config": config["arms"][index - 1],
+                               "qualified": actions["accepted"],
+                               "durable": actions["accepted"] + actions["invalid"],
+                               "wall_seconds": None, "simulated_seconds": None,
+                               "actions": actions, "measure": {},
+                               "disposition": ("COMPLETE" if actions["accepted"] + actions["invalid"] == 48
+                                               else "BLOCKED")}
+                        status["arms"].append(arm)
+                    control.update(arms=status["arms"], current_arm=None,
+                                   resident_activity="Sealed paired action-order run finished",
+                                   sable_result=result, sable_progress=progress,
+                                   response_count=status["response_count"])
+                    if result["state"] != "COMPLETE":
+                        raise RuntimeError(result.get("error", "The sealed Sable comparison did not complete."))
+                else:
+                    for index, arm in enumerate(config["arms"], 1):
+                        control.check_cancel()
+                        guard.check()
+                        if config["device"] == "gpu" and not synthetic_gpu:
+                            present = next((item for item in client.request("/api/tags", timeout=3)["models"]
+                                            if item.get("name") == config["model"]), None)
+                            if present is None or present.get("digest") != model_digest:
+                                raise RuntimeError("The installed model digest changed during the GPU comparison.")
+                            control.update(gpu_residency=verify_gpu_residency(
+                                client, config, model_digest, root, f"arm-{index}-start"))
+                        with (root / f"arm-{index}-inference.jsonl").open("w", encoding="utf-8") as wire:
+                            provider = FixtureInference(wire) if client is None else LabOllama(client.port, config, wire)
+                            guard.add(provider)
+                            result = run_arm(root, index, arm, source, source_hash, config, control, guard, provider)
+                        shutil.move(root / f"arm-{index}-inference.jsonl",
+                                    root / f"arm-{index}" / "inference.jsonl")
+                        status["arms"].append(result)
+                        guard.check()
+                        if config["device"] == "gpu" and not synthetic_gpu:
+                            control.update(gpu_residency=verify_gpu_residency(
+                                client, config, model_digest, root, f"arm-{index}-end"))
+                        if index < len(config["arms"]):
+                            control.update(state="running", completed=0, current_arm=index + 1)
+                        if result["disposition"] != "COMPLETE":
+                            if result["disposition"] == "CANCELLED":
+                                raise LabStopped(result.get("error", "An arm was cancelled."))
+                            raise RuntimeError(result.get("error", "An arm failed validation or missed its target."))
                 guard.check()
                 if config["device"] == "gpu" and not synthetic_gpu:
                     control.update(gpu_residency=verify_gpu_residency(

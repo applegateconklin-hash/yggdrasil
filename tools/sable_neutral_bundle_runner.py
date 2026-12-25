@@ -26,6 +26,9 @@ CONDITIONS = {"existing_order", "neutral_order"}
 RESTORE_MARGIN_SECONDS = 120
 MAX_BUNDLE_BYTES = 32 * 1024 * 1024
 MAX_OUTPUT_BYTES = 64 * 1024 * 1024
+APPROVED_SUMMARY_SHA256 = "eb81fabbdf693263ed29246d21db2de4f6a3d33cc3166e045d2bb5440507f54d"
+APPROVED_REQUESTS_SHA256 = "f6a601771e452e2a20d95bb8f17d5e9c1893e689f49108548edf192b03cdfa09"
+APPROVED_SOURCE_SNAPSHOT_SHA256 = "bd119a71808db702d24f0355bb38597e10a151e64f93067e204d0c12b241f90c"
 
 
 def _sha(data):
@@ -159,6 +162,19 @@ def validate_bundle(bundle_dir):
     return summary, rows
 
 
+def validate_approved_bundle(bundle_dir):
+    """Require the exact reviewed offline Sable preparation at the Test Lab seam."""
+    summary, rows = validate_bundle(bundle_dir)
+    root = Path(bundle_dir)
+    summary_raw = (root / "public-summary.json").read_bytes()
+    request_raw = (root / "private-matched-requests.jsonl").read_bytes()
+    if (_sha(summary_raw) != APPROVED_SUMMARY_SHA256 or
+            _sha(request_raw) != APPROVED_REQUESTS_SHA256 or
+            summary.get("source_snapshot_sha256") != APPROVED_SOURCE_SNAPSHOT_SHA256):
+        raise ValueError("The sealed Sable bundle does not match the reviewed offline preparation hashes.")
+    return summary, rows
+
+
 def _expected_chat(request):
     return {"model": request["model"],
             "messages": [{"role": "system", "content": request["system"]},
@@ -279,7 +295,8 @@ def analyze_paired_outcomes(outcomes, bundle_sha256):
 
 def execute_bundle(bundle_dir, output_dir, *, provider, guard, cutoff_epoch,
                    now=time.time, restore_margin=RESTORE_MARGIN_SECONDS,
-                   request_timeout=180):
+                   request_timeout=180, permitted_output_root=None,
+                   before_request=None, on_progress=None, require_approved=False):
     """Execute every sealed request once under a caller-owned guard.
 
     `provider` must expose `complete(...)` and `last_chat_payload`; `guard` must
@@ -291,11 +308,17 @@ def execute_bundle(bundle_dir, output_dir, *, provider, guard, cutoff_epoch,
         raise ValueError("A live Test Lab worker guard is required.")
     if not callable(getattr(provider, "complete", None)):
         raise ValueError("An instrumented local inference provider is required.")
-    summary, rows = validate_bundle(bundle_dir)
+    summary, rows = (validate_approved_bundle(bundle_dir) if require_approved
+                     else validate_bundle(bundle_dir))
     _reject_reparse_path(output_dir)
     output = Path(output_dir).resolve()
-    if "data/qualification" not in output.as_posix().lower():
-        raise ValueError("Private output must be under data/qualification.")
+    if permitted_output_root is None:
+        if "data/qualification" not in output.as_posix().lower():
+            raise ValueError("Private output must be under data/qualification.")
+    else:
+        allowed = Path(permitted_output_root).resolve(strict=True)
+        if output.parent != allowed or output.name != "sable-evidence":
+            raise ValueError("Private execution evidence must be a direct Sable evidence child of this run.")
     output.mkdir(parents=True, exist_ok=True)
     _reject_reparse_path(output)
     trace_path = output / "private-execution.jsonl"
@@ -314,6 +337,8 @@ def execute_bundle(bundle_dir, output_dir, *, provider, guard, cutoff_epoch,
     try:
         with trace_path.open("x", encoding="utf-8") as trace:
             for ordinal, row in enumerate(_interleaved_rows(rows), 1):
+                if before_request is not None:
+                    before_request()
                 guard.check()
                 remaining = float(cutoff_epoch) - float(now()) - float(restore_margin)
                 timeout = min(int(request_timeout), int(remaining) - 1)
@@ -374,6 +399,8 @@ def execute_bundle(bundle_dir, output_dir, *, provider, guard, cutoff_epoch,
                 if trace.tell() > MAX_OUTPUT_BYTES:
                     raise RuntimeError("Private Sable inference evidence exceeded the 64 MiB limit; last request was retained.")
                 guard.check()
+                if on_progress is not None:
+                    on_progress(ordinal, len(rows), row, attempt)
     except BaseException as exc:
         status["state"] = "BLOCKED"
         status["error"] = f"{type(exc).__name__}: {exc}"
