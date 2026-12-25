@@ -3,12 +3,18 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from contextlib import closing
 import sqlite3
+import json
+import time
+import shutil
+import io
 
 from tools.analyze_sable_order_2x2 import _schema_shape
 from tools.qualify_sable_neutral_order import (SCENARIOS, context_without_presentation_order,
-                                                create_fresh_source, scenario_fixture)
+                                                create_fresh_source, prepare_matched, scenario_fixture)
 from tools.qualify_sable_reading_choices import (bounded_request_timeout, condition_schedule,
                                                   fixture, ordered_schema)
+from tools.sable_neutral_bundle_runner import execute_bundle, validate_bundle
+from tools.test_lab_worker import LabOllama
 from yggdrasil.actions import schema
 from yggdrasil.inference import Ollama
 from yggdrasil.simulation import neutral_action_order
@@ -279,6 +285,109 @@ class SableOrderFixtureTests(unittest.TestCase):
                            "timeout": 30, "thinking": False, "seed": 7})
         self.assertIsNotNone(provider.chat_payload)
         self.assertEqual(provider.chat_payload["options"]["seed"], 7)
+
+
+@unittest.skipUnless(SNAPSHOT.is_file(), "private event-3842 snapshot is not present")
+class SealedNeutralBundleRunnerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temporary = TemporaryDirectory(prefix="sable-paired-runner-")
+        root = Path(cls.temporary.name) / "data" / "qualification"
+        cls.bundle = root / "sealed"
+        cls.bundle.parent.mkdir(parents=True)
+        cls.prepared = prepare_matched(SNAPSHOT, cls.bundle, repeats=8)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.temporary.cleanup()
+
+    class Guard:
+        def __init__(self):
+            self.checks = 0
+
+        def check(self):
+            self.checks += 1
+
+    class Provider:
+        def __init__(self, *, corrupt=False):
+            self.calls = 0
+            self.last_chat_payload = None
+            self.corrupt = corrupt
+
+        def complete(self, system, observation, output_schema, config):
+            self.calls += 1
+            self.last_chat_payload = {
+                "model": config["model"],
+                "messages": [{"role": "system", "content": system},
+                             {"role": "user", "content": observation}],
+                "stream": False, "think": config["thinking"],
+                "format": output_schema, "keep_alive": "2m",
+                "options": {"num_ctx": config["context"], "num_predict": config["tokens"],
+                            "temperature": config["temperature"], "seed": config["seed"]}}
+            if self.corrupt:
+                self.last_chat_payload["options"]["temperature"] = 0.7
+            first = next(iter(json.loads(observation)["choices"]))
+            return {"choice": first}, {"eval_count": 1, "prompt_eval_count": 1}
+
+    def test_bundle_validation_and_exact_96_request_execution(self):
+        summary, rows = validate_bundle(self.bundle)
+        self.assertEqual(len(rows), 96)
+        self.assertEqual(len({(row["scenario"], row["repeat"]) for row in rows}), 48)
+        provider, guard = self.Provider(), self.Guard()
+        out = Path(self.temporary.name) / "data" / "qualification" / "executed"
+        result = execute_bundle(self.bundle, out, provider=provider, guard=guard,
+                                cutoff_epoch=time.time() + 60, restore_margin=0)
+        self.assertEqual(result["state"], "COMPLETE")
+        self.assertEqual(result["accepted"], 96)
+        self.assertEqual(result["invalid_responses"], 0)
+        self.assertEqual(provider.calls, 96)
+        self.assertEqual(guard.checks, 192)
+        self.assertEqual(result["actions"]["existing_order"]["accepted"], 48)
+        self.assertEqual(result["actions"]["neutral_order"]["accepted"], 48)
+        self.assertEqual(result["bundle_sha256"], summary["private_requests_sha256"])
+
+    def test_restoration_margin_refuses_before_any_provider_call_and_seals_partial(self):
+        provider, guard = self.Provider(), self.Guard()
+        out = Path(self.temporary.name) / "data" / "qualification" / "refused"
+        result = execute_bundle(self.bundle, out, provider=provider, guard=guard,
+                                cutoff_epoch=time.time() + 1, restore_margin=120)
+        self.assertEqual(result["state"], "BLOCKED")
+        self.assertEqual(provider.calls, 0)
+        self.assertTrue((out / "private-execution.jsonl").is_file())
+        self.assertEqual(result["accepted"], 0)
+
+    def test_actual_wire_payload_mismatch_stops_pair_runner(self):
+        provider, guard = self.Provider(corrupt=True), self.Guard()
+        out = Path(self.temporary.name) / "data" / "qualification" / "mismatch"
+        result = execute_bundle(self.bundle, out, provider=provider, guard=guard,
+                                cutoff_epoch=time.time() + 60, restore_margin=0)
+        self.assertEqual(result["state"], "BLOCKED")
+        self.assertEqual(result["inference_errors"], 1)
+        self.assertEqual(provider.calls, 1)
+
+    def test_bundle_hash_mismatch_is_rejected_before_provider_use(self):
+        corrupted = Path(self.temporary.name) / "data" / "qualification" / "corrupted"
+        shutil.copytree(self.bundle, corrupted)
+        path = corrupted / "private-matched-requests.jsonl"
+        path.write_bytes(path.read_bytes() + b" ")
+        with self.assertRaisesRegex(ValueError, "hash"):
+            validate_bundle(corrupted)
+
+    def test_lab_transport_seed_is_opt_in_and_payload_is_captured(self):
+        from unittest.mock import patch
+        config = {"device": "gpu", "model": "qwen3.8:27b", "context": 4096,
+                  "tokens": 640, "temperature": 0.65, "thinking": False}
+        payload = {"model": config["model"], "stream": False,
+                   "options": {"num_ctx": 4096, "num_predict": 640,
+                               "temperature": 0.65, "seed": 17}}
+        ordinary = LabOllama(11434, config, io.StringIO())
+        with self.assertRaisesRegex(RuntimeError, "saved model profile"):
+            ordinary.request("/api/chat", payload)
+        seeded = LabOllama(11434, config, io.StringIO(), allow_seeded_requests=True)
+        with patch("yggdrasil.inference.Ollama.request", return_value={"done": True}):
+            seeded.request("/api/chat", payload)
+        self.assertEqual(seeded.last_chat_payload["options"], payload["options"])
+        self.assertFalse(seeded.last_chat_payload["think"])
 
 
 if __name__ == "__main__":

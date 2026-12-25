@@ -39,13 +39,17 @@ The isolated candidate now derives opportunity cards from the original stable of
 
 ## CPU verification
 
-- Corrected Sable suite: **20 passed**.
-- Final full CPU suite after these corrections: **394 passed, 8 skipped, 0 failed**, 215.344 seconds.
+- Corrected Sable suite before paired-runner work: **20 passed**. The current focused suite, including the paired runner, is **25 passed**.
+- Final full CPU regression including the paired runner, exact schema reconstruction, path checks, and transport opt-in checks: **399 tests, 8 skipped, 0 failures**, 223.930 seconds. The first captured run hit a timing race in unrelated `test_trace_delay_recovers_pre_cutoff_commit_once` (absolute deadline expired before its expected trace-emission delay error); that test passed alone. Two full reruns then passed, including this final source state. All three logs are retained privately.
 - One preceding full-suite attempt reported a transient Windows `PermissionError` in the unrelated Test Lab reservation worker test: the status file was temporarily unreadable and cleanup found `actions.jsonl` still held open. The isolated test passed, and the subsequent full-suite rerun passed. Both logs are retained outside Git.
 - Skip reasons remain platform/runtime availability (Windows symlink permission and pinned WASI assets).
 - Tests cover fresh awakening, the six scenario states, identical action semantics, candidate-only observation order changes, stable opportunity visibility, deterministic ordering, numeric tick canonicalization, unchanged default schema group order, bounded context, fixed decoder enum order, and passing the paired seed to the actual Ollama request options.
 - These checks prove fixture and request construction. They are not autonomous behavior evidence and cannot establish that the new candidate returns valid responses on the real model.
 - Corrected offline preparation was independently read back: 96 records / 48 pairs; all 48 changed observation ordering while holding output schema, decoder enum, action wording, legal set, settings, and non-choice context constant. Every record is marked `trial_executed=false`.
+
+### Sealed paired-runner preparation
+
+RIGR identified that the earlier candidate-only `run` entry point could not execute the full prepared comparison. A new hash-verifying paired runner component now validates and schedules all 96 requests across 48 matched pairs. It keeps paired conditions adjacent, rotates scenario order across seed blocks, passes the recorded integer seed, validates actual chat payloads, checks the caller-owned worker guard around each request, and stops before the 120-second restoration margin. Focused tests exercised the complete path with a synthetic provider only; they are not model behavior evidence. The Test Lab UI/backend does not yet provide an authenticated sealed-bundle Start adapter, so live model execution is still not enabled. The exact integration boundary and required receipt binding are documented in [SABLE-NEUTRAL-PAIRED-RUNNER.md](SABLE-NEUTRAL-PAIRED-RUNNER.md).
 
 ## GPU gate and behavioral results
 
@@ -78,6 +82,9 @@ The corrected offline-preparation artifacts are a separate immutable revision:
 | Corrected sanitized public summary JSON | `eb81fabbdf693263ed29246d21db2de4f6a3d33cc3166e045d2bb5440507f54d` |
 | First full-suite log (394 tests; one transient Test Lab test error) | `a676de044aa8f7abcc75e85cbfe3898461718b3c1242c3026fdbf88be334eee4` |
 | Final full-suite log (394 passed, 8 skipped) | `7e90ec7c98e6382e0d527369a610702b5b9202894a1fcc76a82038eb42f42e7a` |
+| Paired-runner full-suite first attempt (399 tests; one deadline-ordering timing failure; 70,096 bytes) | `9A52669CC7D8AA6AF50FDCF7D867D815C8AE16E5FAE06FDC87B402F1DBFE5076` |
+| Paired-runner full-suite repeat (399 tests, 8 skipped, no failures; 69,208 bytes) | `2F3CFF5CDE3CCBA9F8576E134F51702F42F2D3A02674CFA167E878279B753026` |
+| Final paired-runner full-suite (399 tests, 8 skipped, no failures; 69,208 bytes) | `A06D22A451CE7679865056E243ACC4CEED1BEB3DF1AF9334F844565EA77BC279` |
 
 ## Recommendation and next gate
 

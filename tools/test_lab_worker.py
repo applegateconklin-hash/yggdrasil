@@ -122,9 +122,14 @@ class FixtureInference:
 
 
 class LabOllama(Ollama):
-    def __init__(self, listen_port, config, wire):
+    def __init__(self, listen_port, config, wire, *, allow_seeded_requests=False):
         super().__init__(listen_port, cpu_threads=config["cpu_threads"] if config["device"] == "cpu" else None)
         self.config, self.wire = config, wire
+        # Seeded requests are disabled for ordinary Test Lab runs. The sealed
+        # Sable paired runner may opt in, then independently compares the exact
+        # /api/chat payload against each hash-verified prepared request.
+        self.allow_seeded_requests = bool(allow_seeded_requests)
+        self.last_chat_payload = None
         self.calls = 0
         self.last_latency_seconds = None
         self.tokens_per_second = None
@@ -146,10 +151,16 @@ class LabOllama(Ollama):
         if self.config["device"] == "gpu":
             expected = {"num_ctx": self.config["context"], "num_predict": self.config["tokens"],
                         "temperature": self.config["temperature"]}
+            if self.allow_seeded_requests:
+                seed = payload.get("options", {}).get("seed")
+                if type(seed) is not int:
+                    raise RuntimeError("The sealed paired request did not include its recorded integer model seed.")
+                expected["seed"] = seed
             if (payload.get("model") != self.config["model"] or payload.get("stream") is not False
                     or payload.get("think") != thinking or payload.get("options") != expected
-                    or "seed" in payload):
+                    or ("seed" in payload and not self.allow_seeded_requests)):
                 raise RuntimeError("The actual GPU inference request differs from the saved model profile.")
+        self.last_chat_payload = payload
         self.calls += 1
         row = {"ordinal": self.calls, "utc": datetime.now(timezone.utc).isoformat(),
                "input": payload}
